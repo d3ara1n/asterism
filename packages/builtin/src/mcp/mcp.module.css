@@ -16,6 +16,7 @@
   grid-template-columns: subgrid;
   align-items: center;
   border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape);
   text-align: left;
   outline: none;
 }

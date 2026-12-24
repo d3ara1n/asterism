@@ -73,6 +73,7 @@
 .taskCard {
   position: relative;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   background-color: var(--card);
   box-shadow: var(--shadow-sheet);
   transition: opacity var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out);
@@ -127,6 +128,7 @@
   flex-direction: column;
   gap: 0.375rem;
   border-radius: inherit;
+  corner-shape: inherit;
   padding: 0.5rem 0.625rem;
   text-align: left;
   outline: none;
@@ -177,6 +179,7 @@
 .taskAlert {
   margin-inline: -0.25rem;
   border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape);
   padding: 0.125rem 0.25rem;
   background: color-mix(in oklab, var(--warning) 10%, transparent);
 }
@@ -227,6 +230,7 @@
   min-height: 0;
   flex-direction: column;
   border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape);
   background-color: var(--card-shell);
   transition: background-color var(--motion-fast) var(--ease-out);
 }
@@ -240,6 +244,7 @@
 .emptyActive {
   border: 1px dashed var(--border);
   border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape);
   padding: 1rem 0.5rem;
   text-align: center;
   color: var(--muted-foreground);
@@ -271,6 +276,7 @@
   align-items: center;
   gap: 0.5rem;
   border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape);
   background-color: var(--card-shell);
   padding-block: 0.625rem;
   color: var(--muted-foreground);
@@ -293,6 +299,7 @@
   align-items: center;
   gap: 0.375rem;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   padding: 0.375rem;
   text-align: left;
   transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
@@ -322,7 +329,7 @@
   gap: 0.5rem;
   padding: 0.5rem;
 }
-.swimlane { border-radius: var(--radius-lg); background-color: var(--card-shell); }
+.swimlane { border-radius: var(--radius-lg); corner-shape: var(--corner-shape); background-color: var(--card-shell); }
 .swimlaneHeader {
   display: flex;
   min-height: 2.25rem;
@@ -343,10 +350,11 @@
   flex-direction: column;
   gap: 0.375rem;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   transition: background-color var(--motion-fast) var(--ease-out);
 }
 .swimlaneCellHeader { display: flex; align-items: center; gap: 0.25rem; padding: 0.125rem; }
-.swimlaneStage { display: flex; min-width: 0; flex-direction: column; gap: 0.25rem; border-radius: var(--radius-md); padding: 0.25rem; }
+.swimlaneStage { display: flex; min-width: 0; flex-direction: column; gap: 0.25rem; border-radius: var(--radius-md); corner-shape: var(--corner-shape); padding: 0.25rem; }
 
 /* Declared after the regions it marks, so the drop tint replaces their resting tone. */
 .dropTarget {
@@ -362,9 +370,9 @@
   gap: 0.5rem;
   padding: 0.5rem;
 }
-.narrowGroup { border-radius: var(--radius-lg); background-color: var(--card-shell); padding: 0.25rem 0.375rem 0.375rem; }
+.narrowGroup { border-radius: var(--radius-lg); corner-shape: var(--corner-shape); background-color: var(--card-shell); padding: 0.25rem 0.375rem 0.375rem; }
 .narrowGroup .disclosureBody { padding-top: 0.125rem; }
-.narrowActive { display: flex; flex-direction: column; gap: 0.375rem; border-radius: var(--radius-lg); padding: 0.375rem; }
+.narrowActive { display: flex; flex-direction: column; gap: 0.375rem; border-radius: var(--radius-lg); corner-shape: var(--corner-shape); padding: 0.375rem; }
 .narrowActive .stageHeading { padding: 0.125rem 0.375rem; }
 .stageRibbon {
   display: flex;
@@ -373,6 +381,7 @@
   column-gap: 0.375rem;
   row-gap: 0.125rem;
   border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape);
   background-color: var(--card-shell);
   padding: 0.375rem 0.75rem;
 }
@@ -398,6 +407,7 @@
   max-width: 100%;
   min-width: 0;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   background-color: var(--card-shell);
   padding: 0.375rem 0.5rem;
   font-size: 0.75rem;
@@ -461,6 +471,7 @@
   display: flex;
   flex-direction: column;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   background-color: var(--card);
   user-select: text;
 }
@@ -487,6 +498,7 @@
   flex-direction: column;
   gap: 0.375rem;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   background-color: var(--card);
   padding: 0.5rem 0.625rem;
   font-size: 0.75rem;

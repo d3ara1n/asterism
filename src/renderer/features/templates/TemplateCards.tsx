@@ -148,7 +148,7 @@ function TemplateCard({ template, ready, onStart, onChanged }: {
             <button type="button" data-action-menu-primary disabled={!ready || busy} aria-busy={starting} onClick={() => void run(() => onStart(template.id))}>
               {/* The folder color marks where new sessions land; the folder name stays in the information tooltip. */}
               {/* The preview is the card's sheet, nested concentrically inside the shell like object card content. */}
-              <span className={cn("relative flex h-20 w-full overflow-hidden rounded-(--radius-inset) text-muted-foreground shadow-(--shadow-sheet)", folder ? folderTint(folder.color) : "bg-card")} aria-hidden="true">
+              <span className={cn("relative flex h-20 w-full overflow-hidden rounded-inset text-muted-foreground shadow-(--shadow-sheet)", folder ? folderTint(folder.color) : "bg-card")} aria-hidden="true">
                 <TemplatePreview objects={template.objects} />
                 {starting && <span className="absolute inset-0 flex items-center justify-center bg-muted/80"><Spinner className="size-8" /></span>}
               </span>

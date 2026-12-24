@@ -67,7 +67,7 @@
 .errorChevronOpen { transform: rotate(90deg); }
 .errorSectionContent { padding: 0 0.5rem 0.5rem; }
 .errorCauseBody { display: flex; min-width: 0; flex-direction: column; gap: 0.75rem; padding-inline: 0.75rem; }
-.errorCode { min-width: 0; overflow: hidden; border-radius: calc(var(--radius) - 2px); }
+.errorCode { min-width: 0; overflow: hidden; border-radius: calc(var(--radius) - 2px); corner-shape: var(--corner-shape); }
 .errorHeaders {
   display: grid;
   grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
@@ -161,6 +161,7 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-xl);
+  corner-shape: var(--corner-shape);
   border: 1px solid color-mix(in oklab, var(--folder-amber) 30%, transparent);
   background-color: color-mix(in oklab, var(--folder-amber) 10%, transparent);
   color: var(--folder-amber);
@@ -172,6 +173,7 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-xl);
+  corner-shape: var(--corner-shape);
   border: 1px solid color-mix(in oklab, var(--folder-amber) 30%, transparent);
   background-color: color-mix(in oklab, var(--folder-amber) 10%, transparent);
   color: var(--folder-amber);
@@ -183,6 +185,7 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-xl);
+  corner-shape: var(--corner-shape);
   border: 1px solid var(--border);
   background-color: var(--muted);
   color: var(--muted-foreground);
@@ -332,6 +335,7 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape);
   background-color: var(--card-shell);
   color: var(--muted-foreground);
 }
@@ -345,6 +349,7 @@
 .peekSuggestion {
   height: auto;
   border-radius: 9999px;
+  corner-shape: round;
   padding: 0.375rem 0.75rem;
   font-weight: 400;
   color: var(--muted-foreground);
@@ -364,6 +369,7 @@
 }
 .peekTray {
   border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape);
   border: 1px solid var(--border);
   background-color: var(--card-shell);
   padding: 0.25rem;
@@ -373,6 +379,7 @@
 .peekTray:has([data-slot="input-group-control"]:focus) { border-color: var(--ring); }
 .peekInputSheet {
   border-radius: var(--radius-inset);
+  corner-shape: var(--corner-shape);
   border-width: 0;
   background-color: var(--card);
   box-shadow: var(--shadow-sheet);
@@ -389,7 +396,7 @@
 }
 .peekTextarea { min-height: 0; max-height: calc(4lh + 1rem); padding-block: 0.5rem; }
 .peekAddon { align-self: flex-end; padding-block: 0.375rem; }
-.peekActionButton { border-radius: 9999px; }
+.peekActionButton { border-radius: 9999px; corner-shape: round; }
 .peekStopIcon { width: 0.625rem; height: 0.625rem; fill: currentColor; }
 .peekScroller { flex: 1 1 0%; }
 .peekViewport { user-select: text; overflow-x: hidden; }
@@ -414,6 +421,7 @@
 }
 .peekQuestionBlock {
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   background-color: var(--card-shell);
   padding: 0.625rem 0.875rem;
 }
@@ -490,6 +498,7 @@
   flex-direction: column;
   gap: 0.75rem;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   background-color: var(--card);
   padding: 0.75rem;
 }
@@ -572,6 +581,7 @@
   border: 1px solid var(--border);
   border-bottom-width: 0;
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  corner-shape: var(--corner-shape);
   background-color: var(--card-shell);
   color: var(--card-foreground);
 }
@@ -583,6 +593,7 @@
   align-items: center;
   gap: 0.5rem;
   border-radius: var(--radius-inset);
+  corner-shape: var(--corner-shape);
   padding: 0.25rem 0.5rem;
   text-align: start;
   outline: none;

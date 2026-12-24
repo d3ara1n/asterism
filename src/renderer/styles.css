@@ -15,6 +15,7 @@
   --code-view-line-height: 1.4;
   /* Standard shadcn semantic tokens; components and business code consume only this layer. Replace the whole set to change themes. */
   --radius: 8px;
+  --corner-shape: superellipse(1.4);
   --background: #ffffff;
   --foreground: #202020;
   --card: #ffffff;
@@ -187,6 +188,14 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 }
+/* Extend the themed radius utilities, including @apply, without reshaping circles, pills or plugin artwork. */
+@utility rounded-sm { corner-shape: var(--corner-shape); }
+@utility rounded-md { corner-shape: var(--corner-shape); }
+@utility rounded-lg { corner-shape: var(--corner-shape); }
+@utility rounded-xl { corner-shape: var(--corner-shape); }
+@utility rounded-inset { border-radius: var(--radius-inset); corner-shape: var(--corner-shape); }
+@utility rounded-full { corner-shape: round; }
+@layer utilities { .rounded-\[inherit\] { corner-shape: inherit; } }
 /* Surfaces: content shells match Card (solid + 1px border), overlays match Popover (solid + border + shadow), and reading or editing
    content inside a shell sits on an inset sheet. Inside a sheet, groups and process blocks separate by tone; lines add edges, state, and row structure where tone leaves them unclear. Regions inside content that can sit on any of these tones take a tint of the current text color. Use these utilities where Card components cannot be used, such as window parts,
    island bases, and animated elements. */
@@ -266,6 +275,8 @@
   /* A process block in a reading flow: the shell tone, with lines reserved for state through the data attributes below. */
   .surface-block {
     @apply relative rounded-lg bg-card-shell;
+    /* Its state line uses an SVG rect with a circular arc. */
+    corner-shape: round;
     transition: background-color var(--motion-fast) var(--ease-out);
   }
 }
@@ -575,7 +586,7 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   .dock-slot[data-side="right"] > .dock { right: var(--space-inset); }
   .dock { @apply relative min-h-0 min-w-0 outline-none; }
   .dock:focus-within > .surface-backdrop { border-color: var(--ring); }
-  .dock-body { position: absolute; inset: 1px; overflow: hidden; border-radius: calc(var(--radius) - 1px); }
+  .dock-body { position: absolute; inset: 1px; overflow: hidden; border-radius: calc(var(--radius) - 1px); corner-shape: var(--corner-shape); }
   /* Home inputs and template cards form surfaces while the rest expose window material. */
   .app-sidebar { @apply flex h-full min-h-0 flex-col p-3; }
   .home-page { @apply flex h-full overflow-y-auto px-6 py-10; padding-inline: calc(1.5rem + var(--space-inset)); }
@@ -598,15 +609,14 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   /* Islands scroll vertically only; horizontal position belongs to the strip and its segment navigation. */
   .island-body { @apply relative h-full overflow-x-hidden overflow-y-auto; }
   /* Surfaced islands inset content by one border width and clip to inner radii, keeping borders and focus highlights visible without corner leakage. */
-  .island[data-surface] > .island-body { position: absolute; inset: 1px; height: auto; border-radius: calc(var(--radius) - 1px); }
+  .island[data-surface] > .island-body { position: absolute; inset: 1px; height: auto; border-radius: calc(var(--radius) - 1px); corner-shape: var(--corner-shape); }
   /* Panels in docks and Islands: the titlebar and toolbar sit on the shell, content scrolls on one inset sheet. */
   .island-body:has(> .panel) { overflow: hidden; }
   .panel { @apply flex h-full min-h-0 flex-col bg-card-shell; }
   .panel-header { @apply flex min-h-9 shrink-0 items-center gap-2 py-1 pr-1 pl-3; }
   .panel-toolbar { @apply flex shrink-0 flex-col gap-2 px-3 pt-1 pb-2; }
   .panel-sheet {
-    @apply relative mx-1 mb-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card;
-    border-radius: var(--radius-inset);
+    @apply relative mx-1 mb-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-inset bg-card;
     box-shadow: var(--shadow-sheet);
   }
   .panel-content { @apply min-h-0 flex-1 px-5 py-5; }
@@ -651,7 +661,7 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   height: 1.625rem;
   gap: 0.375rem;
   padding-inline: 0.5rem;
-  border-radius: var(--radius-md);
+  @apply rounded-md;
 }
 .titlebar [data-button][data-size="sm"]:is(:has(> svg), :has([data-slot="button-content"] > svg)) {
   padding-inline: 0.5rem;
@@ -659,7 +669,7 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
 .titlebar [data-button]:is([data-size="icon-xs"], [data-size="icon-sm"]) {
   width: 1.625rem;
   height: 1.625rem;
-  border-radius: var(--radius-md);
+  @apply rounded-md;
 }
 .titlebar [data-button]:is([data-size="sm"], [data-size="icon-xs"], [data-size="icon-sm"]) svg {
   width: 0.875rem;
@@ -667,17 +677,17 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
 }
 .titlebar [data-slot="select-trigger"][data-size="sm"] {
   height: 1.625rem;
-  border-radius: var(--radius-md);
+  @apply rounded-md;
 }
 /* Titlebar panel switches share the island navigation's language: no track, one travelling selection pill, hover fills. */
 .titlebar-panels[data-variant="segmented"] { gap: 0.125rem; padding: 0; background: transparent; }
-.titlebar-panels [data-slot="toggle-group-indicator"] { inset-block: 0; border-radius: var(--radius-md); background: var(--selected); box-shadow: none; }
+.titlebar-panels [data-slot="toggle-group-indicator"] { inset-block: 0; @apply rounded-md; background: var(--selected); box-shadow: none; }
 .titlebar-panels [data-slot="toggle-group-item"] {
   height: 1.625rem;
   min-width: 1.625rem;
   gap: 0.375rem;
   padding-inline: 0.5rem;
-  border-radius: var(--radius-md);
+  @apply rounded-md;
   color: color-mix(in oklab, var(--foreground) 85%, transparent);
 }
 .titlebar-panels [data-slot="toggle-group-item"] svg { width: 0.875rem; height: 0.875rem; color: var(--muted-foreground); }
@@ -733,7 +743,7 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   --diffs-light-bg: var(--card);
   --diffs-dark-bg: var(--card);
   /* Code regions on group or tint tones read as nested sheets, so they share the nested corner. */
-  border-radius: var(--radius-sm);
+  @apply rounded-sm;
   overflow: clip;
 }
 .react-flow__edge-text { fill: var(--muted-foreground); font-family: var(--font-sans); font-size: 10px; }

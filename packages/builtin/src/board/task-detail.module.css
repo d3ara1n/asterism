@@ -38,6 +38,7 @@
   gap: 0.375rem;
   padding: 0.625rem 0.75rem;
   border-radius: inherit;
+  corner-shape: inherit;
   text-align: left;
 }
 .propertiesToggle:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
@@ -72,6 +73,7 @@
   align-items: center;
   gap: 0.25rem;
   border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape);
   background-color: var(--card);
   padding: 0.125rem 0.375rem;
   font-size: 0.75rem;
@@ -90,6 +92,7 @@
 .section { display: flex; min-width: 0; flex-direction: column; gap: 0.25rem; }
 .attention {
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   padding: 0.5rem 0.75rem;
   background-color: color-mix(in oklab, var(--warning) 8%, transparent);
 }

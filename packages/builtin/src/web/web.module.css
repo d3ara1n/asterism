@@ -53,6 +53,7 @@
   align-items: center;
   gap: 0.375rem;
   border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape);
   padding: 0.25rem 0.125rem;
 }
 .recentSubject {
@@ -96,5 +97,5 @@
 
 @media (hover: hover) { .searchResultLink:hover, .fetchLink:hover { text-decoration: underline; } }
 
-.fetchBodyScroll { margin: 0; border-radius: var(--radius-md); background: var(--card); }
+.fetchBodyScroll { margin: 0; border-radius: var(--radius-md); corner-shape: var(--corner-shape); background: var(--card); }
 .fetchBodyContent { padding: 0.5rem 1rem 0.5rem 0.75rem; }

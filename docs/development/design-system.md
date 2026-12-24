@@ -60,7 +60,9 @@ Both schemes express the same material. Light tones show depth through shadow. D
 
 ### Shape
 
-One radius setting drives every corner. A sheet nests concentrically inside its shell: its radius is the shell radius minus the 4px inset and the shell border, which the inset radius token expresses. Content floating inside a shell farther from the edge than its own radius, such as the composer tray, matches the container radius instead of shrinking toward a square corner. Feature code does not compute its own nested radii or define its own shadows.
+One radius setting drives the size of surface and control corners. The themed radius utilities pair that size with a continuous superellipse curve. In CSS Modules, pair the radius token with `corner-shape: var(--corner-shape)` and inherit both properties on matching overlays. Browsers without `corner-shape` retain circular arcs. Keep circles and pills round, and match the circular arcs of SVG state lines on the process blocks they outline.
+
+A sheet nests concentrically inside its shell: its radius is the shell radius minus the 4px inset and the shell border, which the inset radius token expresses. Content floating inside a shell farther from the edge than its own radius, such as the composer tray, matches the container radius instead of shrinking toward a square corner. Feature code does not compute its own nested radii or define its own shadows.
 
 ### Typography, icons, and density
 
@@ -78,7 +80,7 @@ macOS uses native controls and under-window vibrancy. Supported Windows versions
 
 ### Desktop Dynamic Island
 
-The Dynamic Island is a single dark, rounded desktop surface, not a workbench object island or a miniature native window. Use the same controls, layout and motion on every supported platform. Only availability and placement depend on the operating system. In Compact View keep the resource identifiable beside one line of changing content. The whole line is a disclosure target; reserve interactive plugin controls for Expanded View.
+The Dynamic Island is a single dark, rounded desktop surface, not a workbench object island or a miniature native window. The appearance setting selects a family of radii for the compact line, expanded surface and stowed strip. Their proportions differ, but the shell, rim and alert pulse share one animated outline. Use the same controls, layout and motion on every supported platform. Only availability and placement depend on the operating system. In Compact View keep the resource identifiable beside one line of changing content. The whole line is a disclosure target; reserve interactive plugin controls for Expanded View.
 
 Drag the compact disclosure horizontally to move the island or upward to stow it. Keep navigation buttons separate from the drag target. The stowed strip carries the selected resource's status in the signal colors, with a short idle line, moving work indicator, thicker attention pulse, solid completion line or split error line. Keep the silhouettes distinct with reduced motion. Clicking the strip restores Compact View without expanding the resource.
 

@@ -1,6 +1,7 @@
 .composerShell {
   position: relative;
   border-radius: var(--radius-xl);
+  corner-shape: var(--corner-shape);
   border: 1px solid var(--border);
   background: var(--card-shell);
   padding: 0.25rem;
@@ -11,6 +12,7 @@
 .composerSheet {
   position: relative;
   border-radius: calc(var(--radius) - 1px);
+  corner-shape: var(--corner-shape);
   border: 0;
   background: var(--card);
   box-shadow: var(--shadow-sheet);
@@ -18,9 +20,10 @@
 .composerSheet:has([data-slot="input-group-control"]:focus-visible) { box-shadow: var(--shadow-sheet); }
 .composerInput { min-height: 8rem; padding: 1rem; }
 .composerAddon { min-width: 0; gap: 0.25rem; }
-.openWorkspaceButton { flex-shrink: 0; border-radius: 9999px; }
+.openWorkspaceButton { flex-shrink: 0; border-radius: 9999px; corner-shape: round; }
 .sendButton {
   border-radius: 9999px;
+  corner-shape: round;
   transition: opacity 150ms cubic-bezier(0.4, 0, 0.2, 1), transform 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 .sendButton:where(:not(:disabled)):active { transform: scale(0.9); }
@@ -37,6 +40,7 @@
   justify-content: center;
   gap: 0.5rem;
   border-radius: inherit;
+  corner-shape: inherit;
   border: 1px dashed var(--primary);
   background: var(--card);
   color: var(--primary-text);

@@ -19,6 +19,7 @@
   min-width: 0;
   overflow: hidden;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   background: var(--card);
 }
 .providerHeader {
@@ -69,6 +70,7 @@
   align-items: center;
   gap: 0.375rem;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   border: 1px solid var(--border);
   padding: 0.25rem 0.5rem;
 }

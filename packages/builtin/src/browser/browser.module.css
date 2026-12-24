@@ -46,6 +46,7 @@
 .screenshotFrame {
   overflow: hidden;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   border: 1px solid var(--border);
   background: var(--card-shell);
 }
@@ -128,6 +129,7 @@
   pointer-events: none;
   padding: 0.125rem 0.375rem;
   border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape);
   background: color-mix(in oklab, var(--background) 85%, transparent);
   color: var(--muted-foreground);
   font-family: var(--font-mono);
@@ -330,6 +332,7 @@
   overflow: auto;
   padding: 0.5rem;
   border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape);
   border: 1px solid var(--border);
   background: var(--background);
   white-space: pre-wrap;

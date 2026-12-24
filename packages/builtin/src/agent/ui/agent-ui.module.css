@@ -69,6 +69,7 @@
   align-items: center;
   gap: 0.5rem;
   border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape);
 }
 .composerSectionHeader:has([data-slot="composer-section-toggle"]:focus-visible) { box-shadow: 0 0 0 2px var(--ring); }
 .composerSectionToggle {
@@ -84,6 +85,7 @@
   position: absolute;
   inset: 0;
   border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape);
   content: "";
 }
 .composerSectionIcon {

@@ -10,6 +10,7 @@
 .branchWorktreeBadge {
   flex-shrink: 0;
   border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape);
   background: var(--secondary);
   padding: 1px 0.25rem;
   font-size: 10px;
@@ -76,6 +77,7 @@
   height: 1.75rem;
   align-items: center;
   border-radius: calc(var(--radius) - 2px);
+  corner-shape: var(--corner-shape);
   padding-right: 0.25rem;
 }
 .changeRow:focus-within { background: var(--accent); }
@@ -157,7 +159,7 @@
 
 @media (hover: hover) { .diffDiscardButton:where(:not(:disabled)):hover { color: var(--destructive); } }
 
-.diffHunkCard { overflow: hidden; border-radius: var(--radius-md); border: 1px solid var(--border); }
+.diffHunkCard { overflow: hidden; border-radius: var(--radius-md); corner-shape: var(--corner-shape); border: 1px solid var(--border); }
 .diffHunkHeader {
   display: flex;
   align-items: center;
@@ -240,6 +242,7 @@
   align-items: center;
   gap: 0.25rem;
   border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape);
   padding-inline: 0.25rem;
   color: var(--muted-foreground);
   transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
@@ -289,6 +292,7 @@
   align-items: center;
   gap: 0.5rem;
   border-radius: calc(var(--radius) - 2px);
+  corner-shape: var(--corner-shape);
   padding: 0.375rem 0.5rem;
   text-align: left;
   font-size: 0.75rem;
@@ -306,6 +310,7 @@
   align-items: center;
   gap: 0.5rem;
   border-radius: calc(var(--radius) - 2px);
+  corner-shape: var(--corner-shape);
   padding: 0.375rem 0.5rem;
   text-align: left;
   font-size: 0.75rem;
@@ -344,6 +349,7 @@
   align-items: flex-start;
   gap: 0.5rem;
   border-radius: calc(var(--radius) - 2px);
+  corner-shape: var(--corner-shape);
   padding: 0.375rem 0.5rem;
 }
 
@@ -361,6 +367,7 @@
 .worktreeTag {
   flex-shrink: 0;
   border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape);
   padding: 1px 0.25rem;
   font-size: 10px;
 }

@@ -58,7 +58,13 @@ function scale(name: string, scheme: Scheme): Scale {
   const table = (radix as unknown as Record<string, Record<string, string>>)[scheme === "dark" ? `${name}Dark` : name]!;
   return step => table[`${name}${step}`]!;
 }
-const radiusPx: Record<Appearance["radius"], number> = { none: 2, sm: 5, md: 8, lg: 12 };
+/** The desktop island has its own silhouette at each size, selected by the same setting as other surfaces. */
+export const radiusPx = {
+  none: { base: 2, compact: 2, expanded: 2, stowed: 2 },
+  sm: { base: 5, compact: 9, expanded: 10, stowed: 3 },
+  md: { base: 8, compact: 15, expanded: 18, stowed: 5 },
+  lg: { base: 12, compact: 32, expanded: 26, stowed: 6 },
+} satisfies Record<Appearance["radius"], { base: number; compact: number; expanded: number; stowed: number }>;
 /** Density scales root font size: Tailwind spacing and fonts use rem, scaling the whole UI without component source changes. */
 export const densityRootPx: Record<Appearance["density"], number> = { compact: 13, standard: 14, comfortable: 16 };
 
@@ -123,6 +129,6 @@ export function themeTokens(appearance: Appearance, scheme: Scheme): Record<stri
     "canvas-grid": g(6), selection: mono ? g(6) : a(5),
     // Chart categories use fixed hues at step 9, independent of accent and gray choices, for graphical fills only.
     ...Object.fromEntries(chartHues.map((hue, index) => [`chart-${index + 1}`, scale(hue, scheme)(9)])),
-    radius: `${radiusPx[appearance.radius]}px`,
+    radius: `${radiusPx[appearance.radius].base}px`,
   };
 }

@@ -32,6 +32,7 @@
   align-items: center;
   gap: 0.25rem;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   border: 1px solid var(--border);
   background: color-mix(in oklab, var(--muted) 40%, transparent);
   padding: 0.125rem 0.5rem;
@@ -56,6 +57,7 @@
   justify-content: space-between;
   gap: 0.5rem;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   padding: 0.25rem 0.375rem;
 }
 
@@ -78,6 +80,7 @@
   flex: 1 1 0%;
   flex-direction: column;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   border-left: 2px solid color-mix(in oklab, var(--primary) 60%, transparent);
   background: var(--muted);
   padding: 0.25rem 0.5rem;
@@ -189,6 +192,7 @@
   min-width: 0;
   flex-direction: column;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   border-left: 2px solid color-mix(in oklab, var(--primary) 60%, transparent);
   background: color-mix(in oklab, var(--foreground) 5%, transparent);
   padding: 0.25rem 0.5rem;
@@ -244,6 +248,7 @@
 }
 .readMessage {
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   background: var(--card);
   padding: 0.5rem 0.625rem;
   font-size: 0.75rem;

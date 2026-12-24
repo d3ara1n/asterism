@@ -53,7 +53,7 @@
 .cwdRow { display: flex; gap: 0.5rem; }
 .profileTrigger { width: 100%; }
 .readOutput { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.imageFrame { overflow: hidden; border-radius: var(--radius-md); background: var(--card); }
+.imageFrame { overflow: hidden; border-radius: var(--radius-md); corner-shape: var(--corner-shape); background: var(--card); }
 .terminalImage { display: block; width: 100%; }
 .imagePlaceholder {
   display: flex;

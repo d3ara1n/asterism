@@ -63,6 +63,7 @@
   flex: 1 1 0%;
   flex-direction: column;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   border-left: 2px solid color-mix(in oklab, var(--primary) 60%, transparent);
   background: var(--muted);
   padding: 0.25rem 0.5rem;
@@ -118,7 +119,7 @@
   flex-direction: column;
   gap: 0.25rem;
 }
-.attachments { border-radius: var(--radius-xl); }
+.attachments { border-radius: var(--radius-xl); corner-shape: var(--corner-shape); }
 .bubbleContent {
   display: flex;
   flex-direction: column;
@@ -151,6 +152,7 @@
   min-width: 0;
   flex-direction: column;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   border-left: 2px solid color-mix(in oklab, var(--primary) 60%, transparent);
   background: color-mix(in oklab, var(--foreground) 5%, transparent);
   padding: 0.25rem 0.5rem;

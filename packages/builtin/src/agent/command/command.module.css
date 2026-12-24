@@ -35,6 +35,7 @@
 .surfacePanel {
   inset: 0.75rem;
   border-radius: var(--radius);
+  corner-shape: var(--corner-shape);
   border: 1px solid var(--border);
   background-color: var(--card-shell);
   color: var(--card-foreground);
@@ -68,6 +69,7 @@
   overflow: hidden;
   margin: 0 0.25rem 0.25rem;
   border-radius: var(--radius-inset);
+  corner-shape: var(--corner-shape);
   background-color: var(--card);
   box-shadow: var(--shadow-sheet);
 }

@@ -225,7 +225,7 @@ export function AppearanceSettings() {
             onValueChange={radius => radius && void save({ radius: radius as Appearance["radius"] })}>
             {([["none", i18n.formatMessage(appearanceMessages.square)], ["sm", i18n.formatMessage(appearanceMessages.small)], ["md", i18n.formatMessage(appearanceMessages.medium)], ["lg", i18n.formatMessage(appearanceMessages.large)]] as const).map(([v, text]) =>
               <Tooltip key={v}><ToggleGroupItem asChild value={v} aria-label={text} className="px-2.5"><TooltipTrigger>
-                <span aria-hidden="true" className="size-3.5 border-t-2 border-l-2 border-current" style={{ borderTopLeftRadius: radiusCorner[v] }} />
+                <span aria-hidden="true" className="size-3.5 border-t-2 border-l-2 border-current [corner-shape:var(--corner-shape)]" style={{ borderTopLeftRadius: radiusCorner[v] }} />
               </TooltipTrigger></ToggleGroupItem><TooltipContent>{text}</TooltipContent></Tooltip>)}
           </ToggleGroup>
         </Row>

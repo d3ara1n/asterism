@@ -9,6 +9,7 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { StatefulIconButton } from "@asterism-app/ui/ui/stateful-button";
 import { useSettingsAction } from "@asterism-app/ui/use-settings-action";
+import { radiusPx } from "../../../shared/theme";
 import type { ApplicationController } from "../../app/controller";
 import { useDesktopWindow } from "../../app/window-state";
 import { host } from "../../host";
@@ -17,6 +18,7 @@ import { dynamicIslandSettingsMessages as settings } from "../../messages/dynami
 import { resourceStatusMessages } from "../../messages/resource-status";
 import { useI18n } from "../../shared/i18n";
 import { easeOut, fastDuration, exitTransition, fadeTransition, islandTransition } from "../../shared/weave/motion";
+import { useAppearance } from "../appearance/state";
 import { useIslandDrag } from "./drag";
 import { islandKey, type IslandItem } from "./membership";
 import { trackIslandPointer } from "./pointer";
@@ -50,15 +52,6 @@ function ExpandedActions({ item, pin, openMain }: { item: IslandItem; pin(): Pro
   </>;
 }
 
-/** The content lays out once at its target width. Animate the surrounding aperture,
- * not the text, the document layout, or the transparent BrowserWindow. */
-function aperture(width: number, height: number, radius: number) {
-  const side = `max(0px, 50% - ${width / 2}px)`;
-  return `inset(0px ${side} max(0px, 100% - ${height}px) ${side} round ${radius}px)`;
-}
-
-const closed = { clipPath: aperture(56, 10, 32), opacity: 0 };
-
 type IslandSelection = ReturnType<typeof useIslandSelection>;
 
 function IslandSurface({ item, index, count, unread, expanded, move, toggle, pin, openMain, direction, occurrence,
@@ -68,6 +61,9 @@ function IslandSurface({ item, index, count, unread, expanded, move, toggle, pin
   const trigger = useRef<HTMLButtonElement>(null);
   const [hover, setHover] = useState(false);
   const shell = useRef<HTMLElement>(null);
+  const view = stowed ? "stowed" : expanded ? "expanded" : "compact";
+  const radii = radiusPx[useAppearance().radius];
+  const closed = { width: 56, height: 10, borderRadius: radii.stowed, opacity: 0 };
   const width = stowed ? 80 : expanded ? 460 : count > 1 ? 396 : 312;
   const gutter = expanded || stowed ? 0 : 8;
   const span = width + 2 * gutter;
@@ -76,7 +72,7 @@ function IslandSurface({ item, index, count, unread, expanded, move, toggle, pin
   const reduced = useReducedMotion();
   // Hover moves the edges and contents, never the grid tracks or the line's reading viewport.
   const spread = hover && !reduced ? gutter : 0;
-  const { ref, height } = useCommandContentHeight(stowed ? "stowed" : expanded ? "expanded" : "compact");
+  const { ref, height } = useCommandContentHeight(view);
   useLayoutEffect(() => {
     const desktop = host.dynamicIsland;
     if (!desktop) return;
@@ -128,14 +124,13 @@ function IslandSurface({ item, index, count, unread, expanded, move, toggle, pin
     onKeyDown={onKeyDown} onHoverStart={() => setHover(true)} onHoverEnd={() => setHover(false)}
     initial={reduced ? false : { ...closed, "--half-span": `${span / 2}px` }}
     animate={{ "--half-span": `${span / 2}px`, opacity: 1,
-      clipPath: aperture(width + 2 * spread, height ?? 0, stowed ? 6 : expanded ? 26 : 32) }}
+      width: width + 2 * spread, height: height ?? 0, borderRadius: radii[view] }}
     exit={reduced ? undefined : { ...closed, transition: exitTransition }}
     transition={reduced ? { duration: 0 } : islandTransition}>
+    <div aria-hidden="true" className="desktop-island-rim">
+      {occurrence > 0 && <span key={occurrence} className="desktop-island-pulse" data-kind={item.notice} />}
+    </div>
     <div ref={ref} className="desktop-island-layout" style={{ width }} data-expanded={expanded} data-spread={!!spread} data-stowed={stowed}>
-      <motion.div aria-hidden="true" className="desktop-island-rim" initial={false}
-        animate={{ scaleX: 1 + 2 * spread / width }} transition={islandTransition}>
-        {occurrence > 0 && <span key={occurrence} className="desktop-island-pulse" data-kind={item.notice} />}
-      </motion.div>
       <header className="contents select-none">
         <button ref={trigger} type="button" className="desktop-island-toggle" {...(expanded ? { onClick: toggle } : drag)}
           aria-expanded={expanded} aria-label={stowed ? hint : `${action} · ${identity}`} title={hint}

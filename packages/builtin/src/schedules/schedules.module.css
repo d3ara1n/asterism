@@ -65,7 +65,7 @@
   font-weight: 300;
   color: var(--muted-foreground);
 }
-.roundControl { border-radius: 9999px; }
+.roundControl { border-radius: 9999px; corner-shape: round; }
 
 /* AlarmCard */
 .alarmFront {
@@ -156,6 +156,7 @@
   min-width: 0;
   flex: none;
   border-radius: 9999px;
+  corner-shape: round;
   padding: 0;
   font-size: 0.75rem;
   line-height: 1rem;
@@ -197,7 +198,7 @@
   align-items: center;
   gap: 1rem;
 }
-.playButton { width: 3.5rem; height: 3.5rem; border-radius: 9999px; }
+.playButton { width: 3.5rem; height: 3.5rem; border-radius: 9999px; corner-shape: round; }
 .playButton svg { width: 1.5rem; height: 1.5rem; }
 .playIcon { transform: translateX(0.125rem); }
 .timerMessage {
@@ -212,6 +213,7 @@
   flex-shrink: 0;
   align-self: center;
   border-radius: 9999px;
+  corner-shape: round;
   padding-inline: 0.75rem;
 }
 

@@ -41,7 +41,8 @@
   min-height: 2.625rem;
 }
 .option {
-  border-radius: 0.8125rem;
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   background-color: #ffffff06;
   cursor: pointer;
   white-space: pre-wrap;
@@ -86,7 +87,8 @@
   max-height: 6rem;
   flex: none;
   resize: none;
-  border-radius: 0.8125rem;
+  border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   border: 1px solid #ffffff17;
   background: #ffffff0b;
   box-shadow: none;
@@ -113,7 +115,6 @@
 .footer button { font-size: 0.75rem; }
 .footer button[data-variant="ghost"] {
   color: #c1c1c9;
-  border-radius: 0.625rem;
 }
 .footer button[data-filled="true"]::after {
   content: "";

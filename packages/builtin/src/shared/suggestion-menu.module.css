@@ -16,6 +16,7 @@
   align-items: center;
   gap: 0.5rem;
   border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape);
   padding-inline: 0.5rem;
   font-size: 0.875rem;
   line-height: 1.25rem;

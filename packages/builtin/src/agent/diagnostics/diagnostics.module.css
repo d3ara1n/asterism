@@ -49,6 +49,7 @@
   height: 5rem;
   cursor: crosshair;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   outline: none;
 }
 .trendPlot:focus-visible { box-shadow: 0 0 0 2px var(--ring); }

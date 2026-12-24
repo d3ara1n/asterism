@@ -5,6 +5,7 @@
   min-width: 0;
   flex-direction: column;
   border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape);
   border: 1px solid var(--border);
   background-color: var(--card-shell);
   padding: 0.25rem;
@@ -22,6 +23,7 @@
 .contents { display: contents; }
 .editorSheet {
   border-radius: var(--radius-inset);
+  corner-shape: var(--corner-shape);
   border-width: 0;
   background-color: var(--card);
   box-shadow: var(--shadow-sheet);
@@ -44,10 +46,11 @@
   .contextAction .pillButton { padding-inline: 0.5rem; }
 }
 .predictionHint { color: var(--muted-foreground); white-space: nowrap; user-select: none; }
-.pillButton { border-radius: 9999px; }
+.pillButton { border-radius: 9999px; corner-shape: round; }
 .stopIcon { width: 0.75rem; height: 0.75rem; fill: currentColor; }
 .sendButton {
   border-radius: 9999px;
+  corner-shape: round;
   transition: opacity var(--motion-fast) var(--ease-out), scale var(--motion-fast) var(--ease-out);
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -68,6 +71,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.25rem;
   border-radius: inherit;
+  corner-shape: inherit;
   background-color: var(--card);
   padding: 0.25rem;
 }
@@ -79,6 +83,7 @@
   justify-content: center;
   gap: 0.5rem;
   border-radius: var(--radius-md);
+  corner-shape: var(--corner-shape);
   border: 1px dashed var(--border);
   padding-inline: 0.5rem;
   text-align: center;
@@ -102,6 +107,7 @@
   justify-content: center;
   gap: 0.5rem;
   border-radius: inherit;
+  corner-shape: inherit;
   border: 1px dashed var(--primary);
   background-color: var(--card);
   color: var(--primary-text);
@@ -226,6 +232,7 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape);
   color: var(--muted-foreground);
 }
 
@@ -245,6 +252,7 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape);
   color: var(--muted-foreground);
 }
 

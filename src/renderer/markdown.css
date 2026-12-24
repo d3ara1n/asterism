@@ -12,7 +12,7 @@
   .markdown-content blockquote { border-inline-start: 3px solid var(--border); padding-inline-start: --spacing(4); color: var(--muted-foreground); }
   /* Web and in-document links share the prose reference link face (packages/ui reference-chip): body color, a faint accent underline that turns solid on hover. */
   .markdown-content a:not([data-reference]) { @apply text-foreground underline decoration-primary-text/40 decoration-1 underline-offset-4 transition-colors hover:decoration-primary-text; }
-  .markdown-content :not(pre) > code { border-radius: var(--radius-sm); background: color-mix(in oklab, currentColor 8%, transparent); padding: 0.125em 0.25em; font-family: var(--font-mono); font-size: 0.9em; }
+  .markdown-content :not(pre) > code { @apply rounded-sm; background: color-mix(in oklab, currentColor 8%, transparent); padding: 0.125em 0.25em; font-family: var(--font-mono); font-size: 0.9em; }
   .markdown-content pre { white-space: pre; overflow-wrap: normal; }
   .markdown-content pre code { font: inherit; }
   .markdown-content .shiki span { color: light-dark(var(--token-light, currentColor), var(--token-dark, currentColor)); }
@@ -49,13 +49,13 @@
   margin-block: --spacing(4);
   padding: --spacing(1);
   border: 0;
-  border-radius: var(--radius-lg);
+  @apply rounded-lg;
   background: var(--surface-tint);
 }
 .markdown-content :is(.ck > pre, .pele-diagram, .ct[data-tabs-code] > .ct-panel, .cch-plot, .cfs-tree, .cfs-panel, .cmt-tile) {
   min-width: 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  @apply rounded-sm;
   background: var(--card);
   box-shadow: var(--shadow-sheet);
 }
@@ -94,7 +94,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  border-radius: var(--radius-sm);
+  @apply rounded-sm;
   background: var(--card);
   box-shadow: var(--shadow-sheet);
 }
@@ -122,7 +122,7 @@
 .cch-bar .markdown-copy-status { inset: auto 0 100% auto; }
 .markdown-copy-status > span {
   display: none;
-  border-radius: var(--radius-sm);
+  @apply rounded-sm;
   padding: --spacing(1) --spacing(2);
   background: var(--popover);
   color: var(--popover-foreground);
@@ -150,18 +150,18 @@
 .markdown-content .ct:not([data-tabs-code]) { --ct-font-size: var(--text-sm); --ct-gap: --spacing(3); margin-block: --spacing(4); }
 .markdown-content .ct:not([data-tabs-code]) > .ct-list {
   padding: 3px;
-  border-radius: var(--radius-lg);
+  @apply rounded-lg;
   background: var(--surface-tint);
   box-shadow: none;
 }
-.markdown-content .ct-tab { border-radius: var(--radius-md); }
+.markdown-content .ct-tab { @apply rounded-md; }
 .markdown-content .ct-tab[aria-selected="true"] > .ct-indicator { box-shadow: var(--shadow-sheet); }
 .markdown-content .ct:not([data-tabs-code]) > .ct-panel { padding: 0; }
 
 /* Disclosures and cards: an outline around flow content. */
 .markdown-content :is(.ccr-group, .ccr-columns, .cdt-accordion, .cfl-group, .cs, .cfm) { margin-block: --spacing(4); }
-.markdown-content .ccr { border-radius: var(--radius-lg); }
-.markdown-content :is(.cdt-accordion, .cdt[data-variant="details"]) { border: 1px solid var(--border); border-radius: var(--radius-lg); background: none; }
+.markdown-content .ccr { @apply rounded-lg; }
+.markdown-content :is(.cdt-accordion, .cdt[data-variant="details"]) { border: 1px solid var(--border); @apply rounded-lg; background: none; }
 .markdown-content .cdt-summary { font-size: var(--text-sm); }
 @media (hover: hover) { .markdown-content .cdt:not([data-variant="collapsible"]) > .cdt-summary:hover { background: var(--surface-tint); } }
 
@@ -170,7 +170,7 @@
   margin-block: --spacing(4);
   padding: var(--md-padding);
   border: 0;
-  border-radius: var(--radius-lg);
+  @apply rounded-lg;
   background: var(--surface-tint);
   font-family: var(--font-mono);
 }
@@ -186,7 +186,7 @@
   border-color: color-mix(in oklab, var(--cgc-color) 26%, var(--card));
 }
 .markdown-content .cgc-body { color: var(--foreground); }
-.markdown-content :is(.cb, .cmt-delta, kbd) { border-radius: var(--radius-sm); }
+.markdown-content :is(.cb, .cmt-delta, kbd) { @apply rounded-sm; }
 .markdown-content .cb { vertical-align: baseline; }
 .markdown-content :is(.ct-panel, .ccr) > :first-child,
 .markdown-content > :first-child { margin-top: 0; }

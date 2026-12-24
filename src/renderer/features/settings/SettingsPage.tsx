@@ -196,7 +196,7 @@ function SettingsRoot({ openId, onOpen, onClosed, onCancel, manager, location }:
         </AnimatePresence>
       </header>
       {/* The root island border plus a 4px inset sets the sheet radius. */}
-      <div className={cn("relative mr-1 mb-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-(--radius-inset) bg-card shadow-(--shadow-sheet)", !wide && "ml-1")}>
+      <div className={cn("relative mr-1 mb-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-inset bg-card shadow-(--shadow-sheet)", !wide && "ml-1")}>
         <AnimatePresence initial={false} mode="popLayout" custom={pageMotion}>
           <motion.div key={shownKey} layoutScroll custom={pageMotion} variants={pageVariants} initial="enter" animate="center" exit="exit"
             className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain">

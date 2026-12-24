@@ -6,8 +6,10 @@ html[data-dynamic-island] {
     left: clamp(calc(-1 * var(--travel)), var(--anchor, 0px), var(--travel));
     display: flex;
     justify-content: center;
-    width: 100%;
-    height: 100%;
+    margin-inline: auto;
+    max-width: 100%;
+    max-height: 100%;
+    corner-shape: var(--corner-shape);
     overflow: clip;
     transform-origin: top center;
     color: #fafafa;
@@ -15,15 +17,14 @@ html[data-dynamic-island] {
       radial-gradient(ellipse 15rem 8rem at 35% -2rem, #655a4838, transparent),
       radial-gradient(ellipse 17rem 10rem at 70% -3rem, #68678426, transparent),
       #070709;
-    will-change: clip-path;
   }
 
   /* One grid cell grows to fit shorter names. The passive activity shares the disclosure's hit area. */
   .desktop-island-layout {
     position: relative;
     flex: none;
-    max-width: 100%;
-    border-radius: 32px;
+    /* The shell clips the target layout without rewrapping text as its own width animates. */
+    max-width: 100vw;
     display: grid;
     grid-template-columns: fit-content(38%) minmax(0, 1fr) 1.375rem auto auto;
     align-items: center;
@@ -34,6 +35,7 @@ html[data-dynamic-island] {
     position: absolute;
     inset: 0;
     border-radius: inherit;
+    corner-shape: inherit;
     pointer-events: none;
     box-shadow: inset 0 1px 1px #fff9e525, inset 0 0 0 1px #ffffff1a;
   }
@@ -44,7 +46,8 @@ html[data-dynamic-island] {
     align-items: center;
     min-width: 0;
     min-height: 2.25rem;
-    border-radius: 1.25rem;
+    border-radius: var(--radius);
+    corner-shape: var(--corner-shape);
     &:focus-visible { outline: 2px solid currentColor; }
     > :first-child { padding-inline: 0.5rem 0.875rem; }
   }
@@ -56,7 +59,8 @@ html[data-dynamic-island] {
   .desktop-island-layout[data-stowed="true"] {
     display: block;
     padding: 0;
-    border-radius: 6px;
+    border-radius: inherit;
+    corner-shape: inherit;
     .desktop-island-toggle {
       grid-template-columns: 1fr;
       place-items: center;
@@ -64,6 +68,7 @@ html[data-dynamic-island] {
       height: 12px;
       min-height: 0;
       border-radius: inherit;
+      corner-shape: inherit;
       &:focus-visible { outline-offset: -2px; }
     }
     .island-signal {
@@ -71,7 +76,7 @@ html[data-dynamic-island] {
       width: 60%;
       height: 3px;
       aspect-ratio: auto;
-      border-radius: inherit;
+      border-radius: 9999px;
       background: currentColor;
       &[data-state="idle"] { width: 24%; }
       &[data-state="working"] { width: 40%; }
@@ -97,7 +102,6 @@ html[data-dynamic-island] {
   }
   .desktop-island-layout[data-expanded="true"] {
     --island-content-height: min(30rem, 100dvh - 6rem);
-    border-radius: 26px;
     grid-template-columns: 0 minmax(0, 1fr) 1.5rem auto auto;
     padding: 0.75rem 0.875rem 0.875rem;
     row-gap: 0.75rem;
@@ -119,6 +123,7 @@ html[data-dynamic-island] {
     position: absolute;
     inset: 0;
     border-radius: inherit;
+    corner-shape: inherit;
     pointer-events: none;
     opacity: 0;
     color: #a9cfff;
@@ -134,14 +139,12 @@ html[data-dynamic-island] {
   }
   .desktop-island [data-button][data-variant="secondary"] {
     background: #ffffff14;
-    border-radius: 1rem;
     backdrop-filter: blur(12px);
     &:hover { background: #ffffff20; }
   }
   .desktop-island [data-button][data-variant="default"] {
     background: #ededf0;
     color: #161619;
-    border-radius: 1rem;
     &:enabled:hover { background: #fff; }
     &:disabled { background: #ffffff12; color: #ffffff75; opacity: 1; }
   }
