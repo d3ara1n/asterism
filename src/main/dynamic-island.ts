@@ -141,13 +141,13 @@ export class DesktopIsland {
     const current = this.island = new BrowserWindow({
       ...placement.bounds, frame: false, thickFrame: false, transparent: true, hasShadow: false, backgroundColor: "#00000000",
       title: applicationBrand.en, alwaysOnTop: true, show: false, skipTaskbar: true,
+      // A macOS panel spans Spaces and full-screen apps without changing the app's Dock presence.
+      ...(process.platform === "darwin" ? { type: "panel", hiddenInMissionControl: true } : {}),
       resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false,
       // A hidden page observes work and starts the entrance animation for the next item.
       webPreferences: { ...webPreferences(), backgroundThrottling: false },
     });
-    // Electron's default full-screen handling changes the whole app's activation policy and hides its Dock icon.
-    if (process.platform === "darwin")
-      current.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+    if (process.platform === "darwin") current.excludedFromShownWindowsMenu = true;
     // A failed island cannot present its own error. Keep the cause visible in the workbench.
     const fail = (message: string) => {
       if (current.isDestroyed()) return;
