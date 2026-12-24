@@ -13,6 +13,7 @@ dist/
 dist-electron/
 out/
 release/
+!.agents/skills/release/
 coverage/
 .vite/
 .cache/

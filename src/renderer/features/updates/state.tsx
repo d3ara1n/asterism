@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { UpdateState } from "@asterism-app/runtime/shared/updates";
+import type { UpdateEdition } from "@asterism-app/runtime/shared/whats-new";
 import { host } from "../../host";
 
 type Operation = "check" | "set" | "install";
@@ -9,6 +10,23 @@ function useUpdateService() {
   const [state, setState] = useState<UpdateState | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [pending, setPending] = useState<ReadonlySet<Operation>>(new Set());
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const indicator = useRef<HTMLButtonElement | null>(null);
+  const [edition, setEdition] = useState<UpdateEdition | null>();
+  const version = state?.availableVersion;
+  useEffect(() => {
+    setEdition(undefined);
+    if (!version) return;
+    let active = true;
+    void host.updates.edition().then(value => {
+      if (active) setEdition(value?.asset.version === version ? value : null);
+    }).catch(error => {
+      console.warn("Could not read What's New.", error);
+      if (active) setEdition(null);
+    });
+    return () => { active = false; };
+  }, [version]);
   const inFlight = useRef(new Set<Operation>());
 
   useEffect(() => {
@@ -42,7 +60,11 @@ function useUpdateService() {
   }
 
   return {
-    state, failure,
+    state, failure, edition, detailsOpen, setDetailsOpen, returnFocus, indicator,
+    showDetails: (origin?: HTMLElement) => {
+      returnFocus.current = origin ?? indicator.current;
+      setDetailsOpen(true);
+    },
     checking: pending.has("check") || state?.status === "checking" || state?.status === "downloading",
     saving: pending.has("set"),
     installing: pending.has("install") || state?.status === "restarting",

@@ -57,17 +57,15 @@ export function UpdateVersions({ compact = false }: { compact?: boolean }) {
   </p>;
 }
 
-/** Status row, download progress, folded error detail, and release notes; content follows the current state. Ready and restarting omit the status row because the action button carries that state. */
+/** A shared status line; long diagnostics belong in a scrollable surface. */
 export function UpdateStatus() {
   const i18n = useI18n();
-  const { state, failure } = useUpdates();
   const status = useUpdateStatus();
   const progress = useProgress();
-  const detail = failure?.detail ?? state?.error;
   return <div className="space-y-2">
     <div role="status" aria-live="polite">
       <AnimatePresence mode="wait" initial={false}>
-        {status && status.key !== "ready" && status.key !== "restarting" && <motion.p key={status.key} className="type-body flex min-h-5 items-center gap-2"
+        {status && <motion.p key={status.key} className="type-body flex min-h-5 items-center gap-2"
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fadeTransition}>
           <StatusIcon tone={status.tone} icon={status.icon} className="size-4 shrink-0" />
           <span className="min-w-0 flex-1 break-words">{status.label}</span>
@@ -76,21 +74,24 @@ export function UpdateStatus() {
       </AnimatePresence>
     </div>
     {progress && <Progress value={progress.value} aria-label={i18n.text(messages.title)} className="h-1.5" />}
-    {detail && <details className="type-caption">
-      <summary className="cursor-pointer hover:text-foreground">{i18n.text(messages.details)}</summary>
-      <pre className="mt-1 whitespace-pre-wrap break-all">{detail}</pre>
-    </details>}
-    <UpdateNotesLink />
   </div>;
+}
+
+export function UpdateError() {
+  const i18n = useI18n();
+  const { state, failure } = useUpdates();
+  const detail = failure?.detail ?? state?.error;
+  return detail ? <details className="type-caption">
+    <summary className="cursor-pointer hover:text-foreground">{i18n.text(messages.details)}</summary>
+    <pre className="mt-1 whitespace-pre-wrap break-all">{detail}</pre>
+  </details> : null;
 }
 
 export function UpdateAction() {
   const i18n = useI18n();
-  const { state, failure, checking, installing, check, install } = useUpdates();
-  if (state?.status === "ready" || installing) return <StatefulButton size="sm" busy={installing}
-    busyLabel={i18n.text(messages.restarting)} onClick={() => void install()}>
-    {i18n.text(messages.install)}
-  </StatefulButton>;
+  const { state, failure, checking, check, showDetails } = useUpdates();
+  if (state?.availableVersion)
+    return <Button size="sm" onClick={event => showDetails(event.currentTarget)}>{i18n.text(messages.view)}</Button>;
   return <StatefulButton size="sm" variant="outline" busy={checking} disabled={state?.enabled === false}
     onClick={() => void check()}>
     {i18n.text(failure || state?.status === "error" ? commonMessages.retry : messages.check)}

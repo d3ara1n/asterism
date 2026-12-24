@@ -16,7 +16,9 @@ const releasePages = gh("api", `repos/${repository}/releases?per_page=100`, "--p
 const releases = releasePages.flat().filter(release => !release.draft && /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(release.tag_name));
 const sourceRelease = mode === "release" ? releases.find(release => release.tag_name === sourceTag && release.prerelease) : null;
 if (mode === "release" && !sourceRelease) throw new Error("Select an existing published prerelease tag.");
-const sourceSha = git("rev-parse", "--verify", sourceRelease ? `refs/tags/${sourceRelease.tag_name}^{commit}` : "HEAD");
+// Release-only commits carry the approved artwork and copy, not the application being built.
+const sourceSha = sourceRelease ? git("rev-parse", "--verify", `refs/tags/${sourceRelease.tag_name}^{commit}`)
+  : git("log", "--first-parent", "-1", "--format=%H", "HEAD", "--", ".", ":(exclude)releases");
 const mainHistory = new Set(git("rev-list", "--first-parent", "HEAD").split("\n"));
 if (!mainHistory.has(sourceSha)) throw new Error("The release source must belong to main's first-parent history.");
 const published: PublishedRelease[] = releases.flatMap(release => {

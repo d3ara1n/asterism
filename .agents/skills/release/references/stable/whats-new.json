@@ -1,0 +1,47 @@
+{
+  "version": "3.0.0",
+  "previousTag": "v2.2.0",
+  "content": {
+    "channel": "stable",
+    "headline": {
+      "en": "Keep an eye on your Agent without switching apps.",
+      "zh-Hans": "不必切回工作台，也能跟进 Agent 的工作。"
+    },
+    "summary": {
+      "en": "Read progress and send a quick reply from Dynamic Island, right above the app you’re using.",
+      "zh-Hans": "在屏幕顶部的灵动岛查看进度、阅读回复，随手回应 Agent 的提问。"
+    },
+    "sections": [
+      {
+        "kind": "upgrade",
+        "items": [
+          {
+            "description": { "en": "If you use third-party plugins with custom Markdown previews, check with their authors for a compatible build.", "zh-Hans": "如果第三方插件提供了自定义 Markdown 预览，请先向作者确认插件版本是否兼容。" }
+          }
+        ]
+      },
+      {
+        "kind": "features",
+        "items": [
+          {
+            "title": { "en": "Dynamic Island", "zh-Hans": "桌面灵动岛" },
+            "description": { "en": "Turn it on in General settings. Drag it sideways to uncover a tab, or drag it up to leave just a status strip.", "zh-Hans": "在通用设置中开启灵动岛。如果它挡住了标签页，可以左右拖动让它移开，也可以向上拖动收成一条状态栏。" },
+            "platforms": ["macOS", "Windows"]
+          },
+          {
+            "title": { "en": "Independent runs with Reactor", "zh-Hans": "用 Reactor 独立处理每次输入" },
+            "description": { "en": "Run recurring tasks without bringing the previous conversation into the next request. Each run keeps its own history.", "zh-Hans": "处理重复任务时，不再把上一次的对话带进下一次请求。每次运行都有独立的历史记录。" }
+          }
+        ]
+      },
+      {
+        "kind": "fixes",
+        "items": [
+          {
+            "description": { "en": "Tall inline widgets can expand to show their full contents.", "zh-Hans": "修复较高的内嵌组件无法完整展开的问题。" }
+          }
+        ]
+      }
+    ]
+  }
+}

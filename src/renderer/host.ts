@@ -127,6 +127,7 @@ function createWebHostBridge(): DesktopBridge {
       async openDataDirectory() { return "Opening the data directory is only available in the desktop application."; },
     },
     updates: {
+      async edition() { return null; },
       async get() { return { version: applicationVersion, enabled: false, includePrerelease: false, status: "idle", availableVersion: null, releaseUrl: null, progress: 0, error: null }; },
       async set() { return { version: applicationVersion, enabled: false, includePrerelease: false, status: "idle", availableVersion: null, releaseUrl: null, progress: 0, error: null }; },
       async check() { return { version: applicationVersion, enabled: false, includePrerelease: false, status: "idle", availableVersion: null, releaseUrl: null, progress: 0, error: null }; },

@@ -14,7 +14,8 @@ import { preferencesGetChannel, preferencesChangedChannel, preferencesSetChannel
 import { startupGetChannel, startupChangedChannel, startupRestartChannel, startupDataDirectoryChannel, startupStateSchema, startupRecoveryChannel, startupRecoveryPointChannel, startupInitializedChannel, startupNotificationsSchema } from "@asterism-app/runtime/shared/startup.ts";
 import { recoveryActionSchema } from "@asterism-app/runtime/shared/recovery.ts";
 import { rendererFailureChannel } from "@asterism-app/runtime/shared/renderer-failure.ts";
-import { updatesGetChannel, updatesSetChannel, updatesCheckChannel, updatesInstallChannel, updatesChangedChannel, updateStateSchema } from "@asterism-app/runtime/shared/updates.ts";
+import { updateEditionSchema } from "@asterism-app/runtime/shared/whats-new.ts";
+import { updatesEditionChannel, updatesGetChannel, updatesSetChannel, updatesCheckChannel, updatesInstallChannel, updatesChangedChannel, updateStateSchema } from "@asterism-app/runtime/shared/updates.ts";
 import { networkGetChannel, networkSetChannel, networkChangedChannel, networkPreferenceSchema, networkStateSchema } from "@asterism-app/runtime/shared/network.ts";
 import {
   notificationsChangedChannel, notificationsConsumeOpenSessionChannel, notificationsGetChannel,
@@ -137,6 +138,7 @@ const bridge: DesktopBridge = {
     },
   },
   updates: {
+    async edition() { return updateEditionSchema.nullable().parse(await ipcRenderer.invoke(updatesEditionChannel)); },
     async get() { return updateStateSchema.parse(await ipcRenderer.invoke(updatesGetChannel)); },
     async set(value) { return updateStateSchema.parse(await ipcRenderer.invoke(updatesSetChannel, value)); },
     async check() { return updateStateSchema.parse(await ipcRenderer.invoke(updatesCheckChannel)); },

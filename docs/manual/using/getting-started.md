@@ -61,6 +61,14 @@ In a session, press `Command+\` on macOS or `Ctrl+\` on Windows and Linux to tog
 
 A plugin can also provide shortcuts that work only when one of its views has focus. Look for a keyboard-shortcuts topic in that plugin’s Manual source if a shortcut works in one view but not in another.
 
+## Review an update before restarting
+
+The installed desktop app checks GitHub Releases at startup and downloads an available update in the background. Open the progress ring or update icon beside the application menu to see highlights. Choose **View update** for the full list, download status and **Restart and install**. Closing the reader keeps the download running and leaves your work open. A restart goes through the usual checks for unsaved work and active resources.
+
+In **Settings → About**, choose stable releases only or include prereleases. The choice applies to the next check; an active download continues. You can also check manually from About or the command palette. If an update is available, both open the same reader.
+
+Preview highlights describe changes since the preceding preview. Stable releases have their own theme and cover and describe changes since the preceding stable release. If you follow previews you may recognize some of the stable story. The comparison is for that release, not a personalized list of all the versions you skipped. If the story cannot load, you can still open the GitHub changelog and install the update.
+
 ## Leave a useful continuation
 
 Before setting work aside, make the current decision, unresolved questions, and next step clear. Keep durable agreements in material you can revisit rather than relying on the Agent to infer them from a long exchange.

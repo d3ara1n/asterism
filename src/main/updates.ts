@@ -1,11 +1,13 @@
 import { app, ipcMain, net, type BrowserWindow } from "electron";
+import type { UpdateEdition } from "@asterism-app/runtime/shared/whats-new.ts";
+import { fetchEdition } from "./update-edition.ts";
 import Store from "electron-store";
 import electronUpdater from "electron-updater";
 import { prerelease } from "semver";
 import { applicationStorage, applicationRepository, applicationUserAgent, preferenceVersion } from "@asterism-app/runtime/shared/application.ts";
 import { githubReleasesSchema, selectUpdateRelease, type GitHubUpdateRelease } from "./update-release.ts";
 import {
-  updatesGetChannel, updatesSetChannel, updatesCheckChannel, updatesInstallChannel, updatesChangedChannel,
+  updatesEditionChannel, updatesGetChannel, updatesSetChannel, updatesCheckChannel, updatesInstallChannel, updatesChangedChannel,
   type UpdateState,
 } from "@asterism-app/runtime/shared/updates.ts";
 
@@ -23,6 +25,10 @@ export class ApplicationUpdates {
   };
   private operation: Promise<UpdateState> | null = null;
   private readonly listeners = new Set<(state: UpdateState) => void>();
+
+  // A single read per target, independent of progress broadcasts and installer success.
+  private edition: Promise<UpdateEdition | null> | null = null;
+  private editionRequest?: AbortController;
 
   constructor() {
     this.updater.autoDownload = false;
@@ -46,12 +52,18 @@ export class ApplicationUpdates {
   }
   get(): UpdateState { return this.state; }
 
+  private clearTarget(status: "checking" | "idle"): void {
+    this.editionRequest?.abort();
+    this.edition = null;
+    this.patch({ status, availableVersion: null, releaseUrl: null, progress: 0, error: null });
+  }
+
   set(includePrerelease: boolean): UpdateState {
     if (this.state.status === "restarting") return this.state;
     this.store.set("includePrerelease", includePrerelease);
     this.patch({ includePrerelease });
     // In-flight checks and downloads finish their work; the next check uses new preferences.
-    if (!this.operation) this.patch({ status: "idle", availableVersion: null, releaseUrl: null, progress: 0, error: null });
+    if (!this.operation) this.clearTarget("idle");
     return this.state;
   }
 
@@ -66,7 +78,7 @@ export class ApplicationUpdates {
     const includePrerelease = this.state.includePrerelease;
     this.updater.allowPrerelease = includePrerelease;
     this.updater.allowDowngrade = false;
-    this.patch({ status: "checking", availableVersion: null, releaseUrl: null, progress: 0, error: null });
+    this.clearTarget("checking");
     try {
       const releases: GitHubUpdateRelease[] = [];
       const repository = `${applicationRepository.owner}/${applicationRepository.name}`;
@@ -83,15 +95,14 @@ export class ApplicationUpdates {
       const candidate = selectUpdateRelease(releases, this.state.version, includePrerelease);
       if (!candidate) { this.patch({ status: "current" }); return this.state; }
       // The generic HTTP provider consumes the selected Release's standard update manifest; the framework handles full downloads and installation.
-      this.updater.setFeedURL({
-        provider: "generic",
-        url: `https://github.com/${repository}/releases/download/${encodeURIComponent(candidate.tag_name)}/`,
-        channel: "latest",
-      });
+      const base = `https://github.com/${repository}/releases/download/${encodeURIComponent(candidate.tag_name)}/`;
+      this.updater.setFeedURL({ provider: "generic", url: base, channel: "latest" });
       const result = await this.updater.checkForUpdates();
       if (!result?.isUpdateAvailable) {
         this.patch({ status: "current" });
       } else {
+        this.editionRequest = new AbortController();
+        this.edition = fetchEdition(base, result.updateInfo.version, candidate.prerelease, this.editionRequest.signal);
         this.patch({ status: "downloading", availableVersion: result.updateInfo.version, releaseUrl: candidate.html_url });
         await this.updater.downloadUpdate();
         this.patch({ status: "ready", progress: 100 });
@@ -129,8 +140,12 @@ export class ApplicationUpdates {
       if (!window.isDestroyed()) window.webContents.send(updatesChangedChannel, state);
     };
     this.listeners.add(publish);
-    const channels = [updatesGetChannel, updatesSetChannel, updatesCheckChannel, updatesInstallChannel];
+    const channels = [updatesEditionChannel, updatesGetChannel, updatesSetChannel, updatesCheckChannel, updatesInstallChannel];
     for (const channel of channels) ipcMain.removeHandler(channel);
+    ipcMain.handle(updatesEditionChannel, event => {
+      if (!trusted(event)) throw new Error("Untrusted application frame.");
+      return this.edition;
+    });
     ipcMain.handle(updatesGetChannel, event => {
       if (!trusted(event)) throw new Error("Untrusted application frame.");
       return this.get();

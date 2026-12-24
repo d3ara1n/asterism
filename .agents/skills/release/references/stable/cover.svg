@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1440" height="640" viewBox="0 0 720 320">
+  <title>Follow an Agent from Dynamic Island</title>
+  <defs>
+    <linearGradient id="sky" x2=".94" y2=".58">
+      <stop stop-color="#192345"/><stop offset=".56" stop-color="#395d87"/><stop offset="1" stop-color="#4ea4a0"/>
+    </linearGradient>
+    <radialGradient id="dawn">
+      <stop stop-color="#f3ff9b"/><stop offset=".27" stop-color="#c2f495"/><stop offset=".64" stop-color="#86e2c2" stop-opacity=".85"/><stop offset="1" stop-color="#87dcca" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="violet">
+      <stop stop-color="#a7a0ff"/><stop offset=".55" stop-color="#8384ef" stop-opacity=".76"/><stop offset="1" stop-color="#7977de" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="surface" x2=".3" y2="1">
+      <stop stop-color="#303333"/><stop offset=".38" stop-color="#171919"/><stop offset="1" stop-color="#0b1014"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".5" y2="1">
+      <stop stop-color="#fff9df" stop-opacity=".86"/><stop offset=".5" stop-color="#fff" stop-opacity=".03"/><stop offset="1" stop-color="#e1f8ff" stop-opacity=".3"/>
+    </linearGradient>
+    <filter id="shadow" x="-.5" y="-1" width="2" height="3.5"><feGaussianBlur stdDeviation="17"/></filter>
+    <path id="twinkle" d="M0-17Q1-2 14 0Q1 1 0 17Q-1 1-14 0Q-1-1 0-17" fill="white"/>
+    <path id="star" d="M0-10Q1-10 2-6Q3-4 6-5L8-5Q10-6 8-3L6 0 8 3Q10 6 8 5L6 5Q3 4 2 6Q0 14-2 6Q-3 4-6 5L-8 5Q-10 6-8 3L-6 0-8-3Q-10-6-8-5L-6-5Q-3-4-2-6Q-1-10 0-10"/>
+    <g id="mark"><use xlink:href="#star" y="-13"/><use xlink:href="#star" x="-14" y="11"/><use xlink:href="#star" x="14" y="11"/></g>
+  </defs>
+  <rect width="720" height="320" fill="url(#sky)"/>
+  <ellipse cx="40" cy="350" rx="445" ry="310" fill="url(#violet)"/>
+  <ellipse cx="620" cy="365" rx="442" ry="342" fill="url(#dawn)"/>
+  <g transform="rotate(-19 360 174)" stroke="#fff" fill="none" stroke-width="1.2">
+    <ellipse cx="360" cy="174" rx="340" ry="76" opacity=".38"/>
+    <ellipse cx="360" cy="174" rx="405" ry="111" opacity=".28"/>
+    <ellipse cx="360" cy="174" rx="470" ry="146" opacity=".18"/>
+  </g>
+  <g fill="#fff">
+    <circle cx="64" cy="194" r="2.7"/><circle cx="625" cy="69" r="3.7"/><circle cx="510" cy="42" r="2.3"/>
+    <circle cx="215" cy="281" r="2.1"/><circle cx="455" cy="263" r="2"/><circle cx="667" cy="137" r="1.8"/>
+    <use xlink:href="#twinkle" x="124" y="101"/><use xlink:href="#twinkle" x="615" y="209"/>
+    <use xlink:href="#mark" transform="translate(48 39) scale(.56)"/>
+    <text x="74" y="45" font-family="Helvetica Neue,Arial,sans-serif" font-size="16" font-weight="bold" letter-spacing="3">ASTERISM</text>
+  </g>
+  <g transform="translate(360 164) rotate(-7)">
+    <rect x="-219" y="-28" width="438" height="104" rx="52" fill="#101434" opacity=".56" filter="url(#shadow)"/>
+    <rect x="-225" y="-56" width="450" height="112" rx="56" fill="url(#surface)" stroke="url(#rim)" stroke-width="2"/>
+    <circle cx="-165" cy="0" r="36" fill="#30412d"/>
+    <use xlink:href="#mark" transform="translate(-165 1) scale(.84)" fill="#dcf99b"/>
+    <g font-family="Helvetica Neue,Arial,sans-serif">
+      <text x="-109" y="-5" fill="white" font-size="25" font-weight="bold">Agent</text>
+      <text x="-109" y="25" fill="#c4cac8" font-size="19">3 / 5</text>
+    </g>
+    <path d="M-47 18H78" stroke="#454b4b" stroke-width="6" stroke-linecap="round"/>
+    <path d="M-47 18H28" stroke="#c5eb98" stroke-width="6" stroke-linecap="round"/>
+    <path d="M124-5V5M139-14V14M154-21V21M169-11V11M184-4V4" stroke="#c9f18c" stroke-width="7" stroke-linecap="round"/>
+  </g>
+</svg>

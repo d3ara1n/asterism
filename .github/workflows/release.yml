@@ -46,6 +46,12 @@ jobs:
           mode=prerelease
           if [[ -n "$SOURCE_TAG" ]]; then mode=release; fi
           node scripts/collect-release.ts "$mode" "$SOURCE_TAG" "$RUNNER_TEMP/release-input.json"
+      # The approved materials live on the workflow revision, not the application commit.
+      - name: Stage approved What's New
+        if: steps.collect.outputs.skip != 'true'
+        run: |
+          npm ci --ignore-scripts
+          node scripts/release-editor.ts stage "$RUNNER_TEMP/release-input.json" "$RUNNER_TEMP/whats-new"
       - uses: actions/checkout@v7
         if: steps.collect.outputs.skip != 'true' && steps.collect.outputs.source_sha != github.sha
         with:
@@ -55,6 +61,11 @@ jobs:
       - id: version
         if: steps.collect.outputs.skip != 'true'
         run: node scripts/prepare-release.ts "$RUNNER_TEMP/release-input.json"
+      - name: Match the candidate build to the reviewed edition
+        if: steps.collect.outputs.skip != 'true'
+        env:
+          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        run: jq -e '.version == env.RELEASE_VERSION' "$RUNNER_TEMP/whats-new/whats-new.json"
       - name: Apply planned public package versions
         if: steps.collect.outputs.skip != 'true'
         env:
@@ -65,6 +76,12 @@ jobs:
       - name: Validate plugin build and loading contracts
         if: steps.collect.outputs.skip != 'true'
         run: npm run test:plugins
+      - uses: actions/upload-artifact@v7
+        if: steps.collect.outputs.skip != 'true'
+        with:
+          name: release-whats-new
+          path: ${{ runner.temp }}/whats-new/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: steps.collect.outputs.skip != 'true'
         with:

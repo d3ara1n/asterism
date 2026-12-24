@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { net } from "electron";
+import { fetchEdition } from "./update-edition.ts";
 import { ApplicationUpdates } from "./updates.ts";
 
 const { updater } = vi.hoisted(() => ({
@@ -14,7 +16,7 @@ vi.mock("electron-store", () => ({
 vi.mock("electron", () => ({
   app: { getPath: () => "unused", getVersion: () => "1.0.0", isPackaged: true },
   ipcMain: {},
-  net: { fetch: async () => ({
+  net: { fetch: async (url: string) => url.endsWith("whats-new.json") ? { ok: false, status: 404 } : ({
     ok: true,
     json: async () => [{ tag_name: "v1.1.0", html_url: "https://example.com/v1.1.0", prerelease: false, draft: false }],
   }) },
@@ -22,6 +24,7 @@ vi.mock("electron", () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.spyOn(console, "warn").mockImplementation(() => {});
   updater.checkForUpdates.mockResolvedValue({ isUpdateAvailable: true, updateInfo: { version: "1.1.0" } });
   updater.downloadUpdate.mockResolvedValue([]);
 });
@@ -77,4 +80,14 @@ it("retains native installation errors after the restart request has returned", 
   const onError = updater.on.mock.calls.find(([event]) => event === "error")![1];
   onError(new Error("Signature validation failed."));
   expect(updates.get()).toMatchObject({ status: "error", error: "Signature validation failed." });
+});
+
+it("does not present another version's story beside an installer", async () => {
+  const story = { version: "1.1.0-prerelease.1", previousTag: null, content: { channel: "prerelease",
+    sections: [{ kind: "fixes", items: [{ highlight: true, description: { en: "Tabs reopen.", "zh-Hans": "标签页可重新打开。" } }] }] } };
+  vi.spyOn(net, "fetch").mockImplementation(async () => Response.json(story));
+  const signal = new AbortController().signal;
+  expect(await fetchEdition("https://example.com/", story.version, true, signal)).toMatchObject({ asset: story, coverUrl: null });
+  expect(await fetchEdition("https://example.com/", "1.1.0-prerelease.2", true, signal)).toBeNull();
+  expect(await fetchEdition("https://example.com/", story.version, false, signal)).toBeNull();
 });

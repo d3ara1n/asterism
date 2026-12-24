@@ -14,7 +14,7 @@ import { updatesMessages as messages } from "../../messages/updates";
 import { useI18n } from "../../shared/i18n";
 import { toast } from "../../shared/toast";
 import { useUpdates } from "../updates/state";
-import { UpdateAction, UpdateStatus, UpdateVersions } from "../updates/controls";
+import { UpdateAction, UpdateError, UpdateStatus, UpdateVersions } from "../updates/controls";
 import { Row } from "@asterism-app/ui/settings-layout";
 import { AboutIconSticker, AboutInspectionTag } from "./AboutIconEasterEgg";
 import { UserFeedbackRow } from "./UserFeedbackRow";
@@ -182,7 +182,7 @@ function UpdatePanel() {
       </div>
       <UpdateAction />
     </div>
-    <div className="mt-4"><UpdateStatus /></div>
+    <div className="mt-4 space-y-2"><UpdateStatus /><UpdateError /></div>
   </section>;
 }
 

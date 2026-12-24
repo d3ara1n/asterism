@@ -34,11 +34,39 @@ The main process assigns the Sentry environment: unpackaged development and prev
 
 Set `SENTRY_AUTH_TOKEN` in GitHub Actions to enable source map uploads to `gravitylab/asterism`. The release workflow injects matching debug IDs and uploads source maps before packaging; installers exclude the maps. Without the secret the workflow skips upload and still packages the app. The token belongs only in CI, never in a local build or in application code.
 
+## Prepare What's New
+
+Every application release has an English and Simplified Chinese edition. It belongs to the target release, not to the user's installation history. Preview compares with the last published preview on the selected first-parent history, including across changes of target version. Stable compares with the last stable through the selected preview, never through later main changes. A first edition has no baseline. A stable edition is a fresh account of the capabilities that survived, not concatenated preview notes. GitHub's commit-based changelog, comparison link and package list remain separate.
+
+Use a full main checkout with tags, the workspace dependencies installed, GitHub CLI read access and access to the public npm registry. The [release skill](../../.agents/skills/release/SKILL.md) is optional.
+
+| Local operation | Preview | Stable |
+| --- | --- | --- |
+| Determine range and versions | `npm run release:plan` | `npm run release:plan -- <published-preview-tag>` |
+| Validate and assemble client assets | `npm run release:check` | `npm run release:check -- <published-preview-tag>` |
+
+Both commands collect fresh publication history, run the application and package planners, and make no remote changes. They use committed source, not working tree changes. **Preview source** is the most recent first-parent commit affecting paths outside `releases/`. **Stable source** is the exact published candidate. This separates the commit containing the materials from the commit being tested and built.
+
+Create `releases/<version>/whats-new.json` at the printed path. Start with the printed object containing `sourceSha`, `previousTag` and `previousSha` (both previous fields are null without a baseline). Add `content`:
+
+- `channel` is `prerelease` or `stable`. Every piece of copy is an object with nonblank `en` and `zh-Hans` plain text. Write in the product's terms. Express user-visible results, platform limits and upgrade steps.
+- `sections` is an ordered, nonempty array. Each `kind` occurs once at most: `upgrade`, `features`, `improvements`, `fixes`, `removals`. Put required action first. A section's nonempty `items` array contains entries with `description` copy, optional `title` copy and optional `platforms` (a nonempty list drawn from `macOS`, `Windows`, `Linux`).
+- Preview: mark one to three entries with `highlight: true` for the small view, in reading order. Omit headline, summary and artwork.
+- Stable: supply `headline` and `summary` copy instead of item highlights. Include a 9:4 `cover.webp` (1440 × 640 recommended) and keep its editable source alongside it. Make one illustration work at both sizes and in both languages. The art direction is open. Keep translated writing in the UI.
+
+The [preview study](../../.agents/skills/release/references/preview/whats-new.json) and [stable study](../../.agents/skills/release/references/stable/whats-new.json) illustrate the two **output** documents. Use only their `content` structure in a draft. The staging tool supplies the version from the planner, keeps the previous tag and omits the source hashes from the client asset.
+
+Review the assembled assets in `.local/release/<version>/` after `release:check`. Compare both languages, highlights or theme, platform limits and upgrade instructions against the selected source. Inspect the exported stable artwork at both popover and dialog widths. Recheck after edits. Verify the in-app experience separately on [installed builds](#accept-installed-updates).
+
+Commit only the approved version directory in a separate non-release commit, such as `docs(releases): prepare ...`. Push to main and dispatch the appropriate workflow only when authorized. CI stages the approved content from the workflow revision before switching to the build source. It checks the version directory, source, comparison range, channel, bilingual structure and required cover. If the plan changes, review the new range locally rather than transplanting the old approval. Material-only edits before publication do not require a new candidate.
+
+The workflow uploads `whats-new.json` and, for stable, `cover.webp` as release assets alongside installers. The updater loads the edition independently of the installer. It matches the target version and GitHub channel before displaying copy. Missing or incompatible content leaves the GitHub link and installation flow available; an unavailable image does not hide the writing. Clients without this reader must first upgrade to a version containing it.
+
 ## Publish a prerelease
 
-Integrate checked changes into main using Conventional Commits. Manually run the Release workflow on main to publish a prerelease if there are eligible new commits.
+Integrate checked changes into main using Conventional Commits. Prepare and commit the preview materials. Manually run the Release workflow on main to publish a prerelease if there are eligible new commits.
 
-Collection records inputs outside the checkout, then preparation checks out the selected source before installing dependencies, writing planned versions, and running checks. CI and release preparation share `npm run check`; release preparation also explicitly runs the separate plugin build/load integration suite. With no published baseline, the first target is `0.1.0`. Later runs skip before dependency installation when no release-triggering changes exist.
+Collection records inputs outside the checkout. After staging the edition on the workflow revision, preparation checks out the selected source, installs its dependencies, writes planned versions and runs checks. CI and release preparation share `npm run check`; release preparation also explicitly runs the separate plugin build/load integration suite. With no published baseline, the first target is `0.1.0`. Later runs skip before dependency installation when no release-triggering changes exist.
 
 The real installer smoke test is separate: run `npm run test:plugin-install` when changing the bundled pnpm launcher or dependency-script approval. It uses Electron in Node mode with a loopback registry and disposable configuration, caches, and installation files. It is not a release gate; deterministic installer tests remain part of the ordinary checks.
 
@@ -70,11 +98,11 @@ Each category displays its latest 20 commits at most. Categories with additional
 
 ## Promote a candidate
 
-Run Promote Release with a tested prerelease tag. The workflow builds that exact commit and removes its prerelease suffix.
+Prepare and commit the stable edition for a tested prerelease tag, then run Promote Release with that tag. The workflow builds that exact commit and removes its prerelease suffix.
 
 The resulting stable version must exceed existing stable releases. For one target version, select its latest candidate so a newer prerelease installation does not receive older code as stable.
 
-Promotion does not require a new main commit and does not include later main changes. A failed build creates no release. If publication cleanup cannot reach GitHub or the runner is terminated before cleanup, inspect any remaining draft before retrying; manual remote cleanup requires explicit authorization.
+Promotion reads stable materials from main without including later main changes in the application. A failed build creates no release. If publication cleanup cannot reach GitHub or the runner is terminated before cleanup, inspect any remaining draft before retrying; manual remote cleanup requires explicit authorization.
 
 ## Assemble the desktop payload
 

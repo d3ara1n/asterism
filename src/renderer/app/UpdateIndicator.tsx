@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { CircleArrowUp } from "lucide-react";
+import { ArrowRight, CircleArrowUp } from "lucide-react";
 import { Button } from "@asterism-app/ui/ui/button";
 import { StatusIcon } from "@asterism-app/ui/ui/status";
 import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/popover";
@@ -10,25 +10,26 @@ import { updatesMessages as messages } from "../messages/updates";
 import { useI18n } from "../shared/i18n";
 import { fadeTransition } from "../shared/weave/motion";
 import { useUpdates } from "../features/updates/state";
-import { UpdateAction, UpdateNotesLink, UpdateStatus, UpdateVersions, useUpdateSummary } from "../features/updates/controls";
+import { WhatsNewView } from "../features/updates/WhatsNew";
+import { UpdateStatus, useUpdateSummary } from "../features/updates/controls";
 
-/** The update entry stays visible while the popover is open, presenting checks and results after retries. */
-export function UpdateIndicator({ onSettings }: { onSettings: () => void }) {
+/** The titlebar previews a release; installation always belongs to the reader. */
+export function UpdateIndicator() {
   const i18n = useI18n();
-  const { state, failure, installing } = useUpdates();
+  const { state, failure, indicator, showDetails } = useUpdates();
   const summary = useUpdateSummary();
   const [open, setOpen] = useState(false);
   const navigating = useRef(false);
   const titleId = useId();
   if (!state?.enabled) return null;
   const status = failure ? "error" : state.status;
-  if (!open && status !== "downloading" && status !== "ready" && status !== "restarting" && status !== "error") return null;
+  if (!open && !state.availableVersion && status !== "error") return null;
 
   return <Popover open={open} onOpenChange={setOpen}>
     <Tooltip>
       <TooltipTrigger asChild>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon-xs" className="shrink-0"
+          <Button ref={indicator} variant="ghost" size="icon-xs" className="shrink-0"
             aria-label={i18n.formatMessage(messages.indicatorLabel, { status: summary })}>
             <span className="relative size-4" aria-hidden="true">
               <AnimatePresence initial={false}>
@@ -46,7 +47,7 @@ export function UpdateIndicator({ onSettings }: { onSettings: () => void }) {
       </TooltipTrigger>
       <TooltipContent>{summary}</TooltipContent>
     </Tooltip>
-    <PopoverContent side="bottom" align="start" className="space-y-3" aria-labelledby={titleId}
+    <PopoverContent side="bottom" align="start" className="max-h-[var(--radix-popover-content-available-height)] w-[min(21rem,calc(100vw-2rem))] overflow-auto rounded-xl p-0 wrap-anywhere" aria-labelledby={titleId}
       onCloseAutoFocus={event => {
         if (navigating.current) {
           event.preventDefault();
@@ -54,15 +55,14 @@ export function UpdateIndicator({ onSettings }: { onSettings: () => void }) {
         }
       }}>
       <h2 id={titleId} className="sr-only">{i18n.text(messages.title)}</h2>
-      <UpdateVersions compact />
-      {status === "ready" || (installing && !failure) ? <UpdateNotesLink /> : <UpdateStatus />}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button variant="ghost" size="sm" onClick={() => {
+      <WhatsNewView compact />
+      <div className="space-y-3 p-4">
+        <Button variant="secondary" className="w-full justify-between" onClick={() => {
           navigating.current = true;
           setOpen(false);
-          onSettings();
-        }}>{i18n.text(messages.settings)}</Button>
-        <UpdateAction />
+          showDetails();
+        }}>{i18n.text(state.availableVersion ? messages.view : messages.title)}<ArrowRight /></Button>
+        <UpdateStatus />
       </div>
     </PopoverContent>
   </Popover>;

@@ -307,6 +307,12 @@ Because a tooltip shares the popover tone, its content uses the same tokens as c
 
 A richer preview that the user reads while hovering, such as a reference card or a metric breakdown, uses a hover card. Content the user opens on purpose, scrolls, or acts on, such as a template's object list, uses a popover behind a button. Information shown only on hover stays reachable from the keyboard: either the trigger is focusable, or the same text is part of a focusable element's accessible name.
 
+## Release artwork and reading
+
+An update is an invitation, not an interruption. The titlebar signals progress without opening a surface. The popover gives a reason to read: selected entries for a preview, a dedicated cover and theme for stable. Keep a preview text-first, with no placeholder hero. Stable artwork is editorial content, free to use its own palette and light inside the image. Reuse one 9:4 composition at both scales. Keep surrounding controls, type, status and focus in the workbench theme.
+
+The dialog continues the same story with the full change list. Download progress and the install action stay reachable while the article scrolls. Only this deliberate reading surface starts installation. Neither a download completing nor an edition arriving opens a dialog.
+
 ## Branding
 
 The Asterism identity is a triangular constellation of three rounded six-point stars. Application icons pair citron and deep green surfaces; interface marks use the same silhouette in the foreground color. The brand palette is independent of the configurable interface accent, and the mark stays recognizable without material effects. One geometry definition produces interface marks and exported artwork; the icon generator owns platform layouts and produces the committed assets.

@@ -46,19 +46,19 @@ function useThemeCommand(): RendererCommand {
   };
 }
 
-function useUpdateCommand(): RendererCommand {
+function useUpdateCommand(context: RendererCommandContext): RendererCommand {
   const i18n = useI18n();
-  const { state, failure, checking, installing, check, install } = useUpdates();
+  const { state, failure, checking, installing, check, showDetails } = useUpdates();
   const summary = useUpdateSummary();
-  const ready = state?.status === "ready";
+  const target = !!state?.availableVersion;
   const downloading = state?.status === "downloading";
   const busy = checking || installing;
   const detail = failure?.detail ?? state?.error;
   return {
-    id: "updates", label: ready ? updatesMessages.install : installing ? updatesMessages.restarting : updatesMessages.check,
+    id: "updates", label: installing ? updatesMessages.restarting : target ? updatesMessages.view : updatesMessages.check,
     keywords: commandKeywords(i18n, updatesMessages.title, updatesMessages.check, updatesMessages.install),
-    icon: busy ? <Spinner /> : ready ? <CircleArrowUp /> : state?.status === "current" ? <Check /> : <RefreshCw />,
-    disabled: state?.enabled === false || busy,
+    icon: busy ? <Spinner /> : target ? <CircleArrowUp /> : state?.status === "current" ? <Check /> : <RefreshCw />,
+    disabled: state?.enabled === false || installing || (!target && checking),
     detail: <div className="flex min-w-0 flex-col gap-1.5" role="status">
       <span className="flex items-center gap-2">
         <span className={failure || state?.status === "error" ? "text-destructive" : undefined}>{summary}</span>
@@ -69,7 +69,7 @@ function useUpdateCommand(): RendererCommand {
       {detail && <span className="break-words text-destructive">{detail}</span>}
     </div>,
     // Update work belongs to the application service and continues when the palette closes.
-    onAction: () => { void (ready ? install() : check()); },
+    onAction: () => { if (target) { context.close(); showDetails(); } else void check(); },
   };
 }
 
@@ -134,6 +134,6 @@ function useWebAccessCommands(context: RendererCommandContext): RendererCommand[
 export const settingsCommands: RendererCommandGroup = {
   id: "settings", label: settingsMessages.settings,
   useCommands(context: RendererCommandContext) {
-    return [useThemeCommand(), useUpdateCommand(), ...useWebAccessCommands(context)];
+    return [useThemeCommand(), useUpdateCommand(context), ...useWebAccessCommands(context)];
   },
 };

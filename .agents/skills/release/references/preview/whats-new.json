@@ -1,0 +1,33 @@
+{
+  "version": "3.0.0-prerelease.3",
+  "previousTag": "v3.0.0-prerelease.2",
+  "content": {
+    "channel": "prerelease",
+    "sections": [
+      {
+        "kind": "features",
+        "items": [
+          {
+            "highlight": true,
+            "title": { "en": "Dynamic Island", "zh-Hans": "桌面灵动岛" },
+            "description": { "en": "Follow an Agent and reply without switching apps.", "zh-Hans": "无需切回工作台，就能查看 Agent 的进度并快速回复。" },
+            "platforms": ["macOS", "Windows"]
+          },
+          {
+            "highlight": true,
+            "title": { "en": "Reactor", "zh-Hans": "Reactor" },
+            "description": { "en": "Give each incoming task its own run and history.", "zh-Hans": "让每项任务独立运行，保留各自的执行记录。" }
+          }
+        ]
+      },
+      {
+        "kind": "improvements",
+        "items": [
+          {
+            "description": { "en": "Preview how text appears while an Agent writes a reply.", "zh-Hans": "现在可以预览 Agent 流式回复时的文字动画。" }
+          }
+        ]
+      }
+    ]
+  }
+}
