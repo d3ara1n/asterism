@@ -155,18 +155,12 @@
   .editorSurface[aria-placeholder] p:global(.is-editor-empty):first-child::before {
     animation: show-prediction var(--motion-fast) var(--ease-out);
   }
-  .freshText { animation: write-in calc(var(--motion-fast) * 0.8) var(--ease-out); }
+  .freshText { position: relative; top: 0; }
   .acceptedPrediction { animation: accept-prediction var(--motion-fast) var(--ease-out); }
   .insertedReference [data-reference-chip] { animation: reference-in var(--motion-fast) var(--ease-out); }
 }
 @media (prefers-reduced-motion: reduce) {
   .writingCaret { display: none; }
-}
-/* Paint the glyphs through a sharp shadow during entry. Moving the inline box itself
-   would also move the caret coordinates measured by ProseMirror. */
-@keyframes write-in {
-  from { -webkit-text-fill-color: transparent; text-shadow: 0 2px currentColor; opacity: 0.18; }
-  to { -webkit-text-fill-color: transparent; text-shadow: 0 0 currentColor; opacity: 1; }
 }
 @keyframes show-prediction { from { opacity: 0.5; } }
 @keyframes accept-prediction { from { color: var(--muted-foreground); } }
