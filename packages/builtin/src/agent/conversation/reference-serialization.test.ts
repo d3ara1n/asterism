@@ -1,6 +1,6 @@
 import { resourceUrl } from "@asterism-app/sdk/contracts";
 import { describe, expect, it } from "vitest";
-import { serializeDoc, parseComposerText, parseComposerInline, parsePastedReferences, referenceTriggerAllowedAfter } from "./reference-serialization";
+import { serializeDoc, parseComposerText, parseComposerInline, parsePastedReferences } from "./reference-serialization";
 
 describe("Reference serialization", () => {
   it("serializes a doc with text and chips to markdown link text", () => {
@@ -125,11 +125,6 @@ describe("Reference serialization", () => {
     const parsed = parseComposerText(original);
     const serialized = serializeDoc(parsed);
     expect(serialized).toBe(original);
-  });
-
-  it("opens the @ trigger after line start, spaces, CJK text and chips, but not inside Latin words", () => {
-    for (const previous of ["", " ", "\n", "看", "，", "\uFFFC", "("]) expect(referenceTriggerAllowedAfter(previous)).toBe(true);
-    for (const previous of ["a", "Z", "7", "_"]) expect(referenceTriggerAllowedAfter(previous)).toBe(false);
   });
 
   it("keeps a non-reference link inside a line with a reference as text", () => {

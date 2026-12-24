@@ -209,16 +209,6 @@
 
 /* Reference menu & inline chip node */
 .skillCategoryIcon { flex-shrink: 0; color: var(--folder-violet); }
-.referenceMenu {
-  position: absolute;
-  inset-inline: 0;
-  bottom: 100%;
-  z-index: 50;
-  margin-bottom: 0.25rem;
-  transform-origin: bottom;
-  overflow: hidden;
-}
-.referenceMenuContent { width: 100%; }
 .referenceMenuHeader {
   display: flex;
   height: 2rem;
@@ -246,40 +236,6 @@
   }
 }
 
-.referenceEmpty { padding: 0.5rem; }
-.referenceListWrap { padding: 0.25rem; }
-.referenceOption {
-  display: flex;
-  cursor: default;
-  align-items: center;
-  gap: 0.5rem;
-  border-radius: var(--radius-sm);
-  padding-inline: 0.5rem;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  user-select: none;
-}
-.referenceOptionActive { background-color: var(--accent); color: var(--accent-foreground); }
-.referenceOptionText {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 0%;
-  flex-direction: column;
-}
-.referenceOptionLabel {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  line-height: 1.25;
-}
-.referenceOptionLabelStrong { font-weight: 500; }
-.referenceOptionDetail {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  line-height: 1.25;
-  color: var(--muted-foreground);
-}
 .manualOnlyBadge { flex-shrink: 0; font-weight: 400; }
 .referenceEnterButton {
   display: inline-flex;

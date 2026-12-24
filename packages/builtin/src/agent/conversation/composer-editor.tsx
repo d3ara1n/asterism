@@ -11,8 +11,10 @@ import { Suggestion, exitSuggestion, findSuggestionMatch } from "@tiptap/suggest
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { hasReferenceDrag, readReferenceDrag } from "@asterism-app/sdk/renderer";
 import { ReferenceChip } from "./reference-node";
-import { parseComposerInline, parseComposerText, parsePastedReferences, referenceNodeName, referenceTriggerAllowedAfter, serializeDoc } from "./reference-serialization";
-import { ReferenceMenu, type ReferenceMenuHandle } from "./reference-menu";
+import { parseComposerInline, parseComposerText, parsePastedReferences, referenceNodeName, serializeDoc } from "./reference-serialization";
+import { referenceTriggerAllowedAfter } from "../../shared/reference-trigger";
+import type { SuggestionMenuHandle } from "../../shared/suggestion-menu";
+import { ReferenceMenu } from "./reference-menu";
 import { composerTextLimit } from "./draft";
 import { ComposerWritingMotion, predictionInk, referenceInk, writingMotionKey } from "./writing-motion";
 import styles from "./composer.module.css";
@@ -34,7 +36,7 @@ interface EditorBridge {
   saveDraft(): void;
   change(text: string): void;
   suggestion(value: { query: string; range: Range } | null): void;
-  menu: ReferenceMenuHandle | null;
+  menu: SuggestionMenuHandle | null;
   inResource: boolean;
   /** Listbox id while the menu is open, and its active option for aria-activedescendant. */
   listId: string | null;

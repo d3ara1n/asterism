@@ -2,13 +2,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { z } from "zod";
 import type { VirtualizerHandle } from "virtua";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowDown, AtSign, Check, CornerUpLeft, Link2, MessagesSquare, Paperclip, PenLine, Send, Users, X } from "lucide-react";
+import { ArrowDown, AtSign, Check, CornerUpLeft, Link2, MessagesSquare, Paperclip, PenLine, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { agentUrl, referenceMarkdown, resourceUrl, type FileRef } from "@asterism-app/sdk/contracts";
 import { CardHeader, cardRenderer, creationEntry, recordRenderer, useI18n, useRendererObject, useSessionRead,
   type CreationInputProps, type RendererModule } from "@asterism-app/sdk/renderer";
 import { inputFileName, inputSummary } from "@asterism-app/builtin-api/contracts";
-import { Markdown, ReferenceChip, TooltipHint, Badge, Bubble, BubbleContent, Button, IconButton, StatefulIconButton, Input, Marker, MarkerContent, Message, MessageContent, MessageHeader, MessageScroller, MessageScrollerButton, MessageScrollerItem, MessageScrollerProvider, useMessageScroller, useMessageScrollerScrollable, Popover, PopoverContent, PopoverTrigger, Spinner, Textarea, VirtualMessageList, TextField, commonMessages, cn, CreationForm } from "@asterism-app/sdk/ui";
+import { Markdown, ReferenceChip, TooltipHint, Badge, Bubble, BubbleContent, Button, IconButton, StatefulIconButton, Input, Marker, MarkerContent, Message, MessageContent, MessageHeader, MessageScroller, MessageScrollerButton, MessageScrollerItem, MessageScrollerProvider, useMessageScroller, useMessageScrollerScrollable, Popover, PopoverContent, PopoverTrigger, Spinner, VirtualMessageList, TextField, commonMessages, cn, CreationForm } from "@asterism-app/sdk/ui";
 import { createJumpOpener, usePendingResourceJump } from "../shared/resource-jump";
 import {
   RecordResidencyWindow, isStartShifted, windowEvictionMarginPx, windowPrefetchMarginPx,
@@ -22,8 +22,9 @@ import { roomMessages as messages } from "../messages/room";
 import {
   CreateRoom, Room, RoomMessage, RoomTopicChanged, RoomView, SendRoomMessage, SetRoomTopic,
   parseRoomMessageLocation, roomCreateSchema, roomMessageLocation,
-  type RoomCardData, type RoomRecordEntry, type RoomRecordSender, type RoomViewMember,
+  type RoomCardData, type RoomRecordEntry, type RoomRecordSender,
 } from "./contract";
+import { RoomComposerRow, type RoomComposerHandle } from "./composer";
 import { readRoomWindow } from "./read-window";
 import { roomMessageText } from "./timeline";
 import { roomSenderName, roomToolRenderers } from "./tool-views";
@@ -106,14 +107,13 @@ function RoomCard({ data }: { data: RoomCardData }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [replyTo, setReplyTo] = useState<RoomRecordEntry | null>(null);
-  const [mentionOpen, setMentionOpen] = useState(false);
   const [externalJump, setExternalJump] = useState<{ id: string; token: number; immediate?: boolean } | null>(null);
   const [suppressAfter, setSuppressAfter] = useState<unknown>(noSuppress);
   const [locating, setLocating] = useState(false);
   const pendingLocate = useRef<{ id: string; afterData: unknown } | null>(null);
   const pendingLatest = useRef<{ afterData: unknown } | null>(null);
   const jumpToken = useRef(0);
-  const composer = useRef<HTMLTextAreaElement>(null);
+  const composer = useRef<RoomComposerHandle>(null);
 
   const suppressFresh = suppressAfter !== noSuppress && readData !== null && readData !== suppressAfter;
   useLayoutEffect(() => {
@@ -224,27 +224,6 @@ function RoomCard({ data }: { data: RoomCardData }) {
     }
   };
 
-  const insertMention = (member: RoomViewMember) => {
-    const token = `${referenceMarkdown(member.title, agentUrl(member.title))} `;
-    const element = composer.current;
-    if (element) {
-      const start = element.selectionStart ?? text.length;
-      const end = element.selectionEnd ?? text.length;
-      const before = text.slice(0, start);
-      const replaceAt = before.endsWith("@") ? start - 1 : start;
-      const next = `${text.slice(0, replaceAt)}${token}${text.slice(end)}`;
-      setText(next);
-      const caret = replaceAt + token.length;
-      requestAnimationFrame(() => {
-        element.focus();
-        element.setSelectionRange(caret, caret);
-      });
-    } else {
-      setText(current => `${current}${token}`);
-    }
-    setMentionOpen(false);
-  };
-
   const send = async () => {
     const trimmed = text.trim();
     if (!trimmed || sending) return;
@@ -312,7 +291,7 @@ function RoomCard({ data }: { data: RoomCardData }) {
                         {member.title}
                       </ReferenceChip>
                     </div>
-                    <IconButton size="icon-xs" label={i18n.text(messages.mentionMember)} onClick={() => insertMention(member)}>
+                    <IconButton size="icon-xs" label={i18n.text(messages.mentionMember)} disabled={sending} onClick={() => composer.current?.insertMention(member)}>
                       <AtSign />
                     </IconButton>
                   </li>
@@ -356,47 +335,7 @@ function RoomCard({ data }: { data: RoomCardData }) {
             </motion.div>
           )}
         </AnimatePresence>
-        <div className={styles.composerRow}>
-          {data.members.length > 0 && (
-            <Popover open={mentionOpen} onOpenChange={setMentionOpen}>
-              <PopoverTrigger asChild>
-                <IconButton type="button" size="icon" variant="ghost" label={i18n.text(messages.mentionMember)}>
-                  <AtSign />
-                </IconButton>
-              </PopoverTrigger>
-              <PopoverContent side="top" align="start" className={styles.mentionPopover}>
-                <ul className={styles.mentionList}>
-                  {data.members.map(member => (
-                    <li key={member.resourceId}>
-                      <button type="button" onClick={() => insertMention(member)}
-                        className={styles.mentionOption}>
-                        <AtSign size={14} className={styles.mentionIcon} aria-hidden />
-                        <span className={styles.mentionTitle} translate="no">{member.title}</span>
-                        <span className={styles.mentionType} translate="no">{member.type}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </PopoverContent>
-            </Popover>
-          )}
-          <Textarea ref={composer} rows={1} value={text} readOnly={sending} aria-label={i18n.text(messages.composerLabel)}
-            placeholder={i18n.text(messages.composerHint)} className={styles.composerInput}
-            onChange={event => {
-              const next = event.target.value;
-              setText(next);
-              if (data.members.length > 0 && next.endsWith("@") && !text.endsWith("@")) setMentionOpen(true);
-            }}
-            onKeyDown={event => {
-              if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-              event.preventDefault();
-              void send();
-            }} />
-          <StatefulIconButton type="submit" variant="default" size="icon" label={i18n.text(messages.send)}
-            busy={sending} disabled={!text.trim()}>
-            <Send />
-          </StatefulIconButton>
-        </div>
+        <RoomComposerRow ref={composer} members={data.members} text={text} sending={sending} onChange={setText} onSend={send} />
       </form>
     </div>
   </SkillReferences>;

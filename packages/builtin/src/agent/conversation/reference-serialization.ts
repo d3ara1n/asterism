@@ -10,15 +10,6 @@ export function isReferenceHref(href: string): boolean {
   return referenceKind(href) !== null;
 }
 
-/**
- * Whether the `@` trigger may open after the given preceding character. An empty string means line start.
- * Latin word characters block it so addresses like `name@example.com` stay plain; CJK text, spaces,
- * punctuation and chips (object replacement character) allow it.
- */
-export function referenceTriggerAllowedAfter(previous: string): boolean {
-  return !/[A-Za-z0-9_]/u.test(previous);
-}
-
 /** Composer document → submitted text: paragraphs and hard breaks become newlines, chips become markdown links. */
 export function serializeDoc(doc: JSONContent | null | undefined): string {
   return (doc?.content ?? []).map(serializeInline).join("\n");
