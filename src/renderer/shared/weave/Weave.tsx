@@ -566,30 +566,18 @@ function Island({ ref, spec, navigation, width, x, viewport, settle, hidden, par
     // The viewport already moves continuously during Dock transitions and native resizing; do not animate behind it.
     setGeometry({ x, width, viewport, resized: geometry.viewport !== viewport });
   }
-  const [settledHidden, setSettledHidden] = useState(hidden);
-  useEffect(() => {
-    if (!hidden) {
-      setSettledHidden(false);
-      return;
-    }
-    if (settledHidden) return;
-    const timer = window.setTimeout(() => setSettledHidden(true), 450);
-    return () => window.clearTimeout(timer);
-  }, [hidden, settledHidden]);
-  const hideContent = hidden && settledHidden;
   const targetWidth = parked && geometry.width > 0 ? geometry.width : width;
   // For islands partially outside the viewport, clicking the exposed portion brings them into view.
   // Ordinary Island changes still interpolate from their current position and width.
   return <motion.section ref={node => { element.current = node; if (typeof ref === "function") ref(node); else if (ref) ref.current = node; }}
     initial={{ opacity: 0, x: x - 16, scale: 0.98, width: targetWidth }} animate={{ opacity: parked ? 0 : 1, x, scale: parked ? 0.985 : 1, width: targetWidth }} exit={{ opacity: 0, scale: 0.98, transition: fadeTransition }}
     transition={settle || geometry.resized || reducedMotion ? settledTransition : islandTransition} data-island={api.id} tabIndex={-1} aria-label={i18n.text(spec.label)}
-    onAnimationComplete={() => { if (hidden) setSettledHidden(true); }}
     inert={hidden} aria-hidden={hidden || undefined} data-peek={peek || undefined} data-focused={focused || undefined}
     data-surface={surface || undefined}
     style={parked ? { pointerEvents: "none", zIndex: 0 } : { zIndex: 1 }}
     className="island"
     onFocusCapture={focusSelf} onPointerDownCapture={focusSelf}>
     {surface && <div className="surface-backdrop" aria-hidden="true" />}
-    <div className="island-body" style={hideContent ? { contentVisibility: "hidden" } : undefined}><IslandContext.Provider value={stable}>{spec.render(navigation)}</IslandContext.Provider></div>
+    <div className="island-body"><IslandContext.Provider value={stable}>{spec.render(navigation)}</IslandContext.Provider></div>
   </motion.section>;
 }
