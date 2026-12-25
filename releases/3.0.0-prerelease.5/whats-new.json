@@ -1,0 +1,78 @@
+{
+  "sourceSha": "28f4feae8bf8addde575d554d146966aabb595ab",
+  "previousTag": "v3.0.0-prerelease.4",
+  "previousSha": "17508a239ef0e72ec6ebad488316977080955f89",
+  "content": {
+    "channel": "prerelease",
+    "sections": [
+      {
+        "kind": "upgrade",
+        "items": [
+          {
+            "description": {
+              "en": "Plugin authors: if your plugin reads AgentRequestContext.system, update it to handle the new tools and skills entries in @asterism-app/builtin-api 8.0.0.",
+              "zh-Hans": "插件作者请注意：如果插件读取 AgentRequestContext.system，请适配 @asterism-app/builtin-api 8.0.0 新增的 tools 和 skills 两类条目。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "features",
+        "items": [
+          {
+            "highlight": true,
+            "title": {
+              "en": "See what makes up system input",
+              "zh-Hans": "查看系统输入的构成"
+            },
+            "description": {
+              "en": "Context now shows separate character counts for tool declarations and the skill catalog.",
+              "zh-Hans": "在「上下文」中，可以分别查看工具声明和技能目录占用的字符数。"
+            }
+          },
+          {
+            "highlight": true,
+            "title": {
+              "en": "Compare input tokens between requests",
+              "zh-Hans": "对比相邻请求的输入量"
+            },
+            "description": {
+              "en": "In Diagnostics, the Current path list shows the change in input tokens when consecutive requests are comparable.",
+              "zh-Hans": "在「诊断」的「当前路径」列表中，可比的相邻请求会显示输入 token 数的变化。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "improvements",
+        "items": [
+          {
+            "description": {
+              "en": "Dynamic Island now uses a fixed corner radius for each view instead of following the app’s corner radius setting.",
+              "zh-Hans": "灵动岛的紧凑、展开和收起视图各自使用固定的圆角半径，不再跟随应用的圆角设置。"
+            },
+            "platforms": ["macOS", "Windows"]
+          }
+        ]
+      },
+      {
+        "kind": "fixes",
+        "items": [
+          {
+            "description": {
+              "en": "The glow around the activity indicator is no longer clipped next to the resource name in Dynamic Island’s compact view.",
+              "zh-Hans": "修复了灵动岛紧凑视图中，活动指示灯靠近资源名称一侧的光晕被裁切的问题。"
+            },
+            "platforms": ["macOS", "Windows"]
+          },
+          {
+            "description": {
+              "en": "Sidebar icons and labels now keep their selection colors when you hover over a selected session or focus it with the keyboard.",
+              "zh-Hans": "在侧边栏中，鼠标悬停或键盘聚焦到已选中的会话时，图标和文字会保持选中状态的颜色。"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
