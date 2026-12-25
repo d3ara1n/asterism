@@ -9,7 +9,6 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { StatefulIconButton } from "@asterism-app/ui/ui/stateful-button";
 import { useSettingsAction } from "@asterism-app/ui/use-settings-action";
-import { radiusPx } from "../../../shared/theme";
 import type { ApplicationController } from "../../app/controller";
 import { useDesktopWindow } from "../../app/window-state";
 import { host } from "../../host";
@@ -18,7 +17,6 @@ import { dynamicIslandSettingsMessages as settings } from "../../messages/dynami
 import { resourceStatusMessages } from "../../messages/resource-status";
 import { useI18n } from "../../shared/i18n";
 import { easeOut, fastDuration, exitTransition, fadeTransition, islandTransition } from "../../shared/weave/motion";
-import { useAppearance } from "../appearance/state";
 import { useIslandDrag } from "./drag";
 import { islandKey, type IslandItem } from "./membership";
 import { trackIslandPointer } from "./pointer";
@@ -54,6 +52,9 @@ function ExpandedActions({ item, pin, openMain }: { item: IslandItem; pin(): Pro
 
 type IslandSelection = ReturnType<typeof useIslandSelection>;
 
+const shellRadius = { compact: 32, expanded: 26, stowed: 6 };
+const closed = { width: 56, height: 10, borderRadius: shellRadius.stowed, opacity: 0 };
+
 function IslandSurface({ item, index, count, unread, expanded, move, toggle, pin, openMain, direction, occurrence,
   ambiguous, stowed, setStowed }: IslandSelection & { item: IslandItem }) {
   const { exiting } = useDesktopWindow();
@@ -62,8 +63,6 @@ function IslandSurface({ item, index, count, unread, expanded, move, toggle, pin
   const [hover, setHover] = useState(false);
   const shell = useRef<HTMLElement>(null);
   const view = stowed ? "stowed" : expanded ? "expanded" : "compact";
-  const radii = radiusPx[useAppearance().radius];
-  const closed = { width: 56, height: 10, borderRadius: radii.stowed, opacity: 0 };
   const width = stowed ? 80 : expanded ? 460 : count > 1 ? 396 : 312;
   const gutter = expanded || stowed ? 0 : 8;
   const span = width + 2 * gutter;
@@ -124,7 +123,7 @@ function IslandSurface({ item, index, count, unread, expanded, move, toggle, pin
     onKeyDown={onKeyDown} onHoverStart={() => setHover(true)} onHoverEnd={() => setHover(false)}
     initial={reduced ? false : { ...closed, "--half-span": `${span / 2}px` }}
     animate={{ "--half-span": `${span / 2}px`, opacity: 1,
-      width: width + 2 * spread, height: height ?? 0, borderRadius: radii[view] }}
+      width: width + 2 * spread, height: height ?? 0, borderRadius: shellRadius[view] }}
     exit={reduced ? undefined : { ...closed, transition: exitTransition }}
     transition={reduced ? { duration: 0 } : islandTransition}>
     <div aria-hidden="true" className="desktop-island-rim">

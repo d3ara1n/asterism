@@ -80,7 +80,9 @@ macOS uses native controls and under-window vibrancy. Supported Windows versions
 
 ### Desktop Dynamic Island
 
-The Dynamic Island is a single dark, rounded desktop surface, not a workbench object island or a miniature native window. The appearance setting selects a family of radii for the compact line, expanded surface and stowed strip. Their proportions differ, but the shell, rim and alert pulse share one animated outline. Use the same controls, layout and motion on every supported platform. Only availability and placement depend on the operating system. In Compact View keep the resource identifiable beside one line of changing content. The whole line is a disclosure target; reserve interactive plugin controls for Expanded View.
+The Dynamic Island is a single dark, rounded desktop surface, not a workbench object island or a miniature native window. The compact line and stowed strip are pills. The expanded surface uses the theme’s continuous corner curve. Each view has a fixed radius independent of the appearance setting. As the island expands or collapses, the corner curve changes smoothly with the size. The shell, rim and alert pulse share that outline. Controls inside the island follow the usual theme rules.
+
+Use the same controls, layout and motion on every supported platform. Only availability and placement depend on the operating system. In Compact View keep the resource identifiable beside one line of changing content. The whole line is a disclosure target; reserve interactive plugin controls for Expanded View.
 
 Drag the compact disclosure horizontally to move the island or upward to stow it. Keep navigation buttons separate from the drag target. The stowed strip carries the selected resource's status in the signal colors, with a short idle line, moving work indicator, thicker attention pulse, solid completion line or split error line. Keep the silhouettes distinct with reduced motion. Clicking the strip restores Compact View without expanding the resource.
 
