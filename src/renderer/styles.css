@@ -267,14 +267,14 @@
     padding-inline-end: 1.5rem;
   }
   /* Content inset within a card shell: separated from the shell by background and a faint edge shadow, without a border. */
-  .surface-inset { @apply rounded-lg bg-card; box-shadow: var(--shadow-sheet); }
+  .surface-inset { @apply rounded-lg bg-card text-card-foreground; box-shadow: var(--shadow-sheet); }
   /* A group of rows or fields on a sheet: a recessed tone instead of a border; hairlines between rows carry the structure. */
   .surface-group { @apply rounded-lg bg-card-shell text-card-foreground; }
   /* A region inside content whose container tone varies (sheets, message tones, process blocks, floating surfaces): a tint of the current text color separates it on any of them. */
   .surface-tint { background-color: var(--surface-tint); }
   /* A process block in a reading flow: the shell tone, with lines reserved for state through the data attributes below. */
   .surface-block {
-    @apply relative rounded-lg bg-card-shell;
+    @apply relative rounded-lg bg-card-shell text-card-foreground;
     /* Its state line uses an SVG rect with a circular arc. */
     corner-shape: round;
     transition: background-color var(--motion-fast) var(--ease-out);
@@ -612,11 +612,11 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   .island[data-surface] > .island-body { position: absolute; inset: 1px; height: auto; border-radius: calc(var(--radius) - 1px); corner-shape: var(--corner-shape); }
   /* Panels in docks and Islands: the titlebar and toolbar sit on the shell, content scrolls on one inset sheet. */
   .island-body:has(> .panel) { overflow: hidden; }
-  .panel { @apply flex h-full min-h-0 flex-col bg-card-shell; }
+  .panel { @apply flex h-full min-h-0 flex-col bg-card-shell text-card-foreground; }
   .panel-header { @apply flex min-h-9 shrink-0 items-center gap-2 py-1 pr-1 pl-3; }
   .panel-toolbar { @apply flex shrink-0 flex-col gap-2 px-3 pt-1 pb-2; }
   .panel-sheet {
-    @apply relative mx-1 mb-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-inset bg-card;
+    @apply relative mx-1 mb-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-inset bg-card text-card-foreground;
     box-shadow: var(--shadow-sheet);
   }
   .panel-content { @apply min-h-0 flex-1 px-5 py-5; }
@@ -690,13 +690,12 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   @apply rounded-md;
   color: color-mix(in oklab, var(--foreground) 85%, transparent);
 }
-.titlebar-panels [data-slot="toggle-group-item"] svg { width: 0.875rem; height: 0.875rem; color: var(--muted-foreground); }
+.titlebar-panels [data-slot="toggle-group-item"] svg { width: 0.875rem; height: 0.875rem; }
 @media (hover: hover) {
   .titlebar-panels [data-slot="toggle-group-item"][data-state="off"]:hover { background: var(--accent); color: var(--accent-foreground); }
   [data-mode="dark"] .titlebar-panels [data-slot="toggle-group-item"][data-state="off"]:hover { background: color-mix(in oklab, var(--accent) 50%, transparent); }
 }
-.titlebar-panels [data-slot="toggle-group-item"][data-state="on"],
-.titlebar-panels [data-slot="toggle-group-item"][data-state="on"] svg { color: var(--selected-foreground); }
+.titlebar-panels [data-slot="toggle-group-item"][data-state="on"] { color: var(--selected-foreground); }
 /* Startup screens display independently before workbench loading, preserving native window dragging and controls. */
 .startup-screen { display: flex; height: 100%; padding: 3rem 1.5rem; flex-direction: column; align-items: center; justify-content: center; gap: 0.75rem; color: var(--muted-foreground); font-family: var(--font-sans); font-size: 0.8125rem; -webkit-app-region: drag; }
 .startup-content { width: min(100%, 32rem); text-align: center; -webkit-app-region: no-drag; }

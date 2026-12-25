@@ -249,7 +249,7 @@
 }
 
 @media (hover: hover) {
-  .branchTrigger:where(:not(:disabled)):hover { background: var(--accent); color: var(--foreground); }
+  .branchTrigger:where(:not(:disabled)):hover { background: var(--accent); color: var(--accent-foreground); }
 }
 
 .branchTriggerChevron { flex-shrink: 0; opacity: 0.6; }
@@ -301,7 +301,7 @@
 }
 .branchCreateButton:disabled { opacity: 0.5; }
 
-@media (hover: hover) { .branchCreateButton:where(:not(:disabled)):hover { background: var(--accent); } }
+@media (hover: hover) { .branchCreateButton:where(:not(:disabled)):hover { background: var(--accent); color: var(--accent-foreground); } }
 
 .branchEmpty { padding: 0.75rem 0.5rem; text-align: center; color: var(--muted-foreground); }
 .branchItem {
@@ -355,7 +355,7 @@
 
 @media (hover: hover) { .worktreeRow:hover { background: color-mix(in oklab, var(--accent) 70%, transparent); } }
 
-.worktreeIcon { margin-top: 0.125rem; flex-shrink: 0; color: var(--muted-foreground); }
+.worktreeIcon { margin-top: 0.125rem; flex-shrink: 0; }
 .worktreeName {
   overflow: hidden;
   text-overflow: ellipsis;

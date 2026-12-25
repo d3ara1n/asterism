@@ -260,7 +260,7 @@ export function ConversationEntryBody({ ready, start, open, folder }: EntryViewP
             <Tooltip>
               <TooltipTrigger asChild>
                 <span className={styles.directoryChipLabel}>
-                  <Folder size={14} className={shared.shrinkMuted} aria-hidden="true" />
+                  <Folder size={14} className={shared.shrink} aria-hidden="true" />
                   <AttachmentContent><AttachmentTitle>{name}</AttachmentTitle></AttachmentContent>
                 </span>
               </TooltipTrigger>
@@ -314,7 +314,7 @@ export function ConversationEntryBody({ ready, start, open, folder }: EntryViewP
                 return <DropdownMenuCheckboxItem key={path} checked={selected}
                   onSelect={event => event.preventDefault()}
                   onCheckedChange={() => toggleDirectory(path)}>
-                  <Folder size={16} className={shared.shrinkMuted} />
+                  <Folder size={16} className={shared.shrink} />
                   <div className={shared.grow}>
                     <div className={styles.directoryOptionName}>{directoryBaseName(path)}</div>
                     <div className={cn("type-caption", shared.truncate)}>{path}</div>

@@ -66,7 +66,6 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  color: var(--muted-foreground);
 }
 .resourceChipIcon > svg { width: 0.875rem; height: 0.875rem; }
 .chipRemoveAction { width: 1.25rem; height: 1.25rem; }
@@ -87,7 +86,7 @@
 }
 .pickerButton { max-width: 11rem; color: var(--muted-foreground); }
 
-@media (hover: hover) { .pickerButton:where(:not(:disabled)):hover { color: var(--foreground); } }
+@media (hover: hover) { .pickerButton:where(:not(:disabled)):hover { color: var(--accent-foreground); } }
 
 .pickerChevron { opacity: 0.6; }
 .directoryMenuContent { min-width: 11rem; max-width: 20rem; }
@@ -104,7 +103,6 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  color: var(--muted-foreground);
 }
 .toolOptionIcon > svg { width: 1rem; height: 1rem; }
 .draftError { margin-top: 0.5rem; }

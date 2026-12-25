@@ -27,7 +27,7 @@ function FolderChoices({ value, onSelect }: { value: string | null; onSelect: (i
   const { folders } = useFolders();
   return <ActionMenuRadioGroup value={existingFolder(folders, value)?.id ?? none} onValueChange={id => onSelect(id === none ? null : id)}>
     <ActionMenuRadioItem value={none} className={choiceClass}>
-      <FolderIcon className="text-muted-foreground" /><span className="truncate">{i18n.text(folderMessages.noFolder)}</span>{selectedMark}
+      <FolderIcon /><span className="truncate">{i18n.text(folderMessages.noFolder)}</span>{selectedMark}
     </ActionMenuRadioItem>
     {sortFolders(folders, i18n.locale).map(folder => <ActionMenuRadioItem key={folder.id} value={folder.id} className={choiceClass}>
       <FolderDot color={folder.color} className="mx-1" /><span className="truncate">{folder.name}</span>{selectedMark}
@@ -68,7 +68,7 @@ export function HomeFolderPicker({ disabled }: { disabled?: boolean }) {
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button ref={trigger} variant="ghost" size="xs" disabled={disabled} aria-label={`${i18n.text(folderMessages.folder)}: ${label}`}
-          className="max-w-48 text-muted-foreground hover:text-foreground">
+          className="max-w-48 text-muted-foreground">
           {folder ? <FolderDot color={folder.color} className="mx-0.5" /> : <FolderIcon />}<span className="truncate">{label}</span><ChevronDown className="opacity-60" />
         </Button>
       </DropdownMenuTrigger>

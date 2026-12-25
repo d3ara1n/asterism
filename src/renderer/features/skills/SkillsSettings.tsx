@@ -124,7 +124,7 @@ function SourceRow({ group, names }: { group: SkillSource; names: PluginNames })
   const reveal = () => group.directory ? application.showLocalFile(group.directory, true)
     .catch(() => { toast.error(i18n.text(commonMessages.locationActionFailed)); }) : Promise.resolve();
   return <Item role="listitem" size="sm">
-    <ItemMedia><Icon className="size-4 text-muted-foreground" /></ItemMedia>
+    <ItemMedia><Icon className="size-4" /></ItemMedia>
     <ItemContent className="min-w-0">
       <ItemTitle className="block truncate">{i18n.text(sourceTitle(group, names))}</ItemTitle>
       <TooltipHint content={group.id}><ItemDescription className="truncate font-mono text-xs select-text" translate="no">{group.id}</ItemDescription></TooltipHint>

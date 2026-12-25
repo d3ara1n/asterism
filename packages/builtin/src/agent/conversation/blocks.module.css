@@ -247,7 +247,7 @@
 .reportRowIndicator { flex-shrink: 0; color: var(--muted-foreground); }
 
 @media (hover: hover) {
-  .reportRowInteractive:where(:not(:disabled)):hover .reportRowIndicator { color: var(--foreground); }
+  .reportRowInteractive:where(:not(:disabled)):hover .reportRowIndicator { color: inherit; }
 }
 
 .reportWarningTag {

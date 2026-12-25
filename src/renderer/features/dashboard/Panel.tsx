@@ -34,7 +34,7 @@ export function Panel({ title, icon, actions, embedded = false, className, bodyC
   const phase = failed ? "failed" : loading ? "loading" : empty ? "empty" : "ready";
   return <Card className={cn("min-w-0 gap-0 overflow-hidden bg-card-shell py-0 shadow-none", embedded && "border-0", className)}>
     <header className="surface-header flex min-h-9 shrink-0 items-center gap-2 py-1 pr-1 pl-3">
-      {icon && <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4">{icon}</span>}
+      {icon && <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center [&_svg]:size-4">{icon}</span>}
       <h2 className="type-section min-w-0 flex-1 truncate">{title}</h2>
       {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
     </header>

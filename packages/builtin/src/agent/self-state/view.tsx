@@ -52,7 +52,7 @@ function Identity({ state }: { state: State }) {
     <div className={styles.stateIdentityBlock}>
       <TooltipHint content={state.role}><p className={cn("type-section", shared.truncate)}>{state.role}</p></TooltipHint>
       <TooltipHint content={state.model}><p className={styles.stateModelRow}>
-        <Cpu aria-hidden="true" size={14} className={shared.shrinkMuted} />
+        <Cpu aria-hidden="true" size={14} className={shared.shrink} />
         <span className={shared.truncate}>{model?.name ?? expression?.model ?? state.model}</span>
       </p></TooltipHint>
       {expression && <p className={cn("type-caption", shared.truncate)}>{names.provider(expression.provider)}</p>}

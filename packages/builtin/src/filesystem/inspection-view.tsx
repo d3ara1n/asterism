@@ -21,7 +21,7 @@ function Kind({ data }: { data: Inspection }) {
   const i18n = useI18n();
   const Icon = data.type ? kindIcons[data.type] : FileQuestion;
   return <p className={shared.rowSm}>
-    <Icon size={14} className={shared.shrinkMuted} aria-hidden="true" />
+    <Icon size={14} className={shared.shrink} aria-hidden="true" />
     <span className={shared.truncate}>{i18n.text(data.type ? kindMessages[data.type] : messages.inspectMissing)}</span>
   </p>;
 }

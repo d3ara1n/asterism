@@ -56,7 +56,7 @@ function CommandRow({ id, command, heading, disabled, onOpen }: {
     disabled={disabled || command.disabled} aria-describedby={command.detail ? detailId : undefined}
     onSelect={() => { if (command.children) onOpen(); else command.onAction(); }}
     className={commandRow}>
-    {command.icon && <span className="shrink-0 text-muted-foreground" aria-hidden="true">{command.icon}</span>}
+    {command.icon && <span className="shrink-0" aria-hidden="true">{command.icon}</span>}
     <div className="min-w-0 flex-1">
       <div className="truncate">{i18n.text(command.label)}</div>
       {command.detail && <div id={detailId} className={cn("mt-0.5", commandDetail)}>{command.detail}</div>}

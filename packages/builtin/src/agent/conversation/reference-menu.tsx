@@ -92,7 +92,7 @@ export function ReferenceMenu({ ref, listId, query, composing, onNavigate, onSel
     skills: skillsMessages.category, resources: messages.referenceResources, sessions: messages.referenceSessions,
   }[category]);
   const categoryIcon = (category: MenuCategory) => category === "skills" ? <BookOpen size={16} className={styles.skillCategoryIcon} />
-    : category === "sessions" ? <MessagesSquare size={16} className={shared.shrinkMuted} /> : <Shapes size={16} className={shared.shrinkMuted} />;
+    : category === "sessions" ? <MessagesSquare size={16} className={shared.shrink} /> : <Shapes size={16} className={shared.shrink} />;
   const presentRow = (row: MenuRow) => {
     switch (row.kind) {
       case "category": return { key: `category:${row.category}`, group: true, icon: categoryIcon(row.category),
@@ -113,7 +113,7 @@ export function ReferenceMenu({ ref, listId, query, composing, onNavigate, onSel
               onClick={event => { event.stopPropagation(); enterResource(row.resource); }}><ChevronRight size={16} /></button>
           </TooltipHint> };
       }
-      case "target": return { key: `target:${row.target.location}`, icon: <Link2 size={16} className={shared.muted} />, label: row.target.label,
+      case "target": return { key: `target:${row.target.location}`, icon: <Link2 size={16} className={shared.shrink} />, label: row.target.label,
         detail: row.target.detail && i18n.text(row.target.detail) };
     }
   };

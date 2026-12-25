@@ -97,7 +97,7 @@ export function FileSearchResults({
           onOpen(path, event.currentTarget, !background);
         }}
         className={cn(styles.searchRow, index === clampedIndex && styles.searchRowActive)}>
-        <FileText size={14} className={shared.shrinkMuted} aria-hidden />
+        <FileText size={14} className={shared.shrink} aria-hidden />
         <span className={shared.truncate}>{name}</span>
         {dir && <span className={styles.searchFileDir}>{dir}</span>}
         {badge && <span className={cn(styles.searchStatusBadge, badge.className)}>{badge.label}</span>}

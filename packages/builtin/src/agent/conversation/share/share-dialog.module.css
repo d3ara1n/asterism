@@ -71,7 +71,7 @@
   user-select: none;
   transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
-.selectionRowChecked { background-color: color-mix(in oklab, var(--accent) 40%, transparent); }
+.selectionRowChecked { background-color: color-mix(in oklab, var(--accent) 40%, transparent); color: var(--accent-foreground); }
 
 @media (hover: hover) {
   .selectionRow:where(:not(:disabled)):hover { background-color: color-mix(in oklab, var(--accent) 60%, transparent); }
@@ -114,6 +114,7 @@
   overflow-wrap: anywhere;
   color: var(--muted-foreground);
 }
+.selectionRowChecked .selectionSummary { color: inherit; }
 
 /* Preview pane & footer */
 .previewPane { background-color: color-mix(in oklab, var(--muted) 50%, transparent); }

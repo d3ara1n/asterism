@@ -142,7 +142,7 @@ export function SessionHistoryPanel({ controller, onClose }: { controller: Sessi
           {showStart && <div data-selected={selectedId === null}>
             <ListRow variant="navigation" selected={selectedId === null} className="font-normal"
               buttonProps={{ "aria-pressed": selectedId === null, "aria-current": undefined }} onOpen={() => selectEntry(null)}
-              media={<History className="size-4 text-muted-foreground" />}
+              media={<History className="size-4" />}
               title={<span className="flex min-w-0 items-center gap-2"><span className="truncate">{i18n.formatMessage(historyMessages.historyStart)}</span>
                 {snapshot.cursor === null && <CircleDot className="size-3 shrink-0" aria-label={i18n.formatMessage(historyMessages.historyExecutionPosition)} />}
               </span>} />
@@ -194,7 +194,7 @@ function HistoryRecordRow({ info, snapshot, directory, selected, current, select
         <div><ListRow variant="navigation" selected={selected} className="h-auto font-normal [--list-row-x:--spacing(2)] [--list-row-y:--spacing(1.5)]" onOpen={() => select(info.id)}
           buttonProps={{ "aria-pressed": selected, "aria-current": undefined }}
           tooltip={`${summary}\n${source}\n${i18n.formatDate(Date.parse(info.createdAt), { dateStyle: "medium", timeStyle: "short" })}`}
-          media={<span className="text-muted-foreground" aria-hidden="true">{entry?.icon ?? (info.source?.resource ? descriptor.icon : <PanelsTopLeft />)}</span>}
+          media={<span aria-hidden="true">{entry?.icon ?? (info.source?.resource ? descriptor.icon : <PanelsTopLeft />)}</span>}
           title={<span className="flex min-w-0 items-center gap-2">
             <span className="min-w-0 flex-1">
               <span className="flex min-w-0 items-baseline gap-2 leading-5">

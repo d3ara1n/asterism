@@ -10,7 +10,7 @@ export function ConfigurationChoice({ icon, label, value, selected, options, dis
 }) {
   return <DropdownMenu modal={false}>
     <DropdownMenuTrigger asChild>
-      <Button variant="ghost" size="xs" disabled={disabled} aria-label={`${label}: ${value}`} className="max-w-48 text-muted-foreground hover:text-foreground">
+      <Button variant="ghost" size="xs" disabled={disabled} aria-label={`${label}: ${value}`} className="max-w-48 text-muted-foreground">
         {icon}<span className="truncate">{value}</span><ChevronDown className="opacity-60" />
       </Button>
     </DropdownMenuTrigger>

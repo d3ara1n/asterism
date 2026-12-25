@@ -9,7 +9,7 @@ import { Button } from "./ui/button";
 export function CommandBack({ label, onBack }: { label: string; onBack(): void }) {
   const i18n = useI18n();
   return <div className="flex items-center px-2 pt-2">
-    <Button type="button" variant="ghost" size="xs" className="text-muted-foreground hover:text-foreground"
+    <Button type="button" variant="ghost" size="xs" className="text-muted-foreground"
       onMouseDown={event => event.preventDefault()} onClick={onBack}>
       <ChevronLeft /><span className="sr-only">{i18n.text(commonMessages.back)}</span>{label}
     </Button>

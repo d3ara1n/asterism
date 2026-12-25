@@ -63,7 +63,7 @@ export function ToolsView({ state, page, openGroup, openKey }: ViewProps) {
       render: ({ label, identifier, icon }) => <TooltipHint content={label === identifier ? label : `${label}\n${identifier}`}
         showWhen={label === identifier ? textClipped : undefined}>
         <span className="flex min-w-0 items-center gap-2">
-          <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4">{icon}</span>
+          <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center [&_svg]:size-4">{icon}</span>
           <span className="truncate">{label}</span>
         </span>
       </TooltipHint> },

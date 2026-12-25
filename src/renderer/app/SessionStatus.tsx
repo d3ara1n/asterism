@@ -63,7 +63,7 @@ export function SessionGlyph({ session, indicator }: {
   const layers = [state && masks.state, hasInstances && masks.instances].filter(Boolean);
   const style: CSSProperties | undefined = layers.length === 0 ? undefined : { maskImage: layers.join(", "), maskComposite: "intersect", maskRepeat: "no-repeat" };
   return <span className="relative flex size-4 shrink-0">
-    <Icon aria-hidden="true" fill={session.completed ? "currentColor" : "none"} className="size-4 text-muted-foreground" style={style} />
+    <Icon aria-hidden="true" fill={session.completed ? "currentColor" : "none"} className="size-4" style={style} />
     {state && <span className="absolute -top-1 -right-1 flex"><StateBadge state={state} /></span>}
     {hasInstances && <InstanceMark className="absolute -right-1 -bottom-1 size-2.5" />}
   </span>;

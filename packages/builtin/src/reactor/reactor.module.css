@@ -14,7 +14,6 @@
   height: 1rem;
   align-items: center;
   justify-content: center;
-  color: var(--muted-foreground);
 }
 .source svg { width: 1rem; height: 1rem; }
 /* Two lines in every state, so rows keep one height as a run moves from queued to running to finished. */

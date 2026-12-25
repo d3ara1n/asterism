@@ -1,8 +1,7 @@
 /* Shared messaging primitives */
 .statusText, .bubble { max-width: 100%; }
 .statusIconMd { width: 1rem; height: 1rem; }
-.notifyToggle { color: var(--muted-foreground); }
-.notifyToggle[data-state="on"] { color: var(--foreground); }
+.notifyToggle[data-state="off"] { color: var(--muted-foreground); }
 .errorLine { padding-inline: 0.25rem; color: var(--destructive); }
 
 /* Conversations card */

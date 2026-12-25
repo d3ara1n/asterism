@@ -127,7 +127,7 @@ export function HeaderTitle({ surface, icon, kind, title }: { surface: ReturnTyp
     {page
       ? <IconButton className="nodrag -ml-1 shrink-0" label={page.backLabel} autoFocus={page.autoFocus}
         onClick={() => active?.back.current()}><ArrowLeft /></IconButton>
-      : <TooltipHint content={kind}><span role="img" aria-label={kind} className="flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4">{icon}</span></TooltipHint>}
+      : <TooltipHint content={kind}><span role="img" aria-label={kind} className="flex size-4 shrink-0 items-center justify-center [&_svg]:size-4">{icon}</span></TooltipHint>}
     <div ref={row} className="relative flex min-w-0 flex-1 items-baseline gap-2 overflow-hidden">
       {prefix && <span data-part="prefix" aria-hidden={!fit.prefix || undefined}
         className={cn("type-label shrink-0 whitespace-nowrap", !fit.prefix && yielded)}>{prefix}<span aria-hidden="true"> ›</span></span>}

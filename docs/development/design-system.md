@@ -37,7 +37,11 @@ Semantic tokens from the theme carry all color. The chosen accent expresses prim
 | `canvas` | Workbench backing surfaces |
 | `folder-*`, `chart-*` | Decorative folder identity and chart categories, independent of status and accent |
 
-Colored surfaces pair with their foreground token, and contrast holds in both schemes. Color never encodes meaning alone: status pairs with an icon or label, and a folder color appears with its name, visibly or through a tooltip and accessible name.
+**The surface owns the color pair.** In application-owned UI, set the background and its corresponding foreground on the control or region that owns the state. The label inherits the foreground and its main icon uses `currentColor` for SVG strokes or fills. A nested surface such as a solid badge establishes its own pair. When a neutral surface or tint already has the right foreground through inheritance, keep it.
+
+Keep third-party controls' native icon tones, even where they differ slightly from the label. Do not patch registry components or override their internal selectors to enforce color uniformity.
+
+Give an element its own tone only when it conveys something distinct. Descriptions, timestamps, counts and disclosure chevrons can recede. Status marks, brand artwork, folder identities and chart series retain their own colors. Avoid blanket color rules on descendant SVGs: they override these distinctions as well as the control's foreground. Contrast holds in both schemes. Color never encodes meaning alone: status pairs with an icon or label, and a folder color appears with its name, visibly or through a tooltip and accessible name.
 
 The theme writes these tokens to the document root as CSS custom properties. Plugins style their own controls with a documented subset, together with the radius and the short motion timing; the SDK's visual-language guide lists it, and renaming one of its members breaks plugin styles.
 
@@ -168,7 +172,7 @@ For a submission the dialog owns, keep it open until success, block repeated sub
 
 ### Navigation and selection
 
-Persistent navigation uses the shared selection indicator: one fill per navigation set that travels between items. The sidebar's main views and sessions share one set; settings categories and the usage view switch each have their own. The selected item stays distinct from the focused control.
+Persistent navigation uses the shared selection indicator: one fill per navigation set that travels between items. The sidebar's main views and sessions share one set; settings categories and the usage view switch each have their own. The indicator paints `selected` while the item supplies `selected-foreground`. Hover and keyboard highlight use the `accent` pair on other rows. A selected row keeps both selection colors under the pointer and keyboard focus; the focus outline remains visible. A separate action within the row has its own interaction states.
 
 A choice among a few short options, whether a view or mode in a toolbar or a form value, uses the segmented toggle group: a recessed track with one raised indicator that travels to the chosen option. In a form the track fills the field width and its items share it equally. Multiple-choice toggle groups keep independent toggles. Switches express immediate booleans, checkboxes express form or multi-selection, tabs change content, and searchable choices use the shared command and popover combination. A two-state menu item is the shared toggle item: one checkbox item whose trailing indicator shows the state and whose label names the state rather than an action. Tabs mark the active trigger with one travelling indicator, a raised fill in the default variant and an underline in the line variant.
 

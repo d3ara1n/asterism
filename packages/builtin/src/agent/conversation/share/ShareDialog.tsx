@@ -307,7 +307,7 @@ function SelectionRow({ ref, message, name, checked, disabled, onToggle }: {
         {time && <time dateTime={message.createdAt!} className={styles.selectionTime}>
           {i18n.formatDate(time.getTime(), messageTimeOptions(time, new Date()))}</time>}
       </span>
-      <span className={cn(styles.selectionSummary, checked && shared.foreground)}>{summary}</span>
+      <span className={styles.selectionSummary}>{summary}</span>
     </span>
   </button>;
 }

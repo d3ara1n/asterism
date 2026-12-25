@@ -104,12 +104,10 @@
 }
 
 @media (hover: hover) {
-  .searchRow:where(:not(:disabled)):hover { background: color-mix(in oklab, var(--accent) 70%, transparent); }
+  .searchRow:where(:not(:disabled, .searchRowActive)):hover { background: color-mix(in oklab, var(--accent) 70%, transparent); color: var(--accent-foreground); }
 }
 
 .searchRowActive { background: var(--accent); color: var(--accent-foreground); }
-
-@media (hover: hover) { .searchRowActive:where(:not(:disabled)):hover { background: var(--accent); } }
 
 .searchFileDir {
   min-width: 0;
@@ -198,11 +196,9 @@
   transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
 }
 
-@media (hover: hover) { .recentOption:where(:not(:disabled)):hover { background: var(--accent); } }
+@media (hover: hover) { .recentOption:where(:not(:disabled, .recentOptionSelected)):hover { background: var(--accent); color: var(--accent-foreground); } }
 
 .recentOptionSelected { background: var(--selected); color: var(--selected-foreground); }
-
-@media (hover: hover) { .recentOptionSelected:where(:not(:disabled)):hover { background: var(--selected); } }
 
 .recentName {
   overflow: hidden;

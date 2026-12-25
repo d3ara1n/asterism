@@ -72,7 +72,7 @@ export function DirectoryInput({ initialInput, busy, resolve, cancel }: Creation
           return <button key={recent} type="button" disabled={busy}
             onClick={() => { setPath(recent); setPathError(null); }}
             className={cn(styles.recentOption, selected && styles.recentOptionSelected)}>
-            <Folder size={14} className={shared.shrinkMuted} aria-hidden />
+            <Folder size={14} className={shared.shrink} aria-hidden />
             <div className={shared.grow}>
               <div className={styles.recentName}>{directoryBaseName(recent)}</div>
               <div className={cn("type-caption", styles.recentPath)}>{recent}</div>

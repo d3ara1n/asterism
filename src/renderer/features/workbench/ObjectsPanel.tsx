@@ -16,7 +16,7 @@ import { useModuleViews } from "../../modules/views";
 
 /**
  * Each object appears once. Selection highlights only the currently focused object island; open-island state
- * is carried by the subtitle, leading icon tone, and trailing action. Clicking a row focuses an open island,
+ * is carried by the subtitle and trailing action. Clicking a row focuses an open island,
  * opens it when the canvas is hidden, or locates its card on the canvas otherwise.
  */
 export function ObjectsPanel({ onClose }: { onClose: () => void }) {
@@ -58,7 +58,7 @@ export function ObjectsPanel({ onClose }: { onClose: () => void }) {
           <span className="block truncate leading-5">{object.title}</span>
           <span className="type-caption block truncate leading-4 font-normal">{status}</span>
         </>}
-        media={<span className={inIsland ? undefined : "text-muted-foreground"} aria-hidden="true">{descriptor.icon}</span>}
+        media={<span aria-hidden="true">{descriptor.icon}</span>}
         buttonProps={{
           "aria-label": openActionLabel,
           onMouseDown: event => { if (event.button === 1) event.preventDefault(); },

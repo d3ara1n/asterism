@@ -104,7 +104,7 @@ function AccessRow({ receiver, resource, object }: { receiver: WorkbenchObject; 
   };
   const id = `access-${receiver.id}-${resource.id}`;
   return <div role="listitem" className="flex items-start gap-3 py-3">
-    <span className="pt-0.5 text-muted-foreground" aria-hidden="true">{descriptor.icon}</span>
+    <span className="pt-0.5" aria-hidden="true">{descriptor.icon}</span>
     <div className="min-w-0 flex-1"><label htmlFor={id} className="type-section block cursor-pointer truncate">{object.title}</label>
       <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
         <span className="type-caption">{i18n.text(descriptor.label)}</span>

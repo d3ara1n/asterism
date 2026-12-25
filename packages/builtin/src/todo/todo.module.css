@@ -107,11 +107,10 @@
   padding: 0.5rem;
   font-weight: 400;
 }
-.listChoiceSelected { background-color: var(--accent); }
+.listChoiceSelected { background-color: var(--accent); color: var(--accent-foreground); }
 
 @media (hover: hover) {
-  .listChoice:where(:not(:disabled)):hover { background-color: color-mix(in oklab, var(--accent) 60%, transparent); }
-  .listChoiceSelected:where(:not(:disabled)):hover { background-color: var(--accent); }
+  .listChoice:where(:not(:disabled, .listChoiceSelected)):hover { background-color: color-mix(in oklab, var(--accent) 60%, transparent); color: var(--accent-foreground); }
 }
 
 .newListPanel {

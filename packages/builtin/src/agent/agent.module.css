@@ -237,7 +237,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--foreground);
 }
 .profileThinkingBadge {
   flex-shrink: 0;
@@ -438,12 +437,12 @@
   align-items: center;
   gap: 0.5rem;
   text-align: left;
+  color: var(--muted-foreground);
 }
 .peekActivityIcon {
   width: 0.875rem;
   height: 0.875rem;
   flex-shrink: 0;
-  color: var(--muted-foreground);
 }
 .peekQueryList {
   margin: 0;
@@ -466,9 +465,8 @@
   width: 0.75rem;
   height: 0.75rem;
   flex-shrink: 0;
-  color: var(--muted-foreground);
 }
-.peekQueryLabel { flex-shrink: 0; color: var(--foreground); }
+.peekQueryLabel { flex-shrink: 0; color: inherit; }
 .peekQueryTerm {
   min-width: 0;
   flex: 1 1 0%;

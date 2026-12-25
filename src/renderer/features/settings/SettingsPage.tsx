@@ -30,7 +30,7 @@ import { ConfigurationReadStatus } from "../configuration/forms";
 import { ConfigurationContext, useConfiguration } from "../configuration/state";
 import { Weave, useIsland, useIslandCancel, type IslandSpec, type WeaveHandle } from "../../shared/weave/Weave";
 import { exitTransition, fadeTransition } from "../../shared/weave/motion";
-import { indicatorItem, SelectionIndicator } from "../../shared/selection-indicator";
+import { SelectionIndicator } from "../../shared/selection-indicator";
 import { settingsMessages } from "../../messages/settings";
 import { useI18n } from "../../shared/i18n";
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode, type Ref, type RefObject } from "react";
@@ -157,9 +157,9 @@ function SettingsRoot({ openId, onOpen, onClosed, onCancel, manager, location }:
     else if (await island.closeOwned()) onCancel();
   });
   const rowRef = (id: string) => (node: HTMLButtonElement | null) => { if (node) rows.current.set(id, node); else rows.current.delete(id); };
-  const icon = (entry: SettingsEntry) => <entry.icon className="text-muted-foreground" aria-hidden="true" />;
+  const icon = (entry: SettingsEntry) => <entry.icon aria-hidden="true" />;
 
-  return <div ref={shell} className="flex h-full min-h-0 min-w-0 bg-card-shell">
+  return <div ref={shell} className="flex h-full min-h-0 min-w-0 bg-card-shell text-card-foreground">
     <h1 className="sr-only">{i18n.formatMessage(settingsMessages.settings)}</h1>
     {wide && <motion.nav layoutScroll aria-label={i18n.formatMessage(settingsMessages.settings)} className="flex w-48 shrink-0 flex-col overflow-y-auto p-2">
       {groups.map(group => <div key={group.key} role="group" aria-label={group.title && i18n.text(group.title)} className="flex flex-col gap-0.5">
@@ -170,7 +170,7 @@ function SettingsRoot({ openId, onOpen, onClosed, onCancel, manager, location }:
           const selected = entry.id === shown?.id;
           return <div key={entry.id} className="relative">
             {selected && <SelectionIndicator layoutId={`${layout}-indicator`} />}
-            <ListRow variant="navigation" media={icon(entry)} className={cn("bg-transparent transition-colors", indicatorItem(selected))}
+            <ListRow variant="navigation" media={icon(entry)} selected={selected} className="relative bg-transparent"
               title={<span className="block truncate">{i18n.text(entry.title)}</span>} fullTitle={i18n.text(entry.title)} onOpen={() => void select(entry.id)}
               buttonProps={{ ref: rowRef(entry.id), "aria-current": selected ? "page" : undefined }} />
           </div>;

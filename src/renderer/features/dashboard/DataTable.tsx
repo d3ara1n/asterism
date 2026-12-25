@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
 import { cn } from "@asterism-app/ui/utils";
+import { dashboardRow } from "./parts";
 
 export interface Column<T> {
   id: string;
@@ -55,12 +56,12 @@ export function DataTable<T>({ columns, rows, rowKey, onOpen, selected, sort: in
           const key = rowKey(row);
           const cells = columns.map(column => <div key={column.id} role="cell"
             className={cn("flex min-w-0 items-center", column.align === "end" && "justify-end tabular-nums")}>{column.render(row)}</div>);
-          const className = cn("grid w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm", selected === key && "bg-selected text-selected-foreground");
+          const className = cn("grid w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm", dashboardRow(selected === key, !!onOpen));
           return onOpen
             ? <button key={key} type="button" role="row" aria-current={selected === key || undefined} style={{ gridTemplateColumns: template }}
-              className={cn(className, "group/row transition-colors outline-none hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring")}
+              className={className}
               onClick={event => onOpen(row, event.currentTarget)}>
-              {cells}<ChevronRight aria-hidden="true" className="size-3.5 text-muted-foreground transition-colors group-hover/row:text-foreground" />
+              {cells}<ChevronRight aria-hidden="true" className="size-3.5 text-muted-foreground transition-colors group-hover/row:text-inherit" />
             </button>
             : <div key={key} role="row" className={className} style={{ gridTemplateColumns: template }}>{cells}</div>;
         })}

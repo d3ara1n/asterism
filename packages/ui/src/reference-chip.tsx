@@ -98,7 +98,7 @@ function ReferenceLinkFace({ href, children, selected = false, hint, className, 
   const kind = referenceKind(href);
   const { icon: Icon, iconTone, link } = kind ? kindStyles[kind] : unknownStyle;
   return <TooltipHint content={hint}><span data-reference-link="" data-kind={kind ?? undefined} {...props}
-    className={cn("rounded-sm text-foreground underline decoration-1 underline-offset-4 transition-colors", link, selected && "ring-2 ring-ring", className)}>
+    className={cn("rounded-sm text-inherit underline decoration-1 underline-offset-4 transition-colors", link, selected && "ring-2 ring-ring", className)}>
     <InlineLinkLabel icon={<Icon className={cn("size-full", iconTone)} />}>
       <span translate="no"><ReferenceLabel>{children}</ReferenceLabel></span>
     </InlineLinkLabel>

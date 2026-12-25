@@ -102,7 +102,7 @@ export function FilterPicker({ model, facets, filters, labels }: {
           {applied.map(row => <span key={row.key} className="inline-flex h-6 max-w-64 items-center gap-1 rounded-md bg-secondary pr-0.5 pl-2 text-xs text-secondary-foreground">
             <span className="min-w-0 truncate">{row.text}</span>
             <button type="button" aria-label={i18n.formatMessage(msg.removeFilter, { name: row.text })} onClick={() => model.removeFilter(row.key)}
-              className="flex size-5 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3" /></button>
+              className="flex size-5 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3" /></button>
           </span>)}
           <Button variant="link" size="xs" onClick={() => model.clearFilters()}>{i18n.text(msg.clearFilters)}</Button>
         </div>}

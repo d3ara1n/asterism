@@ -79,7 +79,7 @@ The application defines CSS custom properties on the document root. They follow 
 
 | Property | Use |
 | --- | --- |
-| `--foreground`, `--muted-foreground` | Primary text; secondary text, icons, and placeholders |
+| `--foreground`, `--muted-foreground` | Main labels and icons; supporting text, secondary icons and placeholders |
 | `--card`, `--card-shell`, `--popover` | Sheet, shell, and floating surface tones; `--card-foreground` and `--popover-foreground` are their text |
 | `--primary`, `--primary-foreground` | Solid primary fills, such as a checked checkbox, and the text on them |
 | `--primary-text` | Accent text and icons on ordinary surfaces |
@@ -93,7 +93,11 @@ The application defines CSS custom properties on the document root. They follow 
 | `--font-sans`, `--font-mono` | Interface and monospace font families following appearance settings |
 | `--motion-fast`, `--motion-layout`, `--ease-out` | Durations and curve for state and layout transitions |
 
-Text inherits the user's interface font. Type sizes are relative to the root font size, which follows the density setting, so size text in `rem` or inherit it from the host container. Resting list rows have no fill; hover and focus take `--accent`, and rows separate by spacing or hairlines. Status color pairs with an icon or label.
+Text inherits the user's interface font. Type sizes are relative to the root font size, which follows the density setting, so size text in `rem` or inherit it from the host container.
+
+Set background and foreground together on a custom control. Let its label inherit the color and use `currentColor` for the main icon, including icons provided to host navigation. Reserve separate colors for secondary details, status and identity marks. Status color pairs with an icon or label.
+
+Resting list rows have no fill and separate by spacing or hairlines. Use `--accent` with `--accent-foreground` for temporary hover and keyboard highlight. A persistently selected row keeps `--selected` and `--selected-foreground` even while hovered or focused. Keep keyboard focus visible independently of selection.
 
 CSS Modules keep plugin styles local, while global styles share the document cascade with the host and every other plugin. Avoid global selectors that would restyle shared controls or another plugin's views.
 

@@ -80,6 +80,13 @@ export function RankedList({ rows, measure, onOpen, selected, limit }: {
   }))} />;
 }
 
+/** Selection owns both tones even when the pointer or keyboard focus returns to the row. */
+export function dashboardRow(selected: boolean, interactive = true) {
+  return cn(interactive && "group/row transition-colors outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+    selected ? "bg-selected text-selected-foreground"
+      : interactive && "hover:bg-accent/60 hover:text-accent-foreground focus-visible:bg-accent/60 focus-visible:text-accent-foreground");
+}
+
 /** Share ranked bars between navigable dashboard groups and read-only dimensions such as skill files. */
 export function RankedValues({ rows, format, selected }: {
   rows: readonly { key: string; label: ReactNode; value: number; color?: string | null; open?: (origin: HTMLElement) => void }[];
@@ -92,7 +99,7 @@ export function RankedValues({ rows, format, selected }: {
         <span className="flex min-w-0 items-center gap-3">
           <span className="min-w-0 flex-1">{label}</span>
           <span className="shrink-0 tabular-nums font-medium">{format(value)}</span>
-          {open && <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover/row:text-foreground" />}
+          {open && <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground transition-colors group-hover/row:text-inherit" />}
         </span>
         <span aria-hidden="true" className="h-1 w-full overflow-hidden rounded-full bg-muted">
           <span className={cn("block h-full rounded-full transition-[width] duration-500 ease-out", !color && "bg-primary/60")}
@@ -102,8 +109,7 @@ export function RankedValues({ rows, format, selected }: {
       const layout = "flex w-full min-w-0 flex-col gap-1.5 rounded-md px-3 py-2 text-left text-sm";
       return <li key={key}>{open
         ? <button type="button" aria-current={selected === key || undefined} onClick={event => open(event.currentTarget)}
-          className={cn(layout, "group/row transition-colors outline-none hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-            selected === key && "bg-selected text-selected-foreground hover:bg-selected")}>{content}</button>
+          className={cn(layout, dashboardRow(selected === key))}>{content}</button>
         : <div className={layout}>{content}</div>}
       </li>;
     })}

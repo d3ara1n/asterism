@@ -60,9 +60,9 @@ function AgentProfileCard({ sessionId, profile }: { sessionId: string; profile: 
         </p>
       )}
       <dl className={cn("type-caption", shared.stackSm)}>
-        {modelName && <div className={shared.row}>
+        {modelName && <div className={cn(shared.row, shared.foreground)}>
           <dt className={shared.srOnly}>{i18n.text(agentsMessages.cardModel)}</dt>
-          <Cpu size={14} className={shared.shrinkMuted} aria-hidden />
+          <Cpu size={14} className={shared.shrink} aria-hidden />
           <TooltipHint content={profile.model ?? undefined}>
             <dd className={styles.profileMetaValue} translate="no">{modelName}</dd>
           </TooltipHint>

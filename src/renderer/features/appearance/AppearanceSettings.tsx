@@ -294,8 +294,8 @@ function LivePreview({ appearance }: { appearance: Appearance }) {
   return <div aria-hidden="true" className="relative mt-2 overflow-hidden rounded-lg bg-canvas">
     <Texture kind={appearance.canvas} gap={20} />
     <div className="relative flex items-center px-8 py-7">
-      <div className="w-48 shrink-0 -translate-y-4 overflow-hidden rounded-xl border bg-card-shell">
-        <p className="flex items-center gap-2 px-3 py-2"><FileText className="size-3.5 shrink-0 text-muted-foreground" />
+      <div className="w-48 shrink-0 -translate-y-4 overflow-hidden rounded-xl border bg-card-shell text-card-foreground">
+        <p className="flex items-center gap-2 px-3 py-2"><FileText className="size-3.5 shrink-0" />
           <span className="type-section min-w-0 truncate">{i18n.formatMessage(appearanceMessages.previewChecklist)}</span></p>
         <div className="surface-inset mx-1 mb-1 space-y-1.5 p-3">
           <span className="block h-1.5 w-full rounded-full bg-muted" />
@@ -308,9 +308,9 @@ function LivePreview({ appearance }: { appearance: Appearance }) {
         <ConnectionPreview kind={appearance.edgeStyle} surface="canvas" tone="resting" />
         <span className="absolute left-1/2 -translate-x-1/2 -translate-y-8 rounded-sm bg-canvas px-1 text-[10px] text-muted-foreground">{i18n.formatMessage(appearanceMessages.previewRead)}</span>
       </div>
-      <div className="w-52 shrink-0 translate-y-4 overflow-hidden rounded-xl border bg-card-shell">
+      <div className="w-52 shrink-0 translate-y-4 overflow-hidden rounded-xl border bg-card-shell text-card-foreground">
         <div className="flex items-center gap-2 px-3 py-2">
-          <Bot className="size-3.5 shrink-0 text-muted-foreground" />
+          <Bot className="size-3.5 shrink-0" />
           <p className="type-section min-w-0 flex-1 truncate">{i18n.formatMessage(appearanceMessages.previewReviewer)}</p>
           <span className="surface-tint rounded-full px-1.5 py-0.5 text-[10px]">{i18n.formatMessage(appearanceMessages.previewReady)}</span>
         </div>

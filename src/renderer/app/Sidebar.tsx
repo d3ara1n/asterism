@@ -115,6 +115,7 @@ export function Sidebar({ snapshot, status, busy, resourceActivities, resourceNo
     const sessionFolder = session.folder_id !== null ? folderById.get(session.folder_id) : undefined;
     const folder = marked ? sessionFolder : undefined;
     const indicator = sessionIndicator(activities, notices);
+    const selected = selectedSessionId === session.id;
     const icon = <SessionGlyph session={session} indicator={indicator} />;
     // Sessions without a folder keep the dot slot so titles align.
     const media = !marked ? icon : <span className="flex items-center gap-1.5">
@@ -130,10 +131,10 @@ export function Sidebar({ snapshot, status, busy, resourceActivities, resourceNo
         activities={activities} notices={notices} now={now} ready={status === "ready"} menuOpen={menuOpen} cache={previewCache}>
         {dismiss => (
           <div className="relative">
-            {selectedSessionId === session.id && <SelectionIndicator layoutId={selection} />}
-            <ListRow variant="navigation" className={indicatorItem(selectedSessionId === session.id)}
+            {selected && <SelectionIndicator layoutId={selection} />}
+            <ListRow variant="navigation" selected={selected} className="relative bg-transparent"
               disabled={disabled} inactive={session.sleeping} onOpen={() => { dismiss(); onSession(session.id); }}
-              buttonProps={{ "aria-current": selectedSessionId === session.id ? "page" : undefined }}
+              buttonProps={{ "aria-current": selected ? "page" : undefined }}
               media={media}
               title={<span className="flex min-w-0 items-center">
                 <span className="relative block min-w-0 flex-1 truncate">
@@ -157,7 +158,7 @@ export function Sidebar({ snapshot, status, busy, resourceActivities, resourceNo
   };
   return <aside id="app-sidebar" className="app-sidebar" aria-label={i18n.formatMessage(appMessages.appNavigation)}>
     <header className="flex items-center justify-between gap-2 px-2 pb-5 pt-1">
-      <span className="flex items-center gap-2 text-sm font-semibold"><span aria-hidden="true" className="shrink-0 text-xl leading-none font-normal text-foreground">⁂</span>{i18n.formatMessage(appMessages.appName)}</span>
+      <span className="flex items-center gap-2 text-sm font-semibold"><span aria-hidden="true" className="shrink-0 text-xl leading-none font-normal">⁂</span>{i18n.formatMessage(appMessages.appName)}</span>
       <IconButton size="icon-xs" label={i18n.formatMessage(appMessages.hideSidebar)} onClick={onHide}><PanelLeftClose /></IconButton>
     </header>
     <nav className={cn("flex flex-col gap-1", mainViews.length > 0 && "max-h-[45%] overflow-y-auto")} aria-label={i18n.formatMessage(appMessages.mainViews)}>
@@ -216,10 +217,11 @@ function SidebarGroupHeader({ group, open, spaced, onToggle, onAction }: {
   const i18n = useI18n();
   const name = group.folder?.name ?? i18n.text(folderMessages.noFolder);
   const header = (actions: ReactNode) => <ListRow variant="navigation" onOpen={onToggle} buttonProps={{ "aria-expanded": open }}
-    className="h-8 font-normal [--list-row-x:--spacing(2)] [--list-row-action-inset:--spacing(1)]" title={<span className="flex items-center gap-2 pr-1">
+    className={cn("h-8 font-normal [--list-row-x:--spacing(2)] [--list-row-action-inset:--spacing(1)]", !group.folder && "text-muted-foreground")}
+    title={<span className="flex items-center gap-2 pr-1">
       <ChevronRight aria-hidden="true" className={cn("size-3.5 shrink-0 text-muted-foreground motion-safe:transition-transform", open && "rotate-90")} />
-      {group.folder ? <FolderDot color={group.folder.color} className="mx-0.5" /> : <FolderIcon aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />}
-      <span className={cn("min-w-0 flex-1 truncate", group.folder ? "font-medium" : "text-muted-foreground")}>{name}</span>
+      {group.folder ? <FolderDot color={group.folder.color} className="mx-0.5" /> : <FolderIcon aria-hidden="true" className="size-3.5 shrink-0" />}
+      <span className={cn("min-w-0 flex-1 truncate", group.folder && "font-medium")}>{name}</span>
       <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{group.items.length}</span>
     </span>}
     actions={actions} />;

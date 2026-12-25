@@ -387,7 +387,7 @@ function PluginDetailPanel({ identity }: { identity: string }) {
 function PageRow({ page, onOpen }: { page: PluginSettingsPage; onOpen(): void }) {
   const i18n = useI18n();
   const Icon = page.icon ?? Puzzle;
-  return <ListRow opens onOpen={onOpen} media={<Icon className="size-4 text-muted-foreground" aria-hidden="true" />}
+  return <ListRow opens onOpen={onOpen} media={<Icon className="size-4" aria-hidden="true" />}
     title={i18n.text(page.title)} description={i18n.text(page.summary)} />;
 }
 

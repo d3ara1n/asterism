@@ -22,7 +22,7 @@ import { useProviderUsages } from "./use-usage";
 import { useVisibleClock } from "../../shared/visible-clock";
 
 type I18n = ReturnType<typeof useI18n>;
-const handleSegment = "flex items-center rounded-md outline-none transition-colors hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+const handleSegment = "flex items-center rounded-md outline-none text-muted-foreground transition-colors hover:bg-accent/60 hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 const percent = (i18n: I18n, value: number) => i18n.formatNumber(value, { style: "percent", maximumFractionDigits: 0 });
 const itemValue = (i18n: I18n, item: UsageItem) => item.type === "balance"
   ? formatUsageAmount(i18n, item.remaining, item.unit, { compact: true }) : percent(i18n, quotaRemaining(item));
@@ -61,9 +61,9 @@ export function UsagePanel({ languageModelProviders }: { languageModelProviders:
       {/* Split handle: the toggle takes the remaining width and the refresh segment the full height, joined by a divider. */}
       <div className="flex h-[34px] items-stretch">
         <button type="button" aria-expanded={open} aria-controls={open ? "usage-meters" : undefined} onClick={() => setOpen(!open)}
-          className={cn(handleSegment, "min-w-0 flex-1 gap-2 pl-2 text-left")}>
-          <ChevronUp aria-hidden="true" className={cn("size-3.5 shrink-0 text-muted-foreground motion-safe:transition-transform", open && "rotate-180")} />
-          <span className="type-label shrink-0">{label}</span>
+          className={cn(handleSegment, "type-label min-w-0 flex-1 gap-2 pl-2 text-left")}>
+          <ChevronUp aria-hidden="true" className={cn("size-3.5 shrink-0 motion-safe:transition-transform", open && "rotate-180")} />
+          <span className="shrink-0">{label}</span>
           {/* Clip only horizontally and leave the glow its margin. */}
           {!open && <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5 overflow-x-clip pr-2 [overflow-clip-margin:4px]">
             {providers.map(provider => <ProviderLamp key={provider.id} provider={provider} state={usage.states.get(provider.id)} />)}
@@ -74,7 +74,7 @@ export function UsagePanel({ languageModelProviders }: { languageModelProviders:
           <Tooltip>
             <TooltipTrigger asChild>
               <button type="button" aria-label={i18n.text(providersMessages.usageRefresh)} aria-busy={usage.refreshing} aria-disabled={usage.refreshing}
-                onClick={usage.refresh} className={cn(handleSegment, "w-[34px] shrink-0 justify-center text-muted-foreground hover:text-foreground", usage.refreshing && "cursor-wait")}>
+                onClick={usage.refresh} className={cn(handleSegment, "w-[34px] shrink-0 justify-center", usage.refreshing && "cursor-wait")}>
                 <RotateCw className={cn("size-3.5", usage.refreshing && "motion-safe:animate-spin")} />
               </button>
             </TooltipTrigger>

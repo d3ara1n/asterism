@@ -268,7 +268,7 @@ export function IslandNavigationBar({ canvasVisible, canvasFocused, canHideCanva
                 "flex h-full min-w-0 items-center gap-1.5 rounded-md pl-2 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50",
                 canvasVisible && canHideCanvas ? "pr-1" : "pr-2",
               )}>
-              <Workflow className={cn("size-3.5 shrink-0", !canvasFocused && "text-muted-foreground", !canvasVisible && "opacity-65")} aria-hidden="true" />
+              <Workflow className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="toolbar-label truncate">{canvasLabel}</span>
             </button>
           </TooltipHint>
@@ -371,7 +371,7 @@ function IslandNavItem({ island, index, count, islands, focused, disabled, dragg
               "flex h-full min-w-0 flex-1 items-center gap-1.5 overflow-hidden rounded-md pl-2 text-left outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50",
               focused ? "pr-6" : "pr-2",
             )}>
-            <span className={cn("inline-flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5", !focused && !closing && "text-muted-foreground")} aria-hidden="true">
+            <span className="inline-flex size-3.5 shrink-0 items-center justify-center [&_svg]:size-3.5" aria-hidden="true">
               {island.icon ?? <AppWindow />}
             </span>
             <span data-slot="island-nav-label"
@@ -443,7 +443,7 @@ function IslandOverflowMenu({ triggerRef, hidden, islands, focusedId, disabled, 
           <CommandGroup>
             {islands.map(island => <CommandItem key={island.id} value={island.id} keywords={[island.displayLabel, island.description ?? ""]}
               onSelect={() => { onFocusIsland(island.id); setOpen(false); }}>
-              <span className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-3.5" aria-hidden="true">
+              <span className="inline-flex size-4 shrink-0 items-center justify-center [&_svg]:size-3.5" aria-hidden="true">
                 {island.icon ?? <AppWindow />}
               </span>
               <span className="flex min-w-0 flex-1 flex-col">

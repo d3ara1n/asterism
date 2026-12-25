@@ -68,7 +68,7 @@ export function ObjectSurface({ icon, kind, title, header, controls, panels = no
   const wrapHeader = renderHeader ?? ((element: ReactElement) => element);
   const headerSurface = useHeaderSurface();
   return <RendererCardProvider value={card}><HeaderSurfaceProvider surface={headerSurface}>
-    <div ref={root} className={cn("@container/card flex min-h-0 min-w-0 flex-col overflow-hidden bg-card-shell", !collapsed && "h-full")}
+    <div ref={root} className={cn("@container/card flex min-h-0 min-w-0 flex-col overflow-hidden bg-card-shell text-card-foreground", !collapsed && "h-full")}
       onKeyDown={event => {
         // Menu and dialog portals are outside the content area; let them handle Esc first.
         if (event.key !== "Escape" || event.defaultPrevented || !active || !event.currentTarget.contains(event.target as Node)) return;
@@ -125,9 +125,9 @@ function AuxiliaryPanel({ panel, focusRef, reducedMotion, onClose }: {
   return <motion.aside ref={present ? focusRef : undefined} tabIndex={-1} aria-labelledby={headingId} inert={!present}
     initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
     transition={reducedMotion ? { duration: 0 } : fadeTransition}
-    className="absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col bg-card outline-none @min-[52rem]/card:static @min-[52rem]/card:w-80 @min-[52rem]/card:shrink-0 @min-[52rem]/card:border-l">
+    className="absolute inset-0 z-10 flex min-h-0 min-w-0 flex-col bg-card text-card-foreground outline-none @min-[52rem]/card:static @min-[52rem]/card:w-80 @min-[52rem]/card:shrink-0 @min-[52rem]/card:border-l">
     <header className="surface-header flex min-h-9 shrink-0 items-center gap-2 border-b py-1 pr-1 pl-3">
-      <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4" aria-hidden="true">{panel.icon}</span>
+      <span className="flex size-4 shrink-0 items-center justify-center [&_svg]:size-4" aria-hidden="true">{panel.icon}</span>
       <h3 id={headingId} className="type-section min-w-0 flex-1 truncate">{i18n.text(panel.label)}</h3>
       <IconButton label={i18n.text(objectsMessages.closeAuxiliaryPanel)} onClick={onClose}><X /></IconButton>
     </header>

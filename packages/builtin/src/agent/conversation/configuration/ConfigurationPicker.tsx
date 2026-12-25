@@ -215,7 +215,7 @@ function ConfigurationRow({ icon: Icon, label, value, ...props }: ComponentProps
   icon: LucideIcon; label: string; value: string;
 }) {
   return <Button variant="ghost" size="sm" className={styles.rowButton} {...props}>
-    <Icon data-icon="inline-start" className={shared.muted} />
+    <Icon data-icon="inline-start" />
     <span className={shared.shrink}>{label}</span>
     <span className={styles.rowValue}>{value}</span>
     <ChevronRight data-icon="inline-end" className={shared.muted} />

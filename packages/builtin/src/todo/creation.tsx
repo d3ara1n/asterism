@@ -67,7 +67,7 @@ export function TodoListInput({ initialInput, busy, resolve, cancel }: CreationI
           </Label>)}
           <Label htmlFor={option(NEW)} className={cn(styles.listChoice, creating && styles.listChoiceSelected)}>
             <RadioGroupItem id={option(NEW)} value={NEW} />
-            <Plus size={14} className={shared.shrinkMuted} />
+            <Plus size={14} className={shared.shrink} />
             <span>{i18n.text(messages.newListOption)}</span>
           </Label>
         </RadioGroup>}

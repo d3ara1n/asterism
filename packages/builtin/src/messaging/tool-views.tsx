@@ -73,7 +73,7 @@ function ConversationLine({ conversation }: { conversation: MessagingConversatio
   const i18n = useI18n();
   const Icon = conversation.threadId ? Hash : kindIcon[conversation.kind] ?? MessageSquare;
   return <li className={styles.conversationLine}>
-    <Icon aria-hidden="true" size={14} className={shared.shrinkMuted} />
+    <Icon aria-hidden="true" size={14} className={shared.shrink} />
     <TooltipHint content={[conversation.title, conversation.conversationId, conversation.threadId].filter(Boolean).join(" · ")}><span className={shared.truncate}>
       {conversation.title}</span></TooltipHint>
     {conversation.change && <Badge variant="secondary" className={styles.changeBadge}>

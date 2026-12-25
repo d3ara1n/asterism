@@ -69,7 +69,7 @@ export function WhatsNewView({ compact = false }: { compact?: boolean }) {
       const Icon = icons[section.kind];
       return section.items.filter(item => item.highlight).map((item, index) =>
         <div key={section.kind + index} className="flex items-start gap-2.5">
-          <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
           <Entry item={item} compact />
         </div>);
     })}

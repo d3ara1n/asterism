@@ -75,7 +75,7 @@
   padding: 0.25rem 0.5rem;
 }
 .capability svg { width: 0.875rem; height: 0.875rem; flex-shrink: 0; }
-.capabilitySupported { border-color: transparent; background: var(--secondary); color: var(--foreground); }
+.capabilitySupported { border-color: transparent; background: var(--secondary); color: var(--secondary-foreground); }
 .capabilityUnsupported { border-style: dashed; color: color-mix(in oklab, var(--muted-foreground) 70%, transparent); }
 .sectionHeader {
   display: flex;

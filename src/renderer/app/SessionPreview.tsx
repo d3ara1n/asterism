@@ -132,7 +132,7 @@ export function SessionPreviewCard({ session, folder, activities, notices, now, 
                 const description = views.resource(object.kind);
                 return <span key={object.id}
                   className="inline-flex max-w-full items-center gap-1.5 rounded-sm bg-secondary px-1.5 py-0.5 text-xs text-secondary-foreground">
-                  <span aria-hidden="true" className="flex shrink-0 items-center text-muted-foreground [&_svg]:size-3.5">{description.icon}</span>
+                  <span aria-hidden="true" className="flex shrink-0 items-center [&_svg]:size-3.5">{description.icon}</span>
                   <span className="max-w-36 truncate">{object.title}</span>
                 </span>;
               })}
@@ -145,9 +145,9 @@ export function SessionPreviewCard({ session, folder, activities, notices, now, 
             {history.length > 0 && <ul className="space-y-1.5">
               {history.map((item, index) => {
                 const latest = index === history.length - 1;
-                return <li key={item.id} className="flex items-start gap-2 text-xs leading-relaxed">
-                  {item.icon && <span aria-hidden="true" className="mt-0.5 flex shrink-0 items-center text-muted-foreground [&_svg]:size-3.5">{item.icon}</span>}
-                  <p className={cn("min-w-0 flex-1 line-clamp-2 break-words", latest ? "text-foreground" : "text-muted-foreground")}>
+                return <li key={item.id} className={cn("flex items-start gap-2 text-xs leading-relaxed", !latest && "text-muted-foreground")}>
+                  {item.icon && <span aria-hidden="true" className="mt-0.5 flex shrink-0 items-center [&_svg]:size-3.5">{item.icon}</span>}
+                  <p className="min-w-0 flex-1 line-clamp-2 break-words">
                     {item.sourceTitle && <span className="font-medium text-foreground/80">{item.sourceTitle} · </span>}
                     {item.text}
                   </p>
