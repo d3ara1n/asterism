@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1440" height="640" viewBox="0 0 1440 640">
+  <title>Night shift</title>
+  <desc>A writing signal in the desktop Dynamic Island, suspended between two folds of an aurora.</desc>
+  <defs>
+    <linearGradient id="sky" x2=".25" y2="1">
+      <stop stop-color="#061325"/><stop offset=".38" stop-color="#063741"/>
+      <stop offset=".73" stop-color="#0c5958"/><stop offset="1" stop-color="#031528"/>
+    </linearGradient>
+    <radialGradient id="mint">
+      <stop stop-color="#c4ffcf"/><stop offset=".32" stop-color="#5ef4c7"/>
+      <stop offset=".65" stop-color="#0cccc0" stop-opacity=".54"/><stop offset="1" stop-color="#008f9b" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sun">
+      <stop stop-color="#fff6c2"/><stop offset=".24" stop-color="#ffe59a"/>
+      <stop offset=".55" stop-color="#ffad58" stop-opacity=".8"/><stop offset="1" stop-color="#f77649" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="horizon" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#49c2ff"/><stop offset=".21" stop-color="#4ffff0"/><stop offset=".4" stop-color="#adffcb"/>
+      <stop offset=".6" stop-color="#fdffb3"/><stop offset=".8" stop-color="#ffe6a2"/><stop offset="1" stop-color="#ff925d"/>
+    </linearGradient>
+    <linearGradient id="veil" x1=".45" y1=".8" x2=".55" y2="0">
+      <stop stop-color="#055d7c" stop-opacity="0"/><stop offset=".64" stop-color="#1cd6bb" stop-opacity=".21"/>
+      <stop offset=".92" stop-color="#c0ffbc" stop-opacity=".5"/><stop offset="1" stop-color="#fafab9" stop-opacity=".69"/>
+    </linearGradient>
+    <linearGradient id="deep" x2=".23" y2=".98">
+      <stop stop-color="#0e777c" stop-opacity=".12"/><stop offset=".41" stop-color="#073c52" stop-opacity=".81"/>
+      <stop offset="1" stop-color="#06142a"/>
+    </linearGradient>
+    <linearGradient id="silk" x1="0" y1="0" x2=".9" y2="0">
+      <stop stop-color="#579cfd" stop-opacity=".45"/><stop offset=".18" stop-color="#7fffef"/>
+      <stop offset=".47" stop-color="#b5ffe3" stop-opacity=".35"/><stop offset=".78" stop-color="#fff6b1"/>
+      <stop offset="1" stop-color="#ffbb78" stop-opacity=".65"/>
+    </linearGradient>
+    <filter id="mist" x="-.4" y="-.6" width="1.8" height="2.2" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="37"/></filter>
+    <filter id="soft" x="-.3" y="-.6" width="1.6" height="2.2" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="12"/></filter>
+    <filter id="glint" x="-.8" y="-.8" width="2.6" height="2.6" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3"/></filter>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence baseFrequency=".68" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+    </filter>
+    <path id="crest" d="M-100 537C258 611 275 96 620 227S1002 623 1184 256Q1314 -6 1570 30"/>
+    <path id="current" d="M-140 379C147 144 326 566 689 466S1102 11 1590 208"/>
+    <path id="fold" d="M-128 643C184 720 228 392 510 416S1120 656 1570 78"/>
+    <g id="filaments" fill="none" stroke="url(#silk)">
+      <use xlink:href="#fold" stroke-width="1.5"/>
+      <use xlink:href="#fold" transform="translate(0 -4)" opacity=".42"/>
+      <use xlink:href="#fold" transform="translate(0 -10)" opacity=".29"/>
+      <use xlink:href="#fold" transform="translate(0 -19)" opacity=".18"/>
+      <use xlink:href="#fold" transform="translate(0 -32)" opacity=".12"/>
+    </g>
+    <path id="spark" d="M0 -16 C1 -3 2 -1 12 0 C2 1 1 3 0 16 C-1 3 -2 1 -12 0 C-2 -1 -1 -3 0 -16"/>
+    <g id="dust">
+      <circle cx="12" cy="19" r="1.6"/><circle cx="42" cy="62" r=".9"/><circle cx="176" cy="112" r="1.2"/>
+      <circle cx="255" cy="23" r="1"/><circle cx="209" cy="66" r="2"/><circle cx="78" cy="158" r=".8"/>
+      <circle cx="103" cy="82" r="1.1"/><circle cx="123" cy="37" r=".8"/><circle cx="295" cy="135" r="1.5"/>
+      <circle cx="364" cy="90" r="1"/><circle cx="350" cy="8" r="1.2"/><circle cx="330" cy="65" r=".8"/>
+    </g>
+    <path id="star" d="M-.158-3.579Q0-4 .158-3.579L.625-2.334Q.91-1.576 1.709-1.709L3.02-1.926Q3.464-2 3.178-1.652L2.334-.626Q1.82 0 2.334.626L3.178 1.652Q3.464 2 3.02 1.926L1.709 1.709Q.91 1.576.625 2.334L.158 3.579Q0 4-.158 3.579L-.625 2.334Q-.91 1.576-1.709 1.709L-3.02 1.926Q-3.464 2-3.178 1.652L-2.334.626Q-1.82 0-2.334-.626L-3.178-1.652Q-3.464-2-3.02-1.926L-1.709-1.709Q-.91-1.576-.625-2.334Z"/>
+    <linearGradient id="glass" x1=".02" y1="0" x2=".07" y2="1">
+      <stop stop-color="#30383b"/><stop offset=".15" stop-color="#1c2327"/><stop offset=".5" stop-color="#101317"/>
+      <stop offset=".91" stop-color="#07090c"/><stop offset="1" stop-color="#121a20"/>
+    </linearGradient>
+    <linearGradient id="edge" x2=".98" y2=".05">
+      <stop stop-color="#74f6eb"/><stop offset=".07" stop-color="#eaffed"/><stop offset=".23" stop-color="#6aa8a3"/>
+      <stop offset=".49" stop-color="#273637"/><stop offset=".74" stop-color="#99896c"/>
+      <stop offset=".94" stop-color="#ffebb9"/><stop offset="1" stop-color="#e7a96e"/>
+    </linearGradient>
+    <linearGradient id="shine" x2=".04" y2="1">
+      <stop stop-color="white" stop-opacity=".85"/><stop offset=".25" stop-color="white" stop-opacity="0"/>
+      <stop offset=".88" stop-color="#bdd9ee" stop-opacity="0"/><stop offset="1" stop-color="#ccdfff" stop-opacity=".3"/>
+    </linearGradient>
+    <rect id="pill" x="-443" y="-73" width="886" height="146" rx="73"/>
+    <clipPath id="shell"><use xlink:href="#pill"/></clipPath>
+    <path id="wave" d="M-24-9V9M-12-18V18M0-25V25M12-20V20M24-10V10" fill="none" stroke-linecap="round" stroke-width="7"/>
+  </defs>
+  <rect width="1440" height="640" fill="url(#sky)"/>
+  <ellipse cx="455" cy="380" rx="700" ry="405" fill="url(#mint)" transform="rotate(-19 455 380)"/>
+  <ellipse cx="1242" cy="213" rx="554" ry="399" fill="url(#sun)" transform="rotate(-30 1242 213)"/>
+  <g fill="none" stroke="url(#horizon)">
+    <use xlink:href="#crest" stroke-width="120" opacity=".65" filter="url(#mist)"/>
+    <use xlink:href="#crest" stroke-width="35" opacity=".52" filter="url(#soft)"/>
+    <use xlink:href="#current" stroke-width="125" opacity=".48" filter="url(#mist)"/>
+    <use xlink:href="#current" stroke-width="26" opacity=".66" filter="url(#soft)"/>
+  </g>
+  <path d="M-100 537C258 611 275 96 620 227S1002 623 1184 256Q1314 -6 1570 30V800H-100Z" fill="url(#veil)"/>
+  <g stroke="url(#silk)" fill="none">
+    <use xlink:href="#crest" stroke-width="3" filter="url(#glint)"/>
+    <use xlink:href="#crest" stroke-width="1.4"/>
+    <use xlink:href="#crest" transform="translate(12 -15)" opacity=".45"/>
+    <use xlink:href="#crest" transform="translate(24 -39)" opacity=".25"/>
+    <use xlink:href="#current" stroke-width="1.7" opacity=".72"/>
+    <use xlink:href="#current" transform="translate(56 -26)" opacity=".48"/>
+    <use xlink:href="#current" transform="translate(96 -58)" opacity=".27"/>
+  </g>
+  <path d="M-140 379C147 144 326 566 689 466S1102 11 1590 208V810H-140Z" fill="url(#deep)"/>
+  <use xlink:href="#fold" fill="none" stroke="url(#horizon)" stroke-width="86" opacity=".68" filter="url(#mist)"/>
+  <use xlink:href="#fold" fill="none" stroke="url(#horizon)" stroke-width="9" filter="url(#soft)"/>
+  <path d="M-128 643C184 720 228 392 510 416S1120 656 1570 78V810H-128Z" fill="url(#deep)"/>
+  <use xlink:href="#filaments"/>
+  <use xlink:href="#filaments" transform="translate(-53 40) rotate(4 720 320)" opacity=".35"/>
+  <use xlink:href="#filaments" transform="translate(-125 110) rotate(10 720 320)" opacity=".19"/>
+  <rect width="1440" height="640" filter="url(#grain)" opacity=".12"/>
+  <g fill="#f7ffed">
+    <use xlink:href="#dust" x="43" y="45" opacity=".69"/>
+    <use xlink:href="#dust" transform="translate(240 65) rotate(-16)" opacity=".44"/>
+    <use xlink:href="#dust" transform="translate(567 33) scale(1.5)" opacity=".73"/>
+    <use xlink:href="#dust" transform="translate(912 15) rotate(10)" opacity=".49"/>
+    <use xlink:href="#dust" transform="translate(1360 619) rotate(-167) scale(1.35)" opacity=".78"/>
+    <use xlink:href="#dust" transform="translate(252 599) rotate(-20) scale(1.1 .7)" opacity=".45"/>
+    <use xlink:href="#spark" transform="translate(270 188) scale(.8)"/>
+    <use xlink:href="#spark" transform="translate(814 106) scale(.48)"/>
+    <use xlink:href="#spark" transform="translate(1246 418) scale(1.15)"/>
+    <use xlink:href="#spark" transform="translate(974 536) scale(.5)"/>
+    <use xlink:href="#spark" transform="translate(165 480) scale(.55)"/>
+    <g transform="translate(96 88) scale(3.9)">
+      <use xlink:href="#star" y="-4.6"/><use xlink:href="#star" x="-5.3" y="4.6"/><use xlink:href="#star" x="5.3" y="4.6"/>
+    </g>
+  </g>
+  <g transform="translate(720 315) rotate(-4)">
+    <use xlink:href="#pill" transform="translate(0 42) scale(.97 .93)" fill="#051329" opacity=".66" filter="url(#mist)"/>
+    <use xlink:href="#pill" transform="translate(0 19) scale(.98 .95)" fill="#061525" opacity=".51" filter="url(#soft)"/>
+    <use xlink:href="#pill" y="6" fill="#04080c" stroke="url(#edge)" stroke-width="1.5"/>
+    <use xlink:href="#pill" fill="url(#glass)" stroke="url(#edge)" stroke-width="4"/>
+    <g clip-path="url(#shell)">
+      <ellipse cx="-350" cy="-120" rx="324" ry="159" fill="url(#mint)" opacity=".21"/>
+      <ellipse cx="389" cy="-119" rx="278" ry="169" fill="url(#sun)" opacity=".24"/>
+      <ellipse cx="-173" cy="5" rx="92" ry="86" fill="url(#mint)" opacity=".16"/>
+      <use xlink:href="#pill" fill="none" stroke="url(#shine)" stroke-width="4"/>
+    </g>
+    <g font-family="Helvetica Neue, Arial, sans-serif" font-size="42">
+      <text x="-382" y="15" fill="white" font-size="50" font-weight="bold" letter-spacing="-1">Agent</text>
+      <g transform="translate(-173 0)">
+        <use xlink:href="#wave" stroke="#27ffee" filter="url(#glint)" opacity=".49"/>
+        <use xlink:href="#wave" stroke="#79f8e1"/>
+      </g>
+      <text x="-126" y="14" font-size="40" fill="#def2f1" letter-spacing="-.5">Writing report…</text>
+      <text x="321" y="14" font-size="39" text-anchor="middle" fill="#f3f6f8">1/3</text>
+    </g>
+    <path d="M188-6l13 13 13-13M263-12l-12 12 12 12M379-12l12 12-12 12" fill="none" stroke="#b7bfc2" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

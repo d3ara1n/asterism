@@ -1,0 +1,146 @@
+{
+  "sourceSha": "28f4feae8bf8addde575d554d146966aabb595ab",
+  "previousTag": "v2.2.0",
+  "previousSha": "20170708384bbe2cc426e2051a8af0da2c13849d",
+  "content": {
+    "channel": "stable",
+    "headline": {
+      "en": "Keep your Agents close",
+      "zh-Hans": "让 Agent 在你身边工作"
+    },
+    "summary": {
+      "en": "On macOS and Windows, follow progress and reply from Dynamic Island without switching apps. Hand recurring work to a Reactor, which starts fresh each time.",
+      "zh-Hans": "在 macOS 和 Windows 上，不必切换应用，就能从灵动岛查看进度、回复消息。把重复的工作交给反应器，每次任务都从独立的上下文开始。"
+    },
+    "sections": [
+      {
+        "kind": "upgrade",
+        "items": [
+          {
+            "title": { "en": "Check plugin compatibility", "zh-Hans": "检查插件兼容性" },
+            "description": {
+              "en": "Before updating, check for 3.0-compatible versions of your plugins, especially those with custom Markdown previews or Agent tools. Plugin authors should review the breaking changes in SDK 14 and Builtin API 8.",
+              "zh-Hans": "升级前，请确认所用插件是否兼容 3.0，尤其是提供自定义 Markdown 预览或 Agent 工具的插件。插件作者请查看 SDK 14 和 Builtin API 8 的不兼容变更。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "features",
+        "items": [
+          {
+            "title": { "en": "Reply from the top of your screen", "zh-Hans": "在屏幕顶部直接回复" },
+            "description": {
+              "en": "Turn on Dynamic Island in General settings. Pin a resource, read an Agent’s latest reply or answer a question without disturbing the draft in your workbench. Drag the island sideways to move it or up to leave just a status strip.",
+              "zh-Hans": "在「通用」设置中开启灵动岛。你可以固定资源、阅读 Agent 的最新回复，或直接回答问题，工作台里的草稿会原样保留。左右拖动可以移开灵动岛，向上拖动则收成一条状态栏。"
+            },
+            "platforms": ["macOS", "Windows"]
+          },
+          {
+            "title": { "en": "Give recurring tasks to a Reactor", "zh-Hans": "用反应器处理重复任务" },
+            "description": {
+              "en": "Connect a Reactor to a timer or assign it reviews on a Project Board. Each input starts an independent run with the same role and resource links. Open any run to see what triggered it and what it did.",
+              "zh-Hans": "把反应器（Reactor）连到定时器，或在项目看板上请它评审任务。每次输入都会启动一次独立运行，沿用相同的角色和资源连接。打开任意一次运行，就能回看触发原因和处理过程。"
+            }
+          },
+          {
+            "title": { "en": "Read a reply at a glance", "zh-Hans": "在回复里看图表、比方案" },
+            "description": {
+              "en": "Agents can place comparisons side by side, chart a trend or tuck supporting details into an expandable section. You can also preview and choose how Markdown appears as it streams in.",
+              "zh-Hans": "Agent 可以用卡片并排比较方案，用图表呈现趋势，把补充材料放进可展开的段落。你还可以预览并选择 Markdown 逐步显示时的动画效果。"
+            }
+          },
+          {
+            "title": { "en": "Try a different message", "zh-Hans": "换个问法，保留原来的对话" },
+            "description": {
+              "en": "Editing a sent message rewinds the entire session, including other Agents’ conversations, but not external files. Your message and attachments return to the editor. Sending again creates a new branch and preserves the original history.",
+              "zh-Hans": "编辑已发送的消息时，整个会话会回到发送前，包括其他 Agent 的对话。原文和附件会回到输入框，外部文件不会回退。重新发送会创建新分支，原来的历史仍然保留。"
+            }
+          },
+          {
+            "title": { "en": "Start with a suggested reply", "zh-Hans": "让输入框建议下一句" },
+            "description": {
+              "en": "Press Tab to edit a suggestion or Enter to send it. Predictions are on by default and can use an extra model request and tokens even if you ignore them. To turn them off, go to Settings → Conversation → Predict my next message.",
+              "zh-Hans": "输入框出现建议时，按 Tab 编辑，按 Enter 直接发送。「输入预测」默认开启，即使不采纳建议，也可能额外请求一次模型并消耗 token。可在「设置 → 对话 → 输入预测」中关闭。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "improvements",
+        "items": [
+          {
+            "title": { "en": "Make room in a long conversation", "zh-Hans": "给长对话腾出空间" },
+            "description": {
+              "en": "Use Compact context to condense the conversation so far without resending the files. Long conversations can be compacted in stages. When attachments exceed the space available, the Agent can retrieve individual files marked as omitted.",
+              "zh-Hans": "用「压缩上下文」整理已有对话，无需重新发送文件。对话过长时可以分段压缩。如果附件总量超出限制，Agent 可以按需调回标记为已省略的文件。"
+            }
+          },
+          {
+            "title": { "en": "See where the input went", "zh-Hans": "看清输入量的变化" },
+            "description": {
+              "en": "Context shows how many characters tool declarations and the skill catalog take up. In Diagnostics, compare input token counts between consecutive requests on the current path when their inputs are comparable.",
+              "zh-Hans": "在「上下文」里查看工具声明和技能目录分别占了多少字符。在「诊断」的当前路径中，还能看到相邻两次可比请求的输入 token 数相差多少。"
+            }
+          },
+          {
+            "title": { "en": "Check attachments before sending", "zh-Hans": "发送前先看一眼附件" },
+            "description": {
+              "en": "Open an image from a draft to check it before sending. Reuse saved draft attachments without uploading them again. In Web Access, the browser now streams downloads of attachments and resource files.",
+              "zh-Hans": "发送前可以从草稿中打开图片预览，继续编辑已保存的草稿也不用重新上传附件。通过网页访问时，浏览器可以流式下载附件和资源文件。"
+            }
+          },
+          {
+            "title": { "en": "Follow a session reference", "zh-Hans": "从引用找到相关会话" },
+            "description": {
+              "en": "Session references show a session’s folder and status. If it’s archived, the card shows the archive record and how to restore it.",
+              "zh-Hans": "会话引用卡片会显示会话所在的文件夹和当前状态。如果会话已归档，卡片会显示归档记录和恢复方法。"
+            }
+          },
+          {
+            "title": { "en": "Send only what changed", "zh-Hans": "连续请求时只发送新增内容" },
+            "description": {
+              "en": "Compatible Responses connections can send just the new input over WebSocket and fall back to HTTP if the connection fails. Existing connections keep their transport settings. Check the path each request took in Diagnostics.",
+              "zh-Hans": "兼容的 Responses 连接可以通过 WebSocket 只发送新增输入，连接失败时回退到 HTTP。已有连接保留原来的传输设置。每次请求实际使用的方式可以在「诊断」中查看。"
+            }
+          },
+          {
+            "title": { "en": "Read what’s new before restarting", "zh-Hans": "重启前先看更新内容" },
+            "description": {
+              "en": "Once you’re on 3.0, open the update icon in the title bar to read release notes in English or Simplified Chinese while the next update downloads.",
+              "zh-Hans": "升级到 3.0 后，下次有更新时，点开标题栏的更新图标，就能边下载边阅读英文或简体中文的更新说明。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "fixes",
+        "items": [
+          {
+            "description": {
+              "en": "Your place in a long conversation stays steadier when tool details collapse or you jump back to an earlier message.",
+              "zh-Hans": "减少了长对话中收起工具详情或跳转到较早消息时的画面跳动。"
+            }
+          },
+          {
+            "description": {
+              "en": "Fixed an overestimate of context usage that could trigger compaction too early after old tool calls were pruned.",
+              "zh-Hans": "修复了清理旧工具调用后仍高估上下文占用、可能过早触发压缩的问题。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "removals",
+        "items": [
+          {
+            "description": {
+              "en": "Asterism no longer bundles the git-worktree skill. If your workflow depends on it, supply your own skill or project instructions.",
+              "zh-Hans": "Asterism 不再内置 git-worktree 技能。如果工作流程依赖它，请自行提供技能或在项目说明中写明协作方式。"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
