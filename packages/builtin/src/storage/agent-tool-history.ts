@@ -237,10 +237,35 @@ function migrateV7ToV8(contract: string, data: Json): Json {
   return next;
 }
 
+/** A recorded catalog has a size but no entry count. Zero is the migration default.
+ * Tool names are independent of declaration size, which was not measured. */
+function migrateV8ToV9(contract: string, data: Json): Json {
+  const field = contract === execution ? "block" : "input";
+  const payload = object(data);
+  const block = object(payload?.[field]);
+  const completion = object(block?.completion);
+  if (!payload || !block || !completion || !Array.isArray(completion.extensions)) return data;
+  const index = completion.extensions.findIndex(entry =>
+    object(object(entry)?.contract)?.id === "asterism.builtin/agent.request-context");
+  const extension = object(completion.extensions[index]);
+  const measurements = object(extension?.data);
+  if (!extension || !Array.isArray(measurements?.system)) return data;
+  const catalogIndex = measurements.system.findIndex(value => {
+    const item = object(value);
+    return item?.kind === "system" && item.from === "asterism.builtin/skills";
+  });
+  if (catalogIndex === -1) return data;
+  const system = [...measurements.system];
+  system[catalogIndex] = { ...object(system[catalogIndex]), kind: "skills", count: 0 };
+  const extensions = [...completion.extensions];
+  extensions[index] = { ...extension, data: { ...measurements, system } };
+  return { ...payload, [field]: { ...block, completion: { ...completion, extensions } } };
+}
+
 export const agentToolHistoryStorage = {
-  kind: "records", id: "agent-tool-history", contracts: [execution, toolExecution], version: 8,
+  kind: "records", id: "agent-tool-history", contracts: [execution, toolExecution], version: 9,
   migrations: {
     1: migrateV1ToV2, 2: migrateV2ToV3, 3: migrateV3ToV4, 4: migrateV4ToV5, 5: migrateV5ToV6,
-    6: migrateExecutionMeasurements, 7: migrateV7ToV8,
+    6: migrateExecutionMeasurements, 7: migrateV7ToV8, 8: migrateV8ToV9,
   },
 } satisfies PluginStorageDeclaration;

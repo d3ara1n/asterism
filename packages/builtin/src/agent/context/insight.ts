@@ -3,6 +3,17 @@ import { contextMessages, agentContextRead, agentCheckpointRead, effectivePrunin
 import { decodeExecution, executionRecordIds, AgentRequestContext, ContextPruning, type AgentRequestContextData, type TimelinePosition, type AgentTimelineSnapshot } from "@asterism-app/builtin-api/contracts";
 import { readRecords, type RecordRead } from "../../shared/record-reading.ts";
 
+/** Only measured categories have rows. A measured zero is distinct from an absent measurement. */
+export function systemComposition(blocks: NonNullable<AgentRequestContextData["system"]>) {
+  const sizes: Partial<Record<typeof blocks[number]["kind"], number>> = {};
+  let total = 0;
+  for (const block of blocks) {
+    sizes[block.kind] = (sizes[block.kind] ?? 0) + block.characters;
+    total += block.characters;
+  }
+  return { total, sizes };
+}
+
 /** Fixed categories and display order for conversation composition. */
 export const conversationCategories = ["user", "agentMessage", "eventMessage", "assistant", "thinking", "toolcall", "result", "context", "summary"] as const;
 export type ConversationCategory = typeof conversationCategories[number];

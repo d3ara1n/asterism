@@ -2,6 +2,8 @@ import { z } from "zod";
 import { builtin, textReadSchema } from "@asterism-app/builtin-api/contracts";
 import { defineCall, jsonSchema } from "@asterism-app/sdk/contracts";
 
+export const skillCatalogSource = builtin.name("skills");
+
 export const skillMetadataSchema = z.object({
   name: z.string().trim().min(1),
   description: z.string().trim().min(1),

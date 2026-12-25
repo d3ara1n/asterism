@@ -38,7 +38,7 @@ export function createRequestAssembly(plugin: PluginContext, catalog: SkillCatal
     const projected = prepared.skills.filter(skill => !skill["disable-model-invocation"]);
     const catalogBlock = projected.length ? skillCatalogPrompt(projected) : null;
     if (catalogBlock) prepared.blocks.push(catalogBlock);
-    return { ...prepared, catalogBlock, system: projectAgentPrompt(prepared.blocks) };
+    return { ...prepared, catalogBlock, skillCount: projected.length, system: projectAgentPrompt(prepared.blocks) };
   }
   return {
     // Admission estimates do not load file or resource context.

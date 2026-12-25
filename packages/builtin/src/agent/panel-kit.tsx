@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import { useI18n, type I18n } from "@asterism-app/sdk/renderer";
 import type { AgentRequestContextData } from "@asterism-app/builtin-api/contracts";
 import { contextMessages as messages } from "../messages/context";
+import { systemComposition } from "./context/insight";
 import shared from "../shared/shared.module.css";
 import styles from "./agent.module.css";
 
@@ -52,29 +53,36 @@ function SystemRow({ label, detail, value, total, color, nested = false }: { lab
     </div>}
   </li>;
 }
-/** System prompt blocks and tool names actually sent in one request; shows only character counts and proportions, without converting to tokens. */
-export function SystemComposition({ diagnostics }: { diagnostics: AgentRequestContextData }) {
+/** Context shows the latest measurement; diagnostics selects a specific request. */
+export function SystemComposition({ diagnostics, latest = false }: { diagnostics: AgentRequestContextData | null; latest?: boolean }) {
   const i18n = useI18n();
-  const blocks = diagnostics.system ?? [];
-  const total = blocks.reduce((sum, block) => sum + block.characters, 0);
-  const sum = (kind: string) => blocks.filter(block => block.kind === kind).reduce((value, block) => value + block.characters, 0);
-  const files = blocks.flatMap(block => block.kind === "context" ? [block] : []);
-  const roles = blocks.flatMap(block => block.kind === "agent" ? [block.role] : []);
-  const tools = diagnostics.tools;
-  return <div className={styles.systemComposition}>
-    {diagnostics.system && <ul className={styles.systemList}>
-      <SystemRow total={total} label={i18n.text(messages.environment)} value={sum("system")} color={styles.systemBarEnvironment} />
-      <SystemRow total={total} label={roles.length ? `${i18n.text(messages.agent)} · ${roles.join(", ")}` : i18n.text(messages.agent)} value={sum("agent")} color={styles.systemBarAgent} />
-      <li><ul className={styles.systemNestedList}>
-        <SystemRow total={total} label={`${i18n.text(messages.injected)} · ${i18n.formatMessage(messages.injectedCount, { count: files.length })}`} value={sum("context")} color={styles.systemBarInjected} />
+  if (!diagnostics) return <Section title={i18n.text(messages.systemInput)}>
+    <p className="type-caption">{i18n.text(messages.systemPending)}</p>
+  </Section>;
+  const { system = [], tools } = diagnostics;
+  const { total, sizes } = systemComposition(system);
+  const files = system.filter(block => block.kind === "context");
+  const roles = system.flatMap(block => block.kind === "agent" ? [block.role] : []);
+  const catalog = system.find(block => block.kind === "skills");
+  const withCount = (label: string, count: number) => `${label} · ${i18n.formatNumber(count)}`;
+  return <Section title={i18n.text(messages.systemInput)}
+    aside={system.length > 0 && i18n.formatMessage(latest ? messages.systemTotal : messages.characters, { count: formatCount(total) })}>
+    {system.length > 0 && <ul className={styles.systemList}>
+      {sizes.tools !== undefined && <SystemRow total={total} label={tools ? withCount(i18n.text(messages.declarations), tools.length) : i18n.text(messages.declarations)}
+        value={sizes.tools} color={styles.systemBarTools} />}
+      {sizes.system !== undefined && <SystemRow total={total} label={i18n.text(messages.environment)} value={sizes.system} color={styles.systemBarEnvironment} />}
+      {sizes.agent !== undefined && <SystemRow total={total} label={`${i18n.text(messages.agent)} · ${roles.join(", ")}`} value={sizes.agent} color={styles.systemBarAgent} />}
+      {sizes.context !== undefined && <li><ul className={styles.systemNestedList}>
+        <SystemRow total={total} label={`${i18n.text(messages.injected)} · ${i18n.formatMessage(messages.injectedCount, { count: files.length })}`} value={sizes.context} color={styles.systemBarInjected} />
         {files.map((file, index) => <SystemRow total={total} key={`${file.file}:${index}`} nested label={file.file.split(/[\\/]/).at(-1) ?? file.file}
           detail={file.file} value={file.characters} color={styles.systemBarInjected} />)}
-      </ul></li>
+      </ul></li>}
+      {catalog && <SystemRow total={total} label={withCount(i18n.text(messages.skillCatalog), catalog.count)}
+        value={catalog.characters} color={styles.systemBarSkills} />}
     </ul>}
-    {tools && <div className={styles.systemTools}>
-      <div className={styles.systemToolsHeader}><span className="type-body">{i18n.text(messages.tools)}</span>
-        <span className="type-caption">{i18n.formatMessage(messages.toolCount, { count: tools.length })}</span></div>
-      {tools.length > 0 && <div className={styles.systemToolBadges}>{tools.map(name => <Badge key={name} variant="secondary" className="type-code">{name}</Badge>)}</div>}
+    {tools && tools.length > 0 && <div className={styles.systemTools}>
+      <div className="type-body">{i18n.text(messages.tools)}</div>
+      <div className={styles.systemToolBadges}>{tools.map(name => <Badge key={name} variant="secondary" className="type-code">{name}</Badge>)}</div>
     </div>}
-  </div>;
+  </Section>;
 }

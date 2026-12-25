@@ -2,7 +2,7 @@ import { builtin } from "@asterism-app/builtin-api/contracts";
 import type { AgentPromptBlock } from "@asterism-app/builtin-api/contracts";
 import { PluginApiError, type AgentCatalog, type AgentSkill, type AgentSkillSource, type ResourceRef } from "@asterism-app/sdk/runtime";
 import { readText } from "../shared/text.ts";
-import type { SkillMetadata, SkillReadArgs } from "./contract.ts";
+import { skillCatalogSource, type SkillMetadata, type SkillReadArgs } from "./contract.ts";
 
 const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 const priority = (source: AgentSkillSource) => source.resource ? 3 : source.plugin === null ? 2 : source.plugin === builtin.id ? 0 : 1;
@@ -73,7 +73,7 @@ export class SkillCatalog {
 }
 
 export function skillCatalogPrompt(skills: readonly SkillMetadata[]): AgentPromptBlock {
-  return { id: builtin.name("skills"), kind: "system", from: builtin.name("skills"), source: { id: builtin.name("skills"), plugin: builtin.id },
+  return { id: skillCatalogSource, kind: "system", from: skillCatalogSource, source: { id: skillCatalogSource, plugin: builtin.id },
     text: [
       "Skill catalog. Each entry supplies a skill name and description.",
       "This list is prepared at request start and includes only model-visible skills. Other installed skills can still be supplied through user references; skill_read resolves any installed skill name through the current catalog. Settings refresh and skill_refresh rebuild the shared sources.",

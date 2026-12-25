@@ -133,7 +133,7 @@ function fixture(options: { completed?: boolean; prompt?: string; window?: numbe
       subagent: { instructions: "", budget: { maxRequests: 1, maxDurationSeconds: 1 } }, resources: null, excludeResources: null, delegates: null }],
     roles: () => [{ id: "default", builtin: true, enabled: true, model: "p/m", thinking: null, description: "" }],
   });
-  const prepare = () => ({ blocks: [], skills: [], catalogBlock: null, system: { blocks: [] } });
+  const prepare = () => ({ blocks: [], skills: [], catalogBlock: null, skillCount: 0, system: { blocks: [] } });
   const consumeUsage = vi.fn();
   const requests = new AgentRequests();
   const controller = createAgentController({ requests, projectAttachments: createAttachmentProjection(""), selection, tasks: driver.tasks, models, execution, feedback, userAgent: "test",

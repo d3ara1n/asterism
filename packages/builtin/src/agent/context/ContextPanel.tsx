@@ -83,16 +83,6 @@ function ConversationMix({ conversation }: { conversation: ContextInsight["conve
   </Section>;
 }
 
-/** System section: reconstructs the prompt blocks and tool names sent in the latest request without converting them to tokens. */
-function SystemParts({ system }: { system: ContextInsight["system"] }) {
-  const i18n = useI18n();
-  if (!system) return <Section title={i18n.text(messages.system)}><p className="type-caption">{i18n.text(messages.systemPending)}</p></Section>;
-  const total = (system.diagnostics.system ?? []).reduce((sum, block) => sum + block.characters, 0);
-  return <Section title={i18n.text(messages.system)} aside={i18n.formatMessage(messages.systemTotal, { count: formatCount(total) })}>
-    <SystemComposition diagnostics={system.diagnostics} />
-  </Section>;
-}
-
 /** Context panel: reads the current path and saved measurements without model requests or history writes. */
 export function ContextPanel({ data }: { data: z.infer<typeof AgentView.schema> }) {
   const i18n = useI18n();
@@ -109,7 +99,7 @@ export function ContextPanel({ data }: { data: z.infer<typeof AgentView.schema> 
     {result.data && <>
       <WindowUsage insight={result.data} selection={data.selection} />
       <ConversationMix conversation={result.data.conversation} />
-      <SystemParts system={result.data.system} />
+      <SystemComposition diagnostics={result.data.system?.diagnostics ?? null} latest />
     </>}
   </PanelBody>;
 }

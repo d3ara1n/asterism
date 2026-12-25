@@ -134,7 +134,7 @@ export function createAgentEngine(runtime: AgentRuntime, env: AgentEnvironment) 
         const submit = (progress?: ModelRunObserver) => scope.run({
           ...base, messages, requestParentId: parentId, purpose: env.purpose, contextPhantoms,
           completionExtensions: input => [
-            agentRequestContext(prepared.blocks, input, context.checkpoint?.record.id ?? null), inputMeasurement(messages),
+            agentRequestContext(prepared, input, context.checkpoint?.record.id ?? null), inputMeasurement(messages),
           ],
           usage: [workUnit, ...skillCatalogUsage(prepared.catalogBlock)],
           observer: { event(event) {

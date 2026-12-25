@@ -5,7 +5,7 @@ import { nodeView } from "@asterism-app/runtime/session/view.ts";
 import { agentSource, attached, call, event, message, node, text, thinking } from "@asterism-app/runtime/session/test-nodes.ts";
 import type { NewNode, SessionNode } from "@asterism-app/runtime/shared/session.ts";
 import { ContextPruning, ContextCheckpoint, AgentRequestContext } from "@asterism-app/builtin-api/contracts";
-import { allocateTiles, contextInsight } from "./insight.ts";
+import { allocateTiles, contextInsight, systemComposition } from "./insight.ts";
 
 const completion = (input: number, file?: string): ModelCompletion => ({ finishReason: "stop", rawFinishReason: null, providerResponseId: null,
   usage: { input, output: 1, total: input + 1, cacheRead: 0, cacheWrite: 0, reasoning: 0 },
@@ -19,6 +19,17 @@ const insight = (path: SessionNode[], agent = "a") => contextInsight(sessionView
 
 // Composition counts characters in the next request's model projection; the window and system sections use only saved actual measurements.
 describe("Agent context insights", () => {
+  it("sums measured categories without inventing a zero-sized row for an absent declaration measurement", () => {
+    const system = systemComposition([
+      { kind: "system", from: "asterism.builtin", characters: 10 },
+      { kind: "skills", from: "asterism.builtin/skills", characters: 20, count: 0 },
+      { kind: "context", file: "/project/AGENTS.md", characters: 5 },
+      { kind: "context", file: "/other/AGENTS.md", characters: 7 },
+    ]);
+    expect(system).toEqual({ total: 42, sizes: { system: 10, skills: 20, context: 12 } });
+    expect(systemComposition([{ kind: "tools", characters: 0 }]).sizes.tools).toBe(0);
+  });
+
   it("Counts projected conversation code points by category, excluding incomplete blocks, other agents, and prefixes replaced by summaries", () => {
     const path = pathOf(
       message("a", "旧问题"), text("a", "old", 0, "old answer", { requestParentId: "0", completion: completion(900, "/old/AGENTS.md") }),

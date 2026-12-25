@@ -185,6 +185,7 @@ describe("Agent request preparation", () => {
     const prepared = await assemble.forRequest({ id: "worker", systemPrompt: "" }, [dirSnapshot]);
     expect(seenByPreparer).toEqual(["drop", "manual", "project", "project-manual", "visible"]);
     expect(prepared.skills.map(skill => skill.name)).toEqual(["manual", "project", "project-manual", "visible"]);
+    expect(prepared.skillCount).toBe(2);
     expect(prepared.catalogBlock?.text).toContain('"name":"visible"');
     expect(prepared.catalogBlock?.text).toContain('"name":"project"');
     expect(prepared.catalogBlock?.text).not.toContain('"name":"manual"');

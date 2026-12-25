@@ -217,6 +217,20 @@ it("labels nested Peek and outer operation timings without rewriting an unrelate
   expect(migrate(execution, other)).toEqual(other);
 });
 
+it("retains the measured catalog size with a default count and leaves unmeasured tool declarations out of version 8 completions", () => {
+  const upgrade = agentToolHistoryStorage.migrations[8];
+  const contract = { id: "asterism.builtin/agent.request-context" };
+  const data = { checkpointId: "checkpoint", system: [{ kind: "system", from: "asterism.builtin/skills", characters: 345 }],
+    tools: ["resource_list"] };
+  const other = { contract: { id: "other/extension" }, data: { tools: ["abc"] } };
+  const completion = { extensions: [other, { contract, data }] };
+  const updated = { extensions: [other, { contract, data: { ...data,
+    system: [{ kind: "skills", from: "asterism.builtin/skills", characters: 345, count: 0 }] } }] };
+  expect(upgrade(execution, block({ kind: "text", completion }))).toEqual(block({ kind: "text", completion: updated }));
+  expect(upgrade(toolExecution, { input: { ...call, completion }, output: null }))
+    .toEqual({ input: { ...call, completion: updated }, output: null });
+});
+
 describe("Agent tool history migration from version 7 to 8", () => {
   const upgrade = agentToolHistoryStorage.migrations[7];
   it("attributes pre-Reactor Board notifications without reinterpreting another plugin's recipients", () => {

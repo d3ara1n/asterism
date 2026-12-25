@@ -36,7 +36,19 @@ function requestState(request: PricedRequest): { label: UiMessage; tone: StatusT
 const cacheRate = (i18n: I18n, usage: Usage | null) =>
   usage?.input != null && usage.cacheRead != null ? percent(i18n, usage.cacheRead, usage.input) : "—";
 
-function RequestDetails({ request, onBack }: { request: PricedRequest; onBack(): void }) {
+function RequestInput({ input, delta }: { input: number; delta: string | undefined }) {
+  const i18n = useI18n();
+  return <span className={cn("type-caption", shared.rowSm, shared.tabular)}>
+    <span className={shared.srOnly}>{i18n.text(messages.input)}</span>
+    <span className={shared.foreground}>{formatCount(input)}</span>
+    {delta && <>
+      <span aria-hidden="true" className={shared.muted}>({delta})</span>
+      <span className={shared.srOnly}>{i18n.formatMessage(messages.trendDelta, { delta })}</span>
+    </>}
+  </span>;
+}
+
+function RequestDetails({ request, inputDelta, onBack }: { request: PricedRequest; inputDelta: string | undefined; onBack(): void }) {
   const i18n = useI18n();
   const back = useRef<HTMLButtonElement>(null);
   useEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
@@ -86,7 +98,8 @@ function RequestDetails({ request, onBack }: { request: PricedRequest; onBack():
     </div>
     <Section title={i18n.text(messages.usage)}>
       <Stats columns={3}>
-        <Stat label={i18n.text(messages.input)} value={count(usage?.input)} />
+        <Stat label={i18n.text(messages.input)} value={count(usage?.input)}
+          caption={inputDelta && i18n.formatMessage(messages.trendDelta, { delta: inputDelta })} />
         <Stat label={i18n.text(messages.output)} value={count(usage?.output)} />
         <Stat label={i18n.text(messages.cacheHit)} value={cacheRate(i18n, usage)} />
         <Stat label={i18n.text(messages.cacheRead)} value={count(usage?.cacheRead)} />
@@ -95,9 +108,7 @@ function RequestDetails({ request, onBack }: { request: PricedRequest; onBack():
       </Stats>
     </Section>
     <RequestPerformance request={request} />
-    {request.kind === "response" && <Section title={i18n.text(messages.composition)}>
-      {request.sent ? <SystemComposition diagnostics={request.sent} /> : <p className="type-caption">{i18n.text(messages.compositionMissing)}</p>}
-    </Section>}
+    {request.kind === "response" && <SystemComposition diagnostics={request.sent} />}
     <Section title={i18n.text(messages.pricing)} aside={formatEstimate(i18n, estimate.amount, estimate.status === "partial")}>
       <ul className={styles.pricingList}>{estimate.lines.map(line => <li key={`${line.modality}/${line.item}`} className={styles.pricingItem}>
         <div className={shared.between}><span className="type-body">{i18n.text(messages[line.item])}</span>
@@ -194,6 +205,15 @@ export function Diagnostics() {
   const listHeading = useRef<HTMLDivElement>(null);
   const restoreListFocus = useRef(false);
   const data = useDiagnostics(scope);
+  const inputDeltas = useMemo(() => {
+    const deltas = new Map<string, string>();
+    if (scope === "timeline") {
+      for (const point of data.overview.trend) {
+        if (point.delta !== null) deltas.set(point.id, formatCount(point.delta, "exceptZero"));
+      }
+    }
+    return deltas;
+  }, [scope, data.overview.trend]);
   const selected = data.requests.find(request => request.id === selection);
   useEffect(() => {
     if (!selected && restoreListFocus.current) {
@@ -201,7 +221,8 @@ export function Diagnostics() {
       listHeading.current?.focus({ preventScroll: true });
     }
   }, [selected]);
-  const body = selected ? <RequestDetails request={selected} onBack={() => { restoreListFocus.current = true; setSelection(null); }} /> : <>
+  const body = selected ? <RequestDetails request={selected} inputDelta={inputDeltas.get(selected.id)}
+    onBack={() => { restoreListFocus.current = true; setSelection(null); }} /> : <>
     <div ref={listHeading} tabIndex={-1} className={styles.overviewStack}><Overview data={data} scope={scope} /></div>
     <Section title={i18n.text(messages.requests)}>
       {!data.requests.length ? <p className="type-caption">{i18n.text(messages.noRequests)}</p>
@@ -212,7 +233,7 @@ export function Diagnostics() {
             media={request.kind !== "response" ? <FileText size={16} /> : <MessagesSquare size={16} />}
             trailing={<span className={styles.requestTrailing}>
               <span className={cn("type-caption", styles.requestEstimate, shared.tabular)}>{formatEstimate(i18n, request.estimate.amount, request.estimate.status === "partial")}</span>
-              {request.completion?.usage?.input != null && <span className={cn("type-caption", shared.tabular)}>{formatCount(request.completion.usage.input)}</span>}
+              {request.completion?.usage?.input != null && <RequestInput input={request.completion.usage.input} delta={inputDeltas.get(request.id)} />}
               {requestTiming(request) && <span className={cn("type-caption", shared.tabular)}>{formatDuration(i18n, requestTiming(request)!.durationMs)}</span>}
             </span>}
             onOpen={() => setSelection(request.id)} />
