@@ -1,0 +1,49 @@
+name: Publish update index
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-index
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-node
+      - run: npm ci --ignore-scripts
+      - name: Select the highest published version in each channel
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            node scripts/update-index.ts > "$RUNNER_TEMP/updates.json"
+      - name: Publish updates.json on its own branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          blob=$(git hash-object -w "$RUNNER_TEMP/updates.json")
+          tree=$(printf '100644 blob %s\tupdates.json\n' "$blob" | git mktree)
+          # The first commit has no parent; subsequent commits extend only the index history.
+          args=("$tree" -m "chore: refresh desktop update index")
+          branch=$(git ls-remote --heads origin refs/heads/updates)
+          if [[ -n "$branch" ]]; then
+            git fetch --no-tags --depth=1 origin refs/heads/updates
+            if [[ "$(git rev-parse 'FETCH_HEAD^{tree}')" == "$tree" ]]; then
+              echo "Update index is current."
+              exit 0
+            fi
+            args+=(-p FETCH_HEAD)
+          fi
+          commit=$(git commit-tree "${args[@]}")
+          git push origin "$commit:refs/heads/updates"

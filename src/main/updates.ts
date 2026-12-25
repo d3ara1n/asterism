@@ -5,7 +5,7 @@ import Store from "electron-store";
 import electronUpdater from "electron-updater";
 import { prerelease } from "semver";
 import { applicationStorage, applicationRepository, applicationUserAgent, preferenceVersion } from "@asterism-app/runtime/shared/application.ts";
-import { githubReleasesSchema, selectUpdateRelease, type GitHubUpdateRelease } from "./update-release.ts";
+import { selectUpdateRelease, updateIndexSchema } from "./update-release.ts";
 import {
   updatesEditionChannel, updatesGetChannel, updatesSetChannel, updatesCheckChannel, updatesInstallChannel, updatesChangedChannel,
   type UpdateState,
@@ -80,22 +80,19 @@ export class ApplicationUpdates {
     this.updater.allowDowngrade = false;
     this.clearTarget("checking");
     try {
-      const releases: GitHubUpdateRelease[] = [];
       const repository = `${applicationRepository.owner}/${applicationRepository.name}`;
-      for (let page = 1; ; page++) {
-        const response = await net.fetch(`https://api.github.com/repos/${repository}/releases?per_page=100&page=${page}`, {
-          headers: { Accept: "application/vnd.github+json", "User-Agent": applicationUserAgent },
-          signal: AbortSignal.timeout(30_000),
-        });
-        if (!response.ok) throw new Error(`GitHub release discovery failed (HTTP ${response.status}).`);
-        const entries = githubReleasesSchema.parse(await response.json());
-        releases.push(...entries);
-        if (entries.length < 100) break;
-      }
-      const candidate = selectUpdateRelease(releases, this.state.version, includePrerelease);
+      const response = await net.fetch(`https://raw.githubusercontent.com/${repository}/updates/updates.json`, {
+        headers: { "User-Agent": applicationUserAgent },
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!response.ok) throw new Error(`GitHub update index request failed (HTTP ${response.status}).`);
+      const index = updateIndexSchema.parse(await response.json());
+      const candidate = selectUpdateRelease(index, this.state.version, includePrerelease);
       if (!candidate) { this.patch({ status: "current" }); return this.state; }
       // The generic HTTP provider consumes the selected Release's standard update manifest; the framework handles full downloads and installation.
-      const base = `https://github.com/${repository}/releases/download/${encodeURIComponent(candidate.tag_name)}/`;
+      const releases = `https://github.com/${repository}/releases`;
+      const tag = encodeURIComponent(candidate.tag);
+      const base = `${releases}/download/${tag}/`;
       this.updater.setFeedURL({ provider: "generic", url: base, channel: "latest" });
       const result = await this.updater.checkForUpdates();
       if (!result?.isUpdateAvailable) {
@@ -103,7 +100,7 @@ export class ApplicationUpdates {
       } else {
         this.editionRequest = new AbortController();
         this.edition = fetchEdition(base, result.updateInfo.version, candidate.prerelease, this.editionRequest.signal);
-        this.patch({ status: "downloading", availableVersion: result.updateInfo.version, releaseUrl: candidate.html_url });
+        this.patch({ status: "downloading", availableVersion: result.updateInfo.version, releaseUrl: `${releases}/tag/${tag}` });
         await this.updater.downloadUpdate();
         this.patch({ status: "ready", progress: 100 });
       }

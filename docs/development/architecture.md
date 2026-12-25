@@ -208,7 +208,7 @@ Streaming deltas align by response and block identity. Progress materialization 
 
 ## Releases and updates
 
-GitHub Releases stores platform installers and update metadata. Installed builds select a higher semantic version allowed by the chosen stable/prerelease channel. Changing to stable does not downgrade an installed prerelease.
+Installed builds discover versions through one anonymous read of the [desktop update index](releasing.md#publish-the-desktop-update-index) on `raw.githubusercontent.com`. Release enumeration belongs to publication, so the size of a check is independent of release history and discovery does not consume the client's GitHub REST API quota. Stable users consider only the stable tag; users who include previews consider the higher of both tags. Neither path downgrades. The selected GitHub Release supplies the platform update manifest, installer and edition.
 
 Checks and downloads use the preference captured at their start. Installation requires an explicit action, normal resource-exit confirmation, and completed runtime shutdown. Main owns the restarting state through cleanup and installer handoff; cancellation restores the ready state, and failures remain visible.
 

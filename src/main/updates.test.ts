@@ -18,7 +18,7 @@ vi.mock("electron", () => ({
   ipcMain: {},
   net: { fetch: async (url: string) => url.endsWith("whats-new.json") ? { ok: false, status: 404 } : ({
     ok: true,
-    json: async () => [{ tag_name: "v1.1.0", html_url: "https://example.com/v1.1.0", prerelease: false, draft: false }],
+    json: async () => ({ stable: "v1.1.0", prerelease: null }),
   }) },
 }));
 

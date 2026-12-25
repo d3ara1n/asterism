@@ -1,17 +1,14 @@
-import { gt, rcompare, valid } from "semver";
+import { gt, valid } from "semver";
 import { z } from "zod";
 
-export const githubReleasesSchema = z.array(z.object({
-  tag_name: z.string(),
-  html_url: z.string(),
-  draft: z.boolean(),
-  prerelease: z.boolean(),
-}));
-export type GitHubUpdateRelease = z.infer<typeof githubReleasesSchema>[number];
+const tag = z.string().refine(value => valid(value) !== null, "Expected a semantic version tag.").nullable();
+export const updateIndexSchema = z.object({ stable: tag, prerelease: tag });
+export type UpdateIndex = z.infer<typeof updateIndexSchema>;
 
-/** GitHub release flags determine visibility; SemVer determines update order. */
-export function selectUpdateRelease(releases: GitHubUpdateRelease[], current: string, includePrerelease: boolean): GitHubUpdateRelease | null {
-  return releases.filter(release => !release.draft && (includePrerelease || !release.prerelease) &&
-    valid(release.tag_name) && gt(release.tag_name, current))
-    .sort((a, b) => rcompare(a.tag_name, b.tag_name))[0] ?? null;
+/** Opting into previews still includes stable releases, including a preview's promotion. */
+export function selectUpdateRelease({ stable, prerelease }: UpdateIndex, current: string, includePrerelease: boolean) {
+  if (includePrerelease && prerelease && (!stable || gt(prerelease, stable))) {
+    return gt(prerelease, current) ? { tag: prerelease, prerelease: true } : null;
+  }
+  return stable && gt(stable, current) ? { tag: stable, prerelease: false } : null;
 }

@@ -76,7 +76,13 @@ Release assets use fixed platform and architecture names, such as `Asterism-mac-
 
 Application builds reject test sources and Vitest in runtime module graphs. Bundled plugins are explicitly built before host packaging. Their completed output and package metadata are distributed without sources; example build outputs are excluded. Before signing, packaging verifies bundled artifact entries, that each declared runtime dependency resolves from the packaged tree, and declared manual directories, including those of provided public libraries. These checks inspect compiled inputs and packaged files; they do not establish GUI acceptance.
 
-The final publication step creates a draft, uploads all assets, and makes the release public only after upload succeeds. On failure it attempts to remove only the draft created by that step; it preserves published releases. GitHub and npm do not share a transaction, so npm packages can already be published if a later GitHub operation fails.
+The publication job creates a draft, uploads all assets, and makes the release public only after upload succeeds. On failure it attempts to remove only the draft created by that step; it preserves published releases. GitHub and npm do not share a transaction, so npm packages can already be published if a later GitHub operation fails.
+
+## Publish the desktop update index
+
+After a preview or stable release becomes public, **Publish update index** reads all GitHub Releases with the workflow token. It writes `updates.json` to the independent `updates` branch, creating the branch without a parent on first publication. Each field (`stable`, `prerelease`) holds the highest SemVer tag carrying that GitHub release flag, or `null` if the channel has no published version. Drafts and non-version tags are excluded. A later promotion must not hide a higher preview for a different target.
+
+The index is separate from both the application source and the website. The workflow needs permission to create and advance `updates`. If publication fails, the release stays public and clients keep seeing the previous index, if any. Run **Publish update index** manually on `main` to initialize or repair it, or after withdrawing or reclassifying a release. This rebuilds the index without publishing packages or installers. Check the [public index](https://raw.githubusercontent.com/d3ara1n/asterism/updates/updates.json) against the published tags, allowing for GitHub cache propagation.
 
 ## Compute versions and notes
 

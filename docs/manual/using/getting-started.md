@@ -63,7 +63,7 @@ A plugin can also provide shortcuts that work only when one of its views has foc
 
 ## Review an update before restarting
 
-The installed desktop app checks GitHub Releases at startup and downloads an available update in the background. Open the progress ring or update icon beside the application menu to see highlights. Choose **View update** for the full list, download status and **Restart and install**. Closing the reader keeps the download running and leaves your work open. A restart goes through the usual checks for unsaved work and active resources.
+The installed desktop app checks for updates at startup and downloads an available update from GitHub Releases in the background. The check needs access to `raw.githubusercontent.com`. A new release may take a few minutes to appear. Open the progress ring or update icon beside the application menu to see highlights. Choose **View update** for the full list, download status and **Restart and install**. Closing the reader keeps the download running and leaves your work open. A restart goes through the usual checks for unsaved work and active resources.
 
 In **Settings → About**, choose stable releases only or include prereleases. The choice applies to the next check; an active download continues. You can also check manually from About or the command palette. If an update is available, both open the same reader.
 
