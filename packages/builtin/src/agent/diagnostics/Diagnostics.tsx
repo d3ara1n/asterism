@@ -251,8 +251,8 @@ export function Diagnostics() {
       </TabsList>
     </div>
     <TabsContent key={`${scope}:${selection ?? ""}`} value={scope} className={shared.fillColumn}>
-      <PanelBody>{data.status === "loading" ? <p className="type-caption" role="status">{i18n.text(commonMessages.loading)}</p>
-        : data.status === "ready" ? body : null}</PanelBody>
+      <PanelBody>{data.hasData ? body
+        : data.status === "loading" ? <p className="type-caption" role="status">{i18n.text(commonMessages.loading)}</p> : null}</PanelBody>
     </TabsContent>
   </Tabs>;
 }

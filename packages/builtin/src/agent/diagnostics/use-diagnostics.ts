@@ -14,7 +14,8 @@ export function useDiagnostics(scope: DiagnosticScope) {
   const snapshot = object.session.snapshot();
   const configuration = useMemo(() => catalogs.get(LanguageModelCatalog), [catalogs]);
   const read = useSessionRead(snapshot, useCallback(async (snapshot, signal) => diagnosticRecords(
-    await snapshot.records.all({ scope }, { signal }), new Set(snapshot.records.index({ scope: "timeline" }).map(record => record.id)), object.ref.id), [object.ref.id, scope]));
+    await snapshot.records.all({ scope }, { signal }), new Set(snapshot.records.index({ scope: "timeline" }).map(record => record.id)), object.ref.id), [object.ref.id, scope]),
+    { keepPrevious: true });
   const history = read.data ?? { requests: [], unreadable: 0 };
   const requests = useMemo(() => history.requests.map(request => {
     const model = diagnosticModel(request, configuration?.languageModels ?? []);
@@ -22,7 +23,7 @@ export function useDiagnostics(scope: DiagnosticScope) {
   }), [history, configuration]);
   const total = useMemo(() => totalEstimatedCost(requests.map(request => request.estimate)), [requests]);
   const overview = useMemo(() => diagnosticOverview(requests, request => request.configuredModel?.contextWindow ?? null), [requests]);
-  return { ...history, requests, total, overview, status: read.status, retry: read.retry,
+  return { ...history, requests, total, overview, hasData: read.data !== null, status: read.status, retry: read.retry,
     error: read.error ? conversationMessages.historyReadFailed : catalogs.error };
 }
 export type PricedRequest = ReturnType<typeof useDiagnostics>["requests"][number];
