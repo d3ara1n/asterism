@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { CircleAlert, Gauge, RotateCw, Timer, TrendingUp, Wallet } from "lucide-react";
 import { formatUsageAmount, usageItemLabel, useRendererSettings } from "@asterism-app/sdk/renderer";
 import { quotaRemaining, usageLevel } from "@asterism-app/sdk/contracts";
+import { PaceLegend, PaceMarks } from "@asterism-app/ui/pace-meter";
 import { QuotaBar, QuotaPaceText } from "@asterism-app/ui/quota-meter";
 import { formatQuotaCountdown, quotaPace } from "@asterism-app/ui/quota-pace";
 import { UsageReadingStatus } from "@asterism-app/ui/usage-reading-status";
@@ -147,6 +148,7 @@ function BudgetPanel({ page, now, revision }: { page: ViewProps["page"]; now: nu
   const spent = useTelemetry(month, { kind: "summary", compare: null }, revision, budget !== null);
   const amount = spent.data ? spent.data.metrics.costUsd + spent.data.external.usd : null;
   const pace = budget !== null && amount !== null ? budgetPace(amount, budget, now, page.offset) : null;
+  const overBudget = pace !== null && budget !== null && pace.projected > budget;
   return <Panel title={i18n.text(msg.budget)} icon={<Gauge />} state={budget === null ? undefined : spent} skeleton={<div className="h-24" />}
     empty={budget === null && <PanelState label={i18n.text(msg.budgetUnset)}
       action={<Button variant="outline" size="sm" onClick={() => settings.openHost("general")}>{i18n.text(msg.budgetSet)}</Button>} />}>
@@ -155,14 +157,14 @@ function BudgetPanel({ page, now, revision }: { page: ViewProps["page"]; now: nu
         <span className="text-2xl font-semibold tracking-tight tabular-nums">{formatUsd(i18n, amount)}</span>
         <span className="type-caption tabular-nums">{i18n.formatMessage(msg.budgetOf, { budget: formatUsd(i18n, budget) })}</span>
       </div>
-      <div className="relative h-2 w-full overflow-hidden rounded-full bg-muted" role="meter" aria-valuemin={0} aria-valuemax={budget} aria-valuenow={amount}
-        aria-label={i18n.text(msg.budget)}>
+      <div className="relative h-2 w-full rounded-full bg-muted" role="meter" aria-valuemin={0} aria-valuemax={budget} aria-valuenow={Math.min(amount, budget)}
+        aria-label={i18n.text(msg.budget)} aria-valuetext={formatUsd(i18n, amount)}>
         <span className={cn("absolute inset-y-0 left-0 rounded-full transition-[width] duration-500 ease-out",
-          pace.ratio >= 1 ? "bg-destructive" : pace.projected > budget ? "bg-warning" : "bg-primary")} style={{ width: `${Math.min(100, pace.ratio * 100)}%` }} />
-        {/* Elapsed share of the month: spending left of this mark is on pace. */}
-        <span aria-hidden="true" className="absolute inset-y-0 w-px bg-foreground/50" style={{ left: `${pace.elapsedRatio * 100}%` }} />
+          pace.ratio >= 1 ? "bg-destructive" : overBudget ? "bg-warning" : "bg-primary")} style={{ width: `${Math.min(100, pace.ratio * 100)}%` }} />
+        <PaceMarks baseline={pace.elapsedRatio} projection={overBudget ? null : pace.projected / budget} />
       </div>
-      <span className={cn("type-caption tabular-nums", pace.projected > budget && "text-warning")}>{i18n.formatMessage(msg.budgetProjected, { amount: formatUsd(i18n, pace.projected) })}</span>
+      <PaceLegend className="type-caption" baseline={formatUsd(i18n, pace.elapsedRatio * budget)} warning={overBudget}
+        outcome={i18n.formatMessage(msg.budgetProjected, { amount: formatUsd(i18n, pace.projected) })} />
     </div>}
   </Panel>;
 }
@@ -206,7 +208,7 @@ function BalancesPanel({ offset, now, revision }: { offset: number; now: number;
               {item.type === "quota" && <>
                 <QuotaBar item={item} pace={pace} className="my-0.5 h-1.5" aria-label={usageItemLabel(i18n, item)} />
                 {(pace || hasReset) && <div className="flex items-center gap-2 type-caption tabular-nums">
-                  <QuotaPaceText pace={pace} now={clock} className="min-w-0 truncate" />
+                  <QuotaPaceText pace={pace} now={clock} className="min-w-0" />
                   {hasReset && <span className="ml-auto flex shrink-0 items-center gap-0.5">
                     <Timer aria-hidden="true" className="size-3" />{formatQuotaCountdown(clock, item.window.resetAt!)}
                   </span>}

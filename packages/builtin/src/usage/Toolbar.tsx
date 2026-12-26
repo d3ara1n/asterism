@@ -29,11 +29,10 @@ export function UsageToolbarItem() {
     : balances.length ? balances.map(item => formatUsageAmount(i18n, item.remaining, item.unit, { compact: true })).join(" | ") : "—";
   const level = usageLevel(state.items);
   const clock = Math.max(now, state.updatedAt ?? now);
-  const primaryPace = primary ? quotaPace(primary, clock, state.updatedAt) : null;
   const hasData = primary !== null || balances.length > 0;
   return <AgentToolbarItem><MetricCard label={i18n.text(title)} value={value}
     icon={<>
-      {primary ? <QuotaBar item={primary} pace={primaryPace} className={styles.compactBar}
+      {primary ? <QuotaBar item={primary} className={styles.compactBar}
         aria-label={usageItemLabel(i18n, primary)} aria-valuetext={i18n.formatMessage(messages.remaining, { value })} />
         : balances.length ? <Coins />
         : state.state === "loading" ? <Spinner />

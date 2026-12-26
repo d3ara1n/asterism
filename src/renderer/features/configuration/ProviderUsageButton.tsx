@@ -98,7 +98,6 @@ export function ProviderUsageButton({ providerId }: { providerId: string }) {
   const lead = primaryQuota(quotas);
   const leadShare = lead ? quotaRemaining(lead) : null;
   const clock = state?.updatedAt != null ? Math.max(now, state.updatedAt) : now;
-  const leadPace = lead && state ? quotaPace(lead, clock, state.updatedAt) : null;
   const others = quotas.filter(item => item !== lead);
   // The shell marks exhausted capacity; inner indicators retain their own remaining-share and query-error tones.
   const exhausted = usageLevel(state?.items ?? []) === "exhausted";
@@ -130,7 +129,7 @@ export function ProviderUsageButton({ providerId }: { providerId: string }) {
                   : <>
                     {state?.state === "waiting" && <CircleDashed className="text-muted-foreground" />}
                     {lead && leadShare !== null && <span className="flex items-center gap-1.5">
-                      <QuotaBar item={lead} pace={leadPace} className="h-1.5 w-10" aria-hidden />
+                      <QuotaBar item={lead} className="h-1.5 w-10" aria-hidden />
                       <span className="min-w-7 text-right text-[0.6875rem] leading-none text-muted-foreground tabular-nums">
                         {percent(leadShare)}</span>
                     </span>}

@@ -65,8 +65,8 @@
 .toolContent:empty { padding: 0; }
 
 /* Cache meter */
-.cacheReadFill { background-color: var(--chart-1); }
-.cacheWriteFill { background-color: var(--chart-6); }
+.cacheReadFill { background-color: var(--chart-2); }
+.cacheWriteFill { background-color: var(--chart-7); }
 .cacheMeterTrack {
   display: flex;
   height: 0.625rem;

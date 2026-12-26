@@ -1,5 +1,6 @@
 import { defineMessages, pluginNamespace, quotaRemaining, usageItemLevel, type QuotaItem } from "@asterism-app/sdk/contracts";
 import { useI18n } from "@asterism-app/sdk/renderer";
+import { PaceLegend, PaceMarks } from "./pace-meter";
 import { formatQuotaCountdown, type QuotaPace } from "./quota-pace";
 import { usageLevelTones } from "./usage-level";
 import { cn } from "./utils";
@@ -56,13 +57,7 @@ export function QuotaBar({
           style={{ width: `${remaining * 100}%` }}
         />
       </div>
-      {pace && (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-[2.5px] -bottom-[2.5px] z-[2] w-[2px] -translate-x-1/2 rounded-full bg-foreground/90 ring-1 ring-background/75"
-          style={{ left: `${pace.expectedRemaining * 100}%` }}
-        />
-      )}
+      {pace && <PaceMarks baseline={pace.expectedRemaining} projection={pace.kind === "remaining" ? pace.projectedRemaining : null} />}
     </div>
   );
 }
@@ -71,17 +66,11 @@ export function QuotaPaceText({ pace, now, className }: { pace: QuotaPace | null
   const i18n = useI18n();
   if (!pace) return null;
 
-  if (pace.kind === "depleting") {
-    const text = pace.depletesAt > now
+  const percent = (value: number) => i18n.formatNumber(value, { style: "percent", maximumFractionDigits: 0 });
+  const outcome = pace.kind === "remaining"
+    ? i18n.formatMessage(messages.projectedRemaining, { value: percent(pace.projectedRemaining) })
+    : pace.depletesAt > now
       ? i18n.formatMessage(messages.depletesIn, { duration: formatQuotaCountdown(now, pace.depletesAt) })
       : i18n.text(messages.depletesBeforeReset);
-    return <span className={cn("text-warning tabular-nums", className)}>{text}</span>;
-  }
-
-  const value = i18n.formatNumber(pace.projectedRemaining, { style: "percent", maximumFractionDigits: 0 });
-  return (
-    <span className={cn("text-muted-foreground tabular-nums", className)}>
-      {i18n.formatMessage(messages.projectedRemaining, { value })}
-    </span>
-  );
+  return <PaceLegend baseline={percent(pace.expectedRemaining)} outcome={outcome} warning={pace.kind === "depleting"} className={className} />;
 }

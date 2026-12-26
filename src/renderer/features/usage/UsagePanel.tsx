@@ -145,9 +145,9 @@ function ProviderMeter({ provider, state }: { provider: ModelProvider; state: Pr
                   <Timer aria-hidden="true" className="size-3" />{formatQuotaCountdown(clock, item.window.resetAt)}
                 </span>}
               </div>
-              {pace && <QuotaPaceText pace={pace} now={clock} className="mt-0.5 block text-[0.6875rem]" />}
+              {pace && <QuotaPaceText pace={pace} now={clock} className="mt-0.5 text-[0.6875rem]" />}
             </> : (pace !== null || item.window.resetAt !== null) && <div className="mt-0.5 flex items-center gap-2 text-[0.6875rem] text-muted-foreground tabular-nums">
-              <QuotaPaceText pace={pace} now={clock} className="min-w-0 flex-1 truncate" />
+              <QuotaPaceText pace={pace} now={clock} className="min-w-0 flex-1" />
               {item.window.resetAt !== null && <span className="ml-auto flex shrink-0 items-center gap-0.5">
                 <Timer aria-hidden="true" className="size-3" />{formatQuotaCountdown(clock, item.window.resetAt)}
               </span>}

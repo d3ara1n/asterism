@@ -105,7 +105,7 @@ export const dashboardMessages = pluginNamespace("asterism.host").messages("en",
 
   budget: { id: "dashboard.budget.title", defaultMessage: "This month" },
   budgetOf: { id: "dashboard.budget.of", defaultMessage: "of {budget}" },
-  budgetProjected: { id: "dashboard.budget.projected", defaultMessage: "Projected {amount}" },
+  budgetProjected: { id: "dashboard.budget.projected", defaultMessage: "Projected spend {amount}" },
   budgetUnset: { id: "dashboard.budget.unset", defaultMessage: "Set a monthly budget to track pacing." },
   budgetSet: { id: "dashboard.budget.set", defaultMessage: "Set budget" },
 
