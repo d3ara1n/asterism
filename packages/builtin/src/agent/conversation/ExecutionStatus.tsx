@@ -1,13 +1,12 @@
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { Orb, type OrbState, cn } from "@asterism-app/sdk/ui";
-import { AnimatePresence, motion, useReducedMotion, useTransform, type MotionValue } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion, type MotionValue } from "motion/react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { conversationMessages } from "../../messages/conversation";
 import type { AgentActivity, MaintenanceOperation } from "../feedback";
 import { formatElapsedTime } from "./elapsed-time";
 import { executionPhase, type ExecutionPhase } from "./execution-phase";
 import { conversationTransition, immediateTransition } from "./motion";
-import "./execution.css";
 import shared from "../../shared/shared.module.css";
 import blocks from "./blocks.module.css";
 import styles from "./timeline.module.css";
@@ -18,8 +17,7 @@ const orbStates: Record<ExecutionPhase["kind"], OrbState> = { working: "working"
 
 /**
  * The execution status at the end of the conversation: an orb whose motion names the phase, the phase text and the elapsed
- * time. `visible` receives the share of the row inside the scroll viewport. The composer edge light reads it, so the row
- * folds into the composer edge as it scrolls out under the tray and unfolds again on the way back.
+ * time. The share of the row inside the viewport drives the handoff to the selected execution light.
  */
 export function ExecutionStatus({ activity, maintenance, workingLabel, startedAt, viewport, visible }: {
   activity: AgentActivity | null; maintenance: MaintenanceOperation | undefined; startedAt: number | null;
@@ -72,21 +70,4 @@ function PhaseOrb({ phase }: { phase: ExecutionPhase["kind"] }) {
       </motion.span>
     </AnimatePresence>
   </span>;
-}
-
-/**
- * A light travelling along the composer tray's top edge, standing in for the execution status while that row is out of view.
- * It grows from the left, where the orb sits, as the row leaves, so only one of the two moves at a time.
- */
-export function ExecutionEdge({ running, visible }: { running: boolean; visible: MotionValue<number> }) {
-  const reducedMotion = useReducedMotion() === true;
-  const opacity = useTransform(visible, [0, 0.6], [1, 0]);
-  const scaleX = useTransform(visible, [0, 1], [1, 0.08]);
-  return <AnimatePresence>
-    {running && <motion.span key="execution" aria-hidden className={styles.executionEdge}
-      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-      transition={reducedMotion ? immediateTransition : conversationTransition}>
-      <motion.span className="execution-trace" style={{ opacity, scaleX, originX: 0 }} />
-    </motion.span>}
-  </AnimatePresence>;
 }

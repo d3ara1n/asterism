@@ -1,0 +1,49 @@
+.latest { position: relative; display: flex; }
+.layer, .breath {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+}
+
+/* The static background and strokes also serve as the reduced-motion indicators. */
+.composer, .underline {
+  pointer-events: none;
+  position: absolute;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--primary), transparent) 50% 0 / 50% 100% no-repeat;
+  animation: trace 1.8s ease-in-out infinite;
+}
+.composer { inset-inline: 1.25rem; top: -1px; }
+.underline { inset-inline: var(--radius-lg); bottom: -1px; }
+@keyframes trace { from { background-position: -100% 0; } to { background-position: 200% 0; } }
+
+.orbit {
+  pointer-events: none;
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+}
+.orbit rect {
+  x: 0.75px;
+  y: 0.75px;
+  width: calc(100% - 1.5px);
+  height: calc(100% - 1.5px);
+  rx: max(0px, calc(var(--radius-lg) - 0.75px));
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  animation: orbit 3s linear infinite;
+}
+@keyframes orbit { to { stroke-dashoffset: -100; } }
+
+.breath {
+  inset: -1px;
+  border: 1px solid color-mix(in oklab, var(--primary) 55%, transparent);
+  box-shadow: 0 0 0.625rem color-mix(in oklab, var(--primary) 22%, transparent);
+  animation: breathe 2.8s ease-in-out infinite;
+}
+@keyframes breathe { 0%, 100% { opacity: 0.1; } 50% { opacity: 1; } }

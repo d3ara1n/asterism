@@ -6,6 +6,11 @@ import { resolveParadigmConfiguration } from "./configuration/state.ts";
 const configuration = storage.find(item => item.kind === "json")!;
 if (configuration.kind !== "json") throw new Error("Missing configuration storage.");
 
+function upgrade(version: number, data: unknown) {
+  for (; version < configuration.version; version++) data = configuration.migrations[version]!(data);
+  return BuiltinSettings.schema.parse(data);
+}
+
 // Old overrides must retain their values and inheritance rather than fail decoding and fall back to defaults.
 it("moves version 3 budget overrides into subagent settings while preserving unrelated overrides", () => {
   const previous = {
@@ -33,8 +38,7 @@ it("moves version 3 budget overrides into subagent settings while preserving unr
       ],
     },
   });
-  const current = configuration.migrations[6]!(configuration.migrations[5]!(configuration.migrations[4]!(migrated)));
-  const effective = resolveParadigmConfiguration(BuiltinSettings.schema.parse(current).paradigm);
+  const effective = resolveParadigmConfiguration(upgrade(4, migrated).paradigm);
   expect(effective.agents.find(agent => agent.id === "worker")).toMatchObject({
     systemPrompt: "  User instructions\n", subagent: { budget: { maxRequests: 17, maxDurationSeconds: 2400 } },
   });
@@ -99,8 +103,7 @@ it("strips persisted builtin flags and retired role visibility while backfilling
       ],
     },
   });
-  const current = configuration.migrations[6]!(configuration.migrations[5]!(migrated));
-  const effective = resolveParadigmConfiguration(BuiltinSettings.schema.parse(current).paradigm);
+  const effective = resolveParadigmConfiguration(upgrade(5, migrated).paradigm);
   expect(effective.defaultAgentId).toBe("worker");
   expect(effective.roles.find(role => role.id === "fast")).toMatchObject({ builtin: true, enabled: false, model: "provider/fast" });
   expect(effective.roles.find(role => role.id === "custom-role")).toMatchObject({ builtin: false, model: "provider/custom" });
@@ -123,11 +126,16 @@ it("preserves saved settings that inherit the entire default paradigm", () => {
 
 it("keeps next-turn delivery and existing conversation preferences when upgrading version 5", () => {
   const previous = { autoExpand: false, showCallDetails: false, savedText: [{ id: "review", name: "Review", content: "Check my changes." }] };
-  const settings = BuiltinSettings.schema.parse(configuration.migrations[6]!(configuration.migrations[5]!(previous)));
+  const settings = upgrade(5, previous);
   expect(settings).toMatchObject({ ...previous, runningSendMode: "follow" });
 });
 
 it("enables input prediction without changing the user's delivery mode on upgrade", () => {
   const previous = { runningSendMode: "steer", autoCollapse: false };
   expect(configuration.migrations[6]!(previous)).toEqual({ ...previous, inputPrediction: true });
+});
+
+it("adds the orbit indicator without resetting a customized version 7 conversation", () => {
+  const previous = { runningSendMode: "steer", inputPrediction: false, autoExpand: false };
+  expect(upgrade(7, previous)).toMatchObject({ ...previous, executionIndicator: "orbit" });
 });

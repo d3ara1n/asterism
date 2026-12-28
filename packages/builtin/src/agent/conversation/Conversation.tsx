@@ -1,5 +1,5 @@
-import { StatusIcon, EmptyState, Button, ScrollArea, failureDisplay, commonMessages, cn, useDelayedBusy } from "@asterism-app/sdk/ui";
-import { ArrowDown, MessageSquare, RotateCw } from "lucide-react";
+import { StatusIcon, EmptyState, ScrollArea, failureDisplay, commonMessages, cn, useDelayedBusy } from "@asterism-app/sdk/ui";
+import { MessageSquare, RotateCw } from "lucide-react";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
 import { AgentTimeline } from "./ConversationTimeline";
 import { rowIndexAt } from "./navigation";
@@ -11,7 +11,8 @@ import { ConversationSeam } from "./ConversationSeam";
 import { ComposerTray, MessageComposer } from "./Composer";
 import type { ComposerEditorHandle } from "./composer-editor";
 import { conversationMessages } from "../../messages/conversation";
-import { CardHeader, useI18n, useRendererCalls, useRendererObject, useSessionRead } from "@asterism-app/sdk/renderer";
+import { CardHeader, useI18n, useRendererCalls, useRendererConfig, useRendererObject, useSessionRead } from "@asterism-app/sdk/renderer";
+import { BuiltinSettings } from "../../settings/contract";
 import { toast } from "sonner";
 import { AttachAgentDirectories } from "../data";
 import { requestResourceJump, usePendingResourceJump } from "../../shared/resource-jump";
@@ -35,7 +36,8 @@ import { runningMaintenance, type AgentActivity, type ConversationFeedback } fro
 import { useConversationProcesses } from "./use-conversation-processes";
 import { useTimelineEntrances } from "./timeline-presence";
 import { conversationTransition, immediateTransition } from "./motion";
-import { ExecutionEdge, ExecutionStatus } from "./ExecutionStatus";
+import { ExecutionStatus } from "./ExecutionStatus";
+import { LatestOutput, LiveExecutionLight } from "./ExecutionLight";
 import { executionRow } from "./execution-phase";
 import blocks from "./blocks.module.css";
 import styles from "./timeline.module.css";
@@ -293,8 +295,8 @@ function Timeline({ viewState, historyWindow, running, feedback, manualThrough, 
     }
   }, [later, jumpToLatest, latest, read.data, reducedMotion]);
 
-  // The share of the execution status row inside the viewport; the composer edge light takes over as it scrolls out.
-  // It starts visible so a run starting at the end shows no edge light before the row is first measured.
+  const { executionIndicator } = useRendererConfig(BuiltinSettings);
+  // Start visible so a run at the end shows no light before the row is first measured.
   const statusVisible = useMotionValue(1);
   // Historical windows have no status row to measure.
   const statusAbsent = useMotionValue(0);
@@ -302,6 +304,8 @@ function Timeline({ viewState, historyWindow, running, feedback, manualThrough, 
   if (!snapshot) return null;
   const operation = runningMaintenance(feedback);
   const execution = executionRow({ running, activeTail, hasFooter, activity, operation });
+  const light = agent && <LiveExecutionLight kind={executionIndicator} running={execution === "status" || (running && later)}
+    visible={later ? statusAbsent : statusVisible} />;
   const body = (
     <ConversationBody preparing={!presented && read.status !== "error"} reducedMotion={reducedMotion}>
       <ConversationNavigation ref={navigation} timeline={timeline} outline={read.data?.outline} scroll={scroll} rows={rows}
@@ -351,22 +355,20 @@ function Timeline({ viewState, historyWindow, running, feedback, manualThrough, 
       {agent && <div aria-hidden className={styles.bottomFade} />}
       <div className={styles.jumpToLatestAnchor}>
         <AnimatePresence>
-          {showLatest && <motion.div className={cn("surface-floating", styles.jumpToLatestPill)}
+          {showLatest && <motion.div className={styles.jumpToLatestPill}
             initial={reducedMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: reducedMotion ? 0 : 8 }}
             transition={reducedMotion ? immediateTransition : conversationTransition}>
-            <Button variant="ghost" size="sm" onClick={() => returnToLatest(true)}><ArrowDown />{i18n.formatMessage(conversationMessages.latestOutput)}</Button>
+            <LatestOutput onClick={() => returnToLatest(true)}>{executionIndicator !== "composer" && light}</LatestOutput>
           </motion.div>}
         </AnimatePresence>
       </div>
     </ConversationBody>
   );
   if (!agent) return body;
-  const edge = <ExecutionEdge running={execution === "status" || (running && later)}
-    visible={later ? statusAbsent : statusVisible} />;
   return <AgentConversationFrame historyWindow={historyWindow} items={items} earlier={read.data?.earlier ?? false}
-    edge={edge} returnToLatest={returnToLatest}>{body}</AgentConversationFrame>;
+    edge={executionIndicator === "composer" ? light : null} returnToLatest={returnToLatest}>{body}</AgentConversationFrame>;
 }
 
 function AgentConversationFrame({ children, historyWindow, items, earlier, edge, returnToLatest }: {
@@ -413,7 +415,7 @@ function AgentConversationFrame({ children, historyWindow, items, earlier, edge,
     <AgentUIRegion position="bottom" />
     {composerHidden
       // An overlay that hides the composer keeps the edge light where the tray would stand.
-      ? <div className={styles.hiddenComposerEdge}>{edge}</div>
+      ? edge && <div className={styles.hiddenComposerEdge}>{edge}</div>
       : <footer className={styles.composerFooter}>
         <AgentStepsHud steps={steps.data?.steps ?? null} running={executionState === "running"} />
         <ComposerTray>

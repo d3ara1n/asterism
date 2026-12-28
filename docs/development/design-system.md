@@ -267,7 +267,9 @@ Writing motion distinguishes direct input from restored content. Each insertion 
 
 Sections inside the composer tray sit between its edge and the editor sheet: plugin composer panels first, then the Agent's drafts nearest the editor. Each section is one header row with an icon, the title, a count, and a passive summary, followed by its actions and the fold chevron; the whole row except the actions toggles it. An open section's body folds its height and scrolls within a bounded height of its own, so the header never scrolls away. Bodies take caption-sized text, resting rows have no fill, and hover takes the accent tone. Sections separate by spacing, without lines or surfaces of their own, since the tray already carries the edge.
 
-In the conversation, the execution phase and elapsed time appear together at the end of the timeline. The working row and a single line of turn measurements occupy the same height so the reply stays in place when one replaces the other. Measurements can wrap in narrow cards. When the execution row scrolls out of view, the composer edge carries the activity indicator instead, including when an overlay hides the composer.
+In the conversation, the execution phase and elapsed time appear together at the end of the timeline. The working row and a single line of turn measurements occupy the same height so the reply stays in place when one replaces the other. Measurements can wrap in narrow cards.
+
+As the execution row scrolls out of view, its visibility transfers the activity signal to a single light. By default it travels around **Latest output**. The button keeps its arrow, label and navigation action whether the Agent is working or idle. The composer light uses the tray's top edge instead and retains its position when an overlay hides the tray. In Conversation settings, each choice card previews the actual light on the same passive scene. Visible previews run together; reduced motion keeps the lights still.
 
 ### Interface copy
 

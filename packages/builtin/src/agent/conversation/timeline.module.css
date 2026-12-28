@@ -347,7 +347,7 @@
 .detailsScrollViewport { height: auto; flex: 1 1 auto; }
 .detailsScrollViewport:focus-visible { outline-offset: -2px; }
 
-/* Execution status & edge (ExecutionStatus.tsx) */
+/* Execution status (ExecutionStatus.tsx) */
 .phaseOrbSlot {
   position: relative;
   width: 1rem;
@@ -355,13 +355,6 @@
   flex-shrink: 0;
 }
 .phaseOrbLayer { position: absolute; inset: 0; }
-.executionEdge {
-  pointer-events: none;
-  position: absolute;
-  inset-inline: 1.25rem;
-  top: -1px;
-  height: 1px;
-}
 
 /* Icon swap (IconSwap.tsx) */
 .iconSwap {

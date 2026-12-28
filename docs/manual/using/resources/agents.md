@@ -20,6 +20,8 @@ The conversation outline counts each input separately, even when several arrive 
 
 Select the title above a long reply to return to its input. If only part of the chapter is loaded, the title still works but the reading progress fill is hidden until both ends can be measured.
 
+While you read earlier messages, select **Latest output** to return to the end. The light around the button means the Agent is still working. When work ends, the light goes out without moving your reading position. In **Settings → Conversation → Execution indicator**, choose a different light on the button or move it to the top of the composer.
+
 ### Attachments and local paths carry different information
 
 Drop a file from your device onto the composer to attach its contents. To point the Agent to a file in a project on the computer running Asterism, insert a reference to the linked Directory and its file instead.

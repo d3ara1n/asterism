@@ -17,6 +17,7 @@ import { savedTextMessages } from "../messages/saved-text";
 import { SavedTextSettings } from "../saved-text/SavedTextSettings";
 import { browserMessages } from "../messages/browser";
 import { BrowserSettingsPage } from "../browser/BrowserSettings";
+import { ExecutionIndicatorChoices } from "./ExecutionIndicatorChoices";
 import styles from "./settings.module.css";
 
 import shared from "../shared/shared.module.css";
@@ -37,6 +38,7 @@ function ConversationSettingsPage() {
     latestRef.current = next;
   });
   const [mode, setMode] = useOptimisticValue(config.value.runningSendMode, runningSendMode => update({ runningSendMode }));
+  const [indicator, setIndicator] = useOptimisticValue(config.value.executionIndicator, executionIndicator => update({ executionIndicator }));
   const modeLabel = i18n.text(messages.runningSendMode);
   const row = (key: "inputPrediction" | "showCallDetails" | "autoExpand" | "autoCollapse", label: UiText, hint?: UiText) => <Item key={key}>
     <ItemContent><ItemTitle>{i18n.text(label)}</ItemTitle>
@@ -72,6 +74,7 @@ function ConversationSettingsPage() {
       <h3 className="type-section">{i18n.text(messages.toolCalls)}</h3>
       <ItemGroup className="surface-group">{row("showCallDetails", messages.callDetails)}</ItemGroup>
     </section>
+    <ExecutionIndicatorChoices value={indicator} onChange={setIndicator} disabled={!config.ready} />
     <section className={shared.toolStack}>
       <h3 className="type-section">{i18n.text(messages.streaming)}</h3>
       <ItemGroup className="surface-group">{row("autoExpand", messages.autoExpand)}<ItemSeparator />{row("autoCollapse", messages.autoCollapse)}</ItemGroup>
