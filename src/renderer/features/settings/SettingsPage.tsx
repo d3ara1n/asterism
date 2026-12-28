@@ -16,7 +16,7 @@ import { MessagingSettings } from "../configuration/MessagingSettings";
 import { WebProvidersSettings } from "../configuration/WebProvidersSettings";
 import { SkillSettings } from "../skills/SkillsSettings";
 import { skillsMessages } from "../../messages/skills";
-import { PluginsProvider, PluginsSettings, PluginSettingsContent, usePlugins, type PluginManager } from "../plugins/PluginsSettings";
+import { PluginSettingsContent, usePluginManager, type PluginManager } from "../plugins/PluginManagement";
 import { settingsPageKey, usePluginSettingsRegistry } from "../../modules/settings";
 import { pluginsMessages } from "../../messages/plugins";
 import { AnimatePresence, motion, useIsPresent, type Variants } from "motion/react";
@@ -37,9 +37,9 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type Com
 import type { UiText } from "@asterism-app/sdk/contracts";
 
 /** Settings category registry: add a category by appending one entry. Include only categories with a clear purpose. */
-export type SettingsCategoryId = "general" | "appearance" | "web-access" | "providers" | "plugins" | "skills" | "shell" | "mcp" | "about";
+export type SettingsCategoryId = "general" | "appearance" | "web-access" | "providers" | "skills" | "shell" | "mcp" | "about";
 export const isSettingsCategory = (id: string): id is SettingsCategoryId =>
-  ["general", "appearance", "web-access", "providers", "plugins", "skills", "shell", "mcp", "about"].includes(id);
+  ["general", "appearance", "web-access", "providers", "skills", "shell", "mcp", "about"].includes(id);
 /** Host and plugin entries share one icon contract; the navigation decides size and color. */
 type SettingsIcon = ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" | "false" }>;
 /** Host categories render with the plugin manager available, for pages that present plugin-contributed material. */
@@ -54,7 +54,6 @@ const categories: SettingsCategory[] = [
   { id: "skills", title: skillsMessages.title, summary: skillsMessages.summary, icon: BookOpen, content: manager => <SkillSettings plugins={manager.list} /> },
   { id: "shell", title: shellMessages.title, summary: shellMessages.summary, icon: Terminal, content: () => <ShellSettingsPage /> },
   { id: "mcp", title: mcpMessages.settings, summary: mcpMessages.summary, icon: Network, content: () => <McpSettings /> },
-  { id: "plugins", title: pluginsMessages.plugins, summary: pluginsMessages.pluginsSummary, icon: Puzzle, content: () => <PluginsSettings /> },
   { id: "about", title: settingsMessages.aboutTitle, summary: settingsMessages.aboutSummary, icon: Info, content: () => <AboutSettings /> },
 ];
 /** Categories editing the shared host configuration; their bodies render once its snapshot is available. */
@@ -237,7 +236,7 @@ export function SettingsPage({ active, target, onCancel, weaveRef }: { active: b
   if (active && !mounted) setMounted(true);
   const [openId, setOpenId] = useState<string | null>(null);
   const [location, setLocation] = useState<string | undefined>();
-  const manager = usePlugins(active);
+  const manager = usePluginManager();
   const registry = usePluginSettingsRegistry();
   const appliedTarget = useRef<SettingsTarget | null>(null);
   useEffect(() => {
@@ -267,9 +266,7 @@ export function SettingsPage({ active, target, onCancel, weaveRef }: { active: b
     render: () => <SettingsRoot openId={openId} onOpen={id => { setLocation(undefined); setOpenId(id); }}
       onClosed={() => { setLocation(undefined); setOpenId(null); }} onCancel={onCancel} manager={manager} location={location} />,
   };
-  // Plugin management islands render beside the root, so they read the manager and settings navigation from this provider.
-  const plugins = { manager, openPage: (key: string) => { setLocation(undefined); setOpenId(key); } };
-  return <ConfigurationContext.Provider value={configuration}><PluginsProvider value={plugins}>
+  return <ConfigurationContext.Provider value={configuration}>
     <Weave ref={weaveRef} label={i18n.formatMessage(settingsMessages.settings)} root={root} className="h-full" />
-  </PluginsProvider></ConfigurationContext.Provider>;
+  </ConfigurationContext.Provider>;
 }

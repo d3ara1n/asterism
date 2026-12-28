@@ -82,6 +82,12 @@ export function serveTelemetry(service: ApplicationService, command: unknown): T
 /** Dispatch direct requests by service name; unknown services are invalid requests. */
 export async function serve(service: ApplicationService, name: ConnectionService, command: unknown, watchOwner?: SessionWatchOwner, content?: ContentTransferService): Promise<ConnectionServices[ConnectionService]["result"]> {
   switch (name) {
+    case "marketplace":
+      try { return await service.marketplace.execute(command); }
+      catch (error) {
+        console.error("Marketplace request failed.", error);
+        return { ok: false, error: { code: "unavailable", message: "Marketplace data could not be read." } };
+      }
     case "directories": return listHostDirectories(command);
     case "workspace": return serveWorkspace(service, command);
     case "session": return serveSession(service, command, watchOwner);

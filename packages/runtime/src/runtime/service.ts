@@ -22,6 +22,7 @@ import { FolderStore } from "../session/folders.ts";
 import { SessionError } from "../shared/session-timeline.ts";
 import { collectExpiredSessions, openDatabase } from "./storage.ts";
 import { ContentTransferService } from "./content-transfer.ts";
+import { Marketplace } from "../plugins/marketplace.ts";
 import type { ManualSource } from "@asterism-app/sdk/runtime";
 import type { PluginCandidate } from "../shared/plugin-startup.ts";
 import { TelemetryService } from "../telemetry/service.ts";
@@ -39,6 +40,7 @@ export class ApplicationService {
   readonly sessions: SessionService;
   readonly content: ContentTransferService;
   readonly telemetry: TelemetryService;
+  readonly marketplace: Marketplace;
   private readonly db: DatabaseSync;
   private readonly folders: FolderStore;
   private readonly list: PackageList;
@@ -52,6 +54,7 @@ export class ApplicationService {
     this.startedEntries = options.packageEntries ?? this.list.read();
     this.started = JSON.stringify(this.startedEntries);
     this.npmRoot = join(root, applicationStorage.pluginPackagesDirectory);
+    this.marketplace = new Marketplace(join(root, applicationStorage.marketplaceCacheFile));
     this.npm = new NpmInstallations({ npmRoot: this.npmRoot, publish: (source, target) => {
       if (!target) this.list.add({ source }, this.npmRoot);
       else {
@@ -90,6 +93,7 @@ export class ApplicationService {
     } catch (error) { telemetry?.close(); this.db.close(); throw error; }
   }
   async close(): Promise<void> {
+    this.marketplace.close();
     const results = await Promise.allSettled([
       this.npm.close(), (async () => this.configuration.close())(), this.sessions.close(), this.content.close(),
     ]);

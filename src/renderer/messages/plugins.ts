@@ -1,9 +1,26 @@
 import { defineMessages, pluginNamespace } from "@asterism-app/sdk/contracts";
 
 export const pluginsMessages = pluginNamespace("asterism.host").messages("en", defineMessages({
-  // Settings navigation
-  plugins: { id: "settings.plugins", defaultMessage: "Plugins" },
-  pluginsSummary: { id: "settings.pluginsSummary", defaultMessage: "Manage installed plugins and their availability" },
+  // Plugin navigation and discovery
+  plugins: { id: "plugins.title", defaultMessage: "Plugins" },
+  market: { id: "plugins.marketplace.market", defaultMessage: "Marketplace" },
+  local: { id: "plugins.marketplace.local", defaultMessage: "Local" },
+  official: { id: "plugins.marketplace.official", defaultMessage: "Official" },
+  removeTag: { id: "plugins.marketplace.removeTag", defaultMessage: "Remove filter {name}" },
+  install: { id: "plugins.marketplace.install", defaultMessage: "Install…" },
+  marketSearch: { id: "plugins.marketplace.marketSearch", defaultMessage: "Search plugins, authors or keywords…" },
+  sort: { id: "plugins.marketplace.sort", defaultMessage: "Sort plugins" },
+  byName: { id: "plugins.marketplace.byName", defaultMessage: "Name" },
+  newest: { id: "plugins.marketplace.newest", defaultMessage: "Recently listed" },
+  refreshCatalog: { id: "plugins.marketplace.refreshCatalog", defaultMessage: "Refresh marketplace" },
+  marketFailed: { id: "plugins.marketplace.marketFailed", defaultMessage: "Could not load the plugin catalog." },
+  marketStale: { id: "plugins.marketplace.marketStale", defaultMessage: "Could not refresh the marketplace. Showing the saved catalog." },
+  marketEmpty: { id: "plugins.marketplace.marketEmpty", defaultMessage: "No plugins listed yet" },
+  count: { id: "plugins.marketplace.count", defaultMessage: "{count, plural, one {# plugin} other {# plugins}}" },
+  more: { id: "plugins.marketplace.more", defaultMessage: "Show more" },
+  weekly: { id: "plugins.marketplace.weekly", defaultMessage: "{count} / week" },
+  readmeFailed: { id: "plugins.marketplace.readmeFailed", defaultMessage: "Could not load the README from npm." },
+  noReadme: { id: "plugins.marketplace.noReadme", defaultMessage: "No README on npm." },
   contributedBy: { id: "settings.contributedBy", defaultMessage: "From {plugin_name}" },
 
   // Overview

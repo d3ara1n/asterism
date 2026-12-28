@@ -10,6 +10,7 @@ import { BarChart3, ChevronRight, Folder as FolderIcon, FolderPlus, House, MoreH
 import { cn } from "@asterism-app/ui/utils";
 
 import { appMessages } from "../messages/app";
+import { pluginsMessages } from "../messages/plugins";
 import { dashboardMessages } from "../messages/dashboard";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { useI18n } from "../shared/i18n";
@@ -53,7 +54,7 @@ type FolderAction = { kind: "edit" | "delete"; folder: Folder; trigger: HTMLButt
 const viewLabels = { folders: appMessages.sidebarViewFolders, recent: appMessages.sidebarViewRecent } as const;
 
 /** Application navigation consumes only session summaries; after selecting a session, the application layer explicitly loads the workbench. */
-export function Sidebar({ snapshot, status, busy, resourceActivities, resourceNotices, selectedSessionId, renameDisabledSessionId, homeActive, dashboardActive, mainViews, selectedMainView, onMainView, view, onViewChange, collapsed, onToggleGroup, onHome, onDashboard, onSession, onRename, onArchive, onCompletedChange, onKeepAwakeChange, onTemplateSaved, onHide, onRetry }: {
+export function Sidebar({ snapshot, status, busy, resourceActivities, resourceNotices, selectedSessionId, renameDisabledSessionId, homeActive, dashboardActive, pluginsActive, onPlugins, mainViews, selectedMainView, onMainView, view, onViewChange, collapsed, onToggleGroup, onHome, onDashboard, onSession, onRename, onArchive, onCompletedChange, onKeepAwakeChange, onTemplateSaved, onHide, onRetry }: {
   snapshot: AppSnapshot | null; status: RuntimeStatus; busy: boolean; selectedSessionId: string | null;
   resourceActivities: readonly ResourceActivity[];
   resourceNotices: readonly ResourceNoticeMark[];
@@ -65,7 +66,7 @@ export function Sidebar({ snapshot, status, busy, resourceActivities, resourceNo
   view: SidebarView; onViewChange: (view: SidebarView) => void;
   /** Collapsed group keys: folder identities or `noFolderGroup`. */
   collapsed: ReadonlySet<string>; onToggleGroup: (key: string) => void;
-  homeActive: boolean; dashboardActive: boolean; onHome: () => void; onDashboard: () => void; onSession: (id: string) => void;
+  homeActive: boolean; dashboardActive: boolean; pluginsActive: boolean; onPlugins: () => void; onHome: () => void; onDashboard: () => void; onSession: (id: string) => void;
   mainViews: readonly RegisteredMainView[]; selectedMainView: string | null; onMainView: (entry: RegisteredMainView) => void;
   onHide: () => void; onRetry: () => void;
 }) {
@@ -164,6 +165,7 @@ export function Sidebar({ snapshot, status, busy, resourceActivities, resourceNo
     <nav className={cn("flex flex-col gap-1", mainViews.length > 0 && "max-h-[45%] overflow-y-auto")} aria-label={i18n.formatMessage(appMessages.mainViews)}>
       <span className="relative">{homeActive && <SelectionIndicator layoutId={selection} />}<Button variant="ghost" className={cn("w-full justify-start disabled:opacity-100", indicatorItem(homeActive))} aria-current={homeActive ? "page" : undefined} disabled={homeActive} onClick={onHome}><House />{i18n.formatMessage(commonMessages.home)}</Button></span>
       <span className="relative">{dashboardActive && <SelectionIndicator layoutId={selection} />}<Button variant="ghost" className={cn("w-full justify-start disabled:opacity-100", indicatorItem(dashboardActive))} aria-current={dashboardActive ? "page" : undefined} disabled={dashboardActive} onClick={onDashboard}><BarChart3 />{i18n.formatMessage(dashboardMessages.title)}</Button></span>
+      <span className="relative">{pluginsActive && <SelectionIndicator layoutId={selection} />}<Button variant="ghost" className={cn("w-full justify-start disabled:opacity-100", indicatorItem(pluginsActive))} aria-current={pluginsActive ? "page" : undefined} disabled={pluginsActive} onClick={onPlugins}><Puzzle />{i18n.text(pluginsMessages.plugins)}</Button></span>
       {mainViews.map(entry => {
         const selected = selectedMainView === entry.key;
         const Icon = entry.icon ?? Puzzle;

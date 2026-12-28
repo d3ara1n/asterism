@@ -89,6 +89,7 @@ export class RuntimeClient implements RuntimeBridge {
 
   execute = (command: ConnectionServices["workspace"]["command"]) => this.request("workspace", command);
   listDirectories: RuntimeBridge["listDirectories"] = query => this.request("directories", query);
+  marketplace: RuntimeBridge["marketplace"] = query => this.request("marketplace", query);
   readonly session: RuntimeBridge["session"] = {
     execute: command => this.request("session", command),
     onChanged: listener => RuntimeClient.listen(this.sessionListeners, listener),

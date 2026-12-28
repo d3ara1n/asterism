@@ -45,7 +45,9 @@ Build before distribution. A package must include its completed output, required
 
 ## Managed package acquisition
 
-The host's plugin settings own npm acquisition; no paradigm plugin participates. A pinned, bundled pnpm distribution runs through the application's Node environment, including a scoped Node command shim for dependency scripts. Registry and proxy behavior follows the package-manager environment rather than assuming a system npm executable is present. The installer's version preview uses script-free lockfile resolution because the bundled pnpm version delegates its registry view command to external npm.
+The host owns discovery and npm acquisition; no paradigm plugin participates. The runtime reads the [public catalog](https://github.com/d3ara1n/asterism-marketplace) on demand, independently of startup and installation. It retains a disposable copy and conditionally refreshes stale data by ETag. Search, filters and ordering use the index alone. Visible listings request optional npm metrics with bounded concurrency and a session cache; the detail island requests the README from npm. These reads neither determine compatibility nor select a version for installation.
+
+The host's plugin manager owns npm acquisition. A pinned, bundled pnpm distribution runs through the application's Node environment, including a scoped Node command shim for dependency scripts. Registry and proxy behavior follows the package-manager environment rather than assuming a system npm executable is present. The installer's version preview uses script-free lockfile resolution because the bundled pnpm version delegates its registry view command to external npm.
 
 Each concrete installation has an owned directory, private dependency tree, and lockfile. Selection changes only after the exact inspected package identity/integrity and completed artifact have been validated. Dependency builds require explicit approval through pnpm's supported policy. Installation and cancellation own and settle their subprocess work; third-party script effects are not transactional. No downloaded dependency is activated merely because its package metadata declares a plugin.
 

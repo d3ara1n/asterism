@@ -893,7 +893,7 @@ export const content: Record<Locale, Content> = {
       steps: [
         { title: "Depend on the SDK", body: "Contracts, runtime and renderer entry points.", code: "npm i -D @asterism-app/sdk @asterism-app/plugin-build" },
         { title: "Build the artifact", body: "Asterism loads completed output, not source.", code: "npx asterism-plugin-build" },
-        { title: "Load and restart", body: "Add the package directory in plugin settings, then restart Asterism." },
+        { title: "Load and restart", body: "Add the package directory under Plugins → Local, then restart Asterism." },
       ],
       sdk: "Read the SDK",
     },
@@ -1394,7 +1394,7 @@ export const content: Record<Locale, Content> = {
       steps: [
         { title: "依赖 SDK", body: "契约、运行时和界面入口。", code: "npm i -D @asterism-app/sdk @asterism-app/plugin-build" },
         { title: "构建产物", body: "Asterism 加载构建好的产物，不加载源码。", code: "npx asterism-plugin-build" },
-        { title: "加载并重启", body: "在插件设置里添加包目录，然后重启 Asterism。" },
+        { title: "加载并重启", body: "在「插件 → 本地」中添加包目录，然后重启 Asterism。" },
       ],
       sdk: "阅读 SDK",
     },

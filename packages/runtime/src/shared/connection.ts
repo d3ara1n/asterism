@@ -10,6 +10,7 @@ import type { EventControl, EventFrame } from "./plugin-events.ts";
 export type { ChannelEnd, ChannelValue };
 import type { CallControl, CallFrame } from "./plugin-calls.ts";
 import type { TelemetryBridge, TelemetryCommand, TelemetryResult } from "./telemetry.ts";
+import type { MarketplaceQuery, MarketplaceResult } from "./marketplace.ts";
 
 /**
  * Direct renderer/task-process connections: the main process checks sources only when handing off MessagePorts and never forwards subsequent business messages.
@@ -20,6 +21,7 @@ export const connectionRequestChannel = coreChannel("runtime-connection");
 export const connectionPortMessage = "asterism:runtime-port";
 
 export interface ConnectionServices {
+  marketplace: { command: MarketplaceQuery; result: MarketplaceResult };
   directories: { command: DirectoryQuery; result: DirectoryResult };
   workspace: { command: Command; result: CommandResult };
   session: { command: SessionCommand; result: SessionResult };
@@ -29,7 +31,7 @@ export interface ConnectionServices {
   telemetry: { command: TelemetryCommand; result: TelemetryResult };
 }
 export type ConnectionService = keyof ConnectionServices;
-export const connectionServices: readonly ConnectionService[] = ["workspace", "session", "configuration", "plugin-configuration", "content", "telemetry", "directories"];
+export const connectionServices: readonly ConnectionService[] = ["workspace", "session", "configuration", "plugin-configuration", "content", "telemetry", "directories", "marketplace"];
 
 export type ChannelControl =
   | { type: "open"; id: number; contract: string; object: { sessionId: string; id: string; kind: string } }
@@ -69,6 +71,7 @@ export interface ChannelBridge { send(control: ChannelControl): void; onFrame(li
 
 /** Renderer-accessible task-process capabilities, separate from main-process window, appearance, language, and other capabilities. */
 export interface RuntimeBridge {
+  marketplace(query: MarketplaceQuery): Promise<MarketplaceResult>;
   listDirectories(query: DirectoryQuery): Promise<DirectoryResult>;
   execute(command: Command): Promise<CommandResult>;
   session: SessionBridge;

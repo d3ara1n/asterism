@@ -58,8 +58,12 @@ export function PluginIcon({ entry, size = "md", className }: { entry: PluginEnt
   const frame = size === "lg" ? "size-12 rounded-xl text-lg" : "size-8 rounded-lg text-sm";
   if (entry.metadata.icon && !broken) return <img src={entry.metadata.icon} alt="" draggable={false} onError={() => setBroken(true)}
     className={cn(frame, "shrink-0 object-contain", className)} />;
-  const initial = Array.from(i18n.text(pluginName(entry)).trim())[0]?.toLocaleUpperCase() ?? "?";
-  return <span aria-hidden="true" className={cn(frame, "flex shrink-0 select-none items-center justify-center bg-muted font-semibold text-muted-foreground", className)}>
+  return <PluginInitial name={i18n.text(pluginName(entry))} className={cn(frame, className)} />;
+}
+
+export function PluginInitial({ name, className }: { name: string; className: string }) {
+  const initial = Array.from(name.trim())[0]?.toLocaleUpperCase() ?? "?";
+  return <span aria-hidden="true" className={cn("flex shrink-0 select-none items-center justify-center bg-muted font-semibold text-muted-foreground", className)}>
     {initial}
   </span>;
 }

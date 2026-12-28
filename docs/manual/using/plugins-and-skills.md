@@ -16,6 +16,16 @@ Add capabilities for a concrete need. A new division of responsibilities between
 
 Removing a plugin is not the same as undoing its work. Historical records and external effects can outlive the implementation that created them. Before relying on plugin removal as cleanup, distinguish saved material from active services and from changes made outside Asterism.
 
+## Find and manage plugins
+
+Open **Plugins** below **Usage** in the sidebar. **Marketplace** searches the catalog by name, author, description and keywords across languages. Select tags on a card to show plugins matching all selected tags. Remove a filter below the search box or select the same tag again. The **Official** badge identifies the npm scope `@asterism-plugins`, not a publisher-supplied keyword. A listing is not a security review. **Recently listed** refers to the date a plugin joined the catalog, not its latest release.
+
+Open a listing to read its npm README. A card can show the public npm `latest` tag and weekly downloads when available. Download counts are not Asterism install counts. The catalog can be browsed from a saved copy when offline. Refreshing it updates listings, not installed plugins.
+
+**Install** opens the npm preview. Review the actual package and exact version before confirming. Your configured registry can differ from public npm. If you already have a local copy, including a directory with the same plugin ID, open it to manage that copy instead.
+
+**Local** works independently of the marketplace. Add a built directory or enter an npm package directly, manage enabled plugins, or open a package to check for updates and inspect loading errors. Configuration pages supplied by plugins remain in **Settings**.
+
 ## Separate selection from activation
 
 Asterism loads completed plugin artifacts, not source projects. Adding or changing a selected package takes effect after restart. Until then, plugin management shows both what is running now and what the next startup will load: a removed plugin stays listed while it still runs, and undoing the removal before restarting restores its previous position and enablement. A successful download, build, or metadata inspection does not establish that the plugin's storage and contributions will initialize successfully.

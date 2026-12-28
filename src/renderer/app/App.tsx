@@ -27,6 +27,9 @@ import { readCollapsedGroups, readSidebarView, writeCollapsedGroups, writeSideba
 
 import { HomePage } from "../features/home/HomePage";
 import { PluginMainViewContent, type RegisteredMainView } from "../features/plugins/PluginMainView";
+import { PluginsProvider } from "../features/plugins/PluginManagement";
+import { PluginsPage, PluginTabs, type PluginsTab } from "../features/plugins/PluginsPage";
+import { pluginsMessages } from "../messages/plugins";
 import { PluginIssuesNotice } from "../features/plugins/PluginIssuesNotice";
 import { readResource } from "../features/plugins/scope";
 import { RendererSettingsNavigationProvider } from "@asterism-app/sdk/renderer";
@@ -81,7 +84,7 @@ const DashboardPage = lazy(() => import("../features/dashboard/DashboardPage").t
 const DashboardActions = lazy(() => import("../features/dashboard/DashboardActions").then(module => ({ default: module.DashboardActions })));
 
 /** Space switches the whole main page, including its docked panels, together; only the central Weave coordinates Islands. */
-type MainView = { kind: "home" } | { kind: "dashboard" } | { kind: "conversation"; sessionId: string; overview?: boolean }
+type MainView = { kind: "home" } | { kind: "dashboard" } | { kind: "plugins"; tab: PluginsTab } | { kind: "conversation"; sessionId: string; overview?: boolean }
   | { kind: "plugin"; entry: RegisteredMainView };
 type PageId = "settings" | "main";
 /** Workbench panels opened from the titlebar: one at a time, docked beside the central Weave. */
@@ -165,6 +168,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
   const commandSession = useMemo(() => !inSettings ? active?.recordSnapshot() ?? null : null, [inSettings, active, sessionState]);
   const mainTitle = view.kind === "home" ? i18n.formatMessage(commonMessages.home)
     : view.kind === "dashboard" ? i18n.formatMessage(dashboardMessages.title)
+    : view.kind === "plugins" ? i18n.text(pluginsMessages.plugins)
     : view.kind === "plugin" ? i18n.text(view.entry.title)
     : session?.title ?? snapshot?.sessions.find(item => item.id === view.sessionId)?.title ?? i18n.formatMessage(commonMessages.conversation);
 
@@ -226,6 +230,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
   const goDashboard = () => {
     void navigate({ kind: "dashboard" });
   };
+  const goPlugins = () => { void navigate({ kind: "plugins", tab: "market" }); };
   const goPluginView = (entry: RegisteredMainView) => {
     void navigate({ kind: "plugin", entry });
   };
@@ -399,6 +404,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
       </Button></DropdownMenuTrigger><DropdownMenuContent align="start">
         <DropdownMenuItem onSelect={goHome}><House />{i18n.formatMessage(commonMessages.home)}</DropdownMenuItem>
         <DropdownMenuItem onSelect={goDashboard}><BarChart3 />{i18n.formatMessage(dashboardMessages.title)}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={goPlugins}><Puzzle />{i18n.text(pluginsMessages.plugins)}</DropdownMenuItem>
         {mainViews.map(entry => {
           const Icon = entry.icon ?? Puzzle;
           return <DropdownMenuItem key={entry.key} onSelect={() => goPluginView(entry)}>
@@ -459,7 +465,8 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
       <TitlebarPanelToggle value="objects" label={i18n.formatMessage(objectsMessages.objects)} icon={<ListTree />} onClick={event => togglePanel("objects", event.currentTarget)} />
       <TitlebarPanelToggle value="history" label={i18n.formatMessage(historyMessages.history)} icon={<History />} onClick={event => togglePanel("history", event.currentTarget)} />
     </ToggleGroup>
-  </> : view.kind === "dashboard" ? <Suspense fallback={null}><DashboardActions model={dashboard} /></Suspense> : undefined;
+  </> : view.kind === "dashboard" ? <Suspense fallback={null}><DashboardActions model={dashboard} /></Suspense>
+    : view.kind === "plugins" ? <PluginTabs tab={view.tab} onSelect={tab => setView({ kind: "plugins", tab })} /> : undefined;
 
   // The feedback layer and session canvas are sibling nodes, each reset by session; their key spaces must not overlap.
   const conversation = <WorkbenchSurface overlay={<WorkbenchFeedback key={`feedback:${active?.sessionId ?? ""}`} phase={phase} hasContent={!!session}
@@ -488,6 +495,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     onTemplateSaved={() => { void controller.refresh({ quiet: true }); }}
     homeActive={view.kind === "home"}
     dashboardActive={view.kind === "dashboard"}
+    pluginsActive={view.kind === "plugins"} onPlugins={goPlugins}
     mainViews={mainViews} selectedMainView={view.kind === "plugin" ? view.entry.key : null} onMainView={goPluginView}
     view={sidebarView} onViewChange={changeSidebarView}
     collapsed={collapsedGroups} onToggleGroup={toggleGroup}
@@ -521,6 +529,11 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
             <Suspense fallback={null}>
               <DashboardPage model={dashboard} active={!inSettings} onOpenSession={openSession} />
             </Suspense></motion.div>
+          : view.kind === "plugins"
+            ? <motion.div key="plugins" className="h-full" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }} transition={islandTransition}>
+              <PluginsPage tab={view.tab} active={!inSettings} />
+            </motion.div>
           : view.kind === "plugin"
             ? <motion.div key={view.entry.key} className="h-full" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.96 }} transition={islandTransition}>
@@ -551,6 +564,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     setSettingsTarget({ category, sequence: ++navigation.current });
   } }}>
     <SessionReferences snapshot={snapshot} onOpen={openSession}>
+    <PluginsProvider active={inSettings || view.kind === "plugins"}>
     <Window skipTarget={`page-${page}`} titlebar={<Titlebar navigation={titleNavigation} center={titleCenter} actions={actions} actionsHidden={inSettings} />}>
       <Space active={page} pages={[
         { id: "settings", label: i18n.formatMessage(settingsMessages.settings), content:
@@ -566,12 +580,13 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
           </div> },
       ]} />
     </Window>
+    </PluginsProvider>
     </SessionReferences>
     <Toaster position="bottom-center" containerAriaLabel={i18n.formatMessage(commonMessages.notifications)}
       toastOptions={{ closeButtonAriaLabel: i18n.formatMessage(commonMessages.close) }} />
     {creation.element}
     <UpdateDialog />
-    <PluginIssuesNotice entries={snapshot?.plugins} />
+    <PluginIssuesNotice entries={snapshot?.plugins} onOpen={() => { void navigate({ kind: "plugins", tab: "local" }); }} />
     <ApplicationCommands open={commandsOpen} onOpenChange={setCommandsOpen} session={commandSession} ready={commandSession !== null && writable} returnFocus={commandFocus}
       sessions={{ sessions: snapshot?.sessions ?? [], selectedId: view.kind === "conversation" ? view.sessionId : null, ready, open: openSession }} />
   </RendererSettingsNavigationProvider></FolderServicesProvider></WebAccessProvider></UpdatesProvider></RendererCatalogProvider></WorkbenchStoreContext.Provider>;
