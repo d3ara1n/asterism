@@ -122,6 +122,10 @@ export function createAgentController(deps: AgentControllerDependencies) {
     beginMaintenance: kind => deps.feedback.beginMaintenance(object, kind),
     event(event) {
       islandSummaries.observe(object.ref, event);
+      if (event.type === "progress" && deps.feedback.get(object).activity
+        && event.blocks.some(block => block.kind !== "text" || block.text.trim())) {
+        deps.feedback.activity(object, null);
+      }
       if (event.type === "tool.complete") {
         const { responseId, ordinal, name, invocation, outcome } = event.block;
         recentTool(object, { responseId, ordinal, name, implementation: outcome?.implementation?.id ?? invocation?.implementation?.id ?? null });

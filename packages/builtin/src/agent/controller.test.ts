@@ -182,6 +182,30 @@ it("summarizes each notified call once, without leaking unrelated inputs or revi
   expect(summaries.view(f.object)).toEqual({ tools: { second: "Earlier goal and answer" }, result: null });
 });
 
+it("clears the retry indicator on live thinking without resetting the retry count", async () => {
+  const f = fixture({ values: [message("a", "Inspect")] });
+  f.object.commit(writer => { writer.set(AgentDrafts, []); });
+  const failed: ModelRunResult = { ...completedRun, reason: "failed", code: "unavailable", retryable: true,
+    details: { message: "Unavailable", responseHeaders: { "retry-after": "0" } } };
+  const attempts: (number | null)[] = [];
+  const observe = () => attempts.push(f.feedback.get(f.object).activity?.attempt ?? null);
+  vi.mocked(f.execution.run).mockResolvedValueOnce(failed).mockImplementationOnce(async ({ observer }) => {
+    const empty: ModelLiveBlock = { id: "r:0", responseId: "r", ordinal: 0, kind: "text", text: "", endedAt: 1 };
+    observer.event({ type: "progress", blocks: [empty] });
+    observe();
+    observer.event({ type: "progress", blocks: [empty,
+      { id: "r:1", responseId: "r", ordinal: 1, kind: "thinking", startedAt: 1, endedAt: null, text: "" }] });
+    observe();
+    return failed;
+  }).mockImplementationOnce(async () => {
+    observe();
+    return completedRun;
+  });
+  f.controller.start(f.object);
+  await f.driver.enter();
+  expect(attempts).toEqual([1, null, 2]);
+});
+
 it("predicts once from the completed reply without extending history or occupying the conversation", async () => {
   const f = fixture({ values: [message("a", "Review the plan")], prompt: "Project context", window: 200_000, levels: ["high", "low"] });
   f.object.commit(writer => {
