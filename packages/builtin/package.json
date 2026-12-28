@@ -60,7 +60,10 @@
     "sonner": "2.0.8",
     "zod": "^4.6.5"
   },
-  "author": "Asterism",
+  "author": {
+    "name": "Dearain",
+    "url": "https://github.com/d3ara1n"
+  },
   "asterism": {
     "id": "asterism.builtin",
     "displayName": {

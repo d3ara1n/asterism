@@ -3,7 +3,10 @@
   "version": "0.48.0",
   "description": "Public contracts and host capabilities for Asterism plugins",
   "license": "MIT",
-  "author": "Chien Zhang",
+  "author": {
+    "name": "Dearain",
+    "url": "https://github.com/d3ara1n"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/d3ara1n/asterism.git",

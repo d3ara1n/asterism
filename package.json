@@ -4,7 +4,10 @@
   "license": "MIT",
   "version": "0.1.0",
   "description": "A desktop workbench for agents, resources, and work in progress",
-  "author": "Chien Zhang",
+  "author": {
+    "name": "Dearain",
+    "url": "https://github.com/d3ara1n"
+  },
   "main": "dist/main/index.js",
   "type": "module",
   "engines": {

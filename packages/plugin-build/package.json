@@ -43,7 +43,10 @@
   "engines": {
     "node": ">=22.15.0"
   },
-  "author": "Chien Zhang",
+  "author": {
+    "name": "Dearain",
+    "url": "https://github.com/d3ara1n"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/d3ara1n/asterism.git",
