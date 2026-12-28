@@ -7,6 +7,7 @@ import { ScrollArea, StatusIcon, StatusLabel, TooltipHint, cn } from "@asterism-
 import { stepsMessages as messages } from "../../messages/steps";
 import { conversationTransition, immediateTransition } from "../conversation/motion";
 import type { AgentStep } from "./contract";
+import { formatStepSummary } from "./format";
 import { summarizeStepsHud } from "./hud-state";
 import { StepStatusIcon } from "./view";
 import shared from "../../shared/shared.module.css";
@@ -51,28 +52,23 @@ function StepsHudCard({ steps, running, open, contentId, reducedMotion, onToggle
 }) {
   const i18n = useI18n();
   const { counts, header, headerTone } = summarizeStepsHud(steps);
-  const current = steps.find(step => step.status === "in_progress");
+  const { title, more } = formatStepSummary(i18n, steps, counts);
   const progressText = i18n.formatMessage(messages.endedProgress, { ended: counts.ended, total: counts.total });
 
   let summary: ReactNode;
   if (open) {
     summary = <span className={cn("type-label", shared.truncate)}>{i18n.text(messages.label)}</span>;
-  } else if (current) {
+  } else if (header === "in_progress") {
     summary = <>
-      <TooltipHint content={current.title}>
-        <span className={cn("type-label", shared.truncate, shared.foreground)}>{current.title}</span>
+      <TooltipHint content={title}>
+        <span className={cn("type-label", shared.truncate, shared.foreground)}>{title}</span>
       </TooltipHint>
-      {counts.inProgress > 1 && (
-        <span className={cn("type-caption", shared.shrinkMuted, shared.tabular)}>
-          {i18n.formatMessage(messages.moreInProgress, { count: counts.inProgress - 1 })}
-        </span>
+      {more && (
+        <span className={cn("type-caption", shared.shrinkMuted, shared.tabular)}>{more}</span>
       )}
     </>;
-  } else if (counts.pending > 0) {
-    summary = <span className={cn("type-label", shared.truncate)}>{i18n.text(messages.noInProgress)}</span>;
   } else {
-    const outcome = counts.done === counts.total ? messages.allCompleted : messages.allEnded;
-    summary = <span className={cn("type-label", shared.truncate, shared.foreground)}>{i18n.text(outcome)}</span>;
+    summary = <span className={cn("type-label", shared.truncate, header !== "pending" && shared.foreground)}>{title}</span>;
   }
 
   return <div className={styles.stepsCard}>
