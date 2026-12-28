@@ -1,212 +1,296 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useInView } from "motion/react";
-import { BadgeCheck, Download, ExternalLink, RefreshCw, Search, Store, X } from "lucide-react";
-import { Markdown } from "@asterism-app/ui/markdown";
+import { useCallback, useMemo, useState } from "react";
+import { ArrowUpCircle, ArrowUpDown, BadgeCheck, Download, RefreshCw, Search, Star, Store, X } from "lucide-react";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
+import { Badge } from "@asterism-app/ui/ui/badge";
 import { Button } from "@asterism-app/ui/ui/button";
-import { Card } from "@asterism-app/ui/ui/card";
 import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { cn } from "@asterism-app/ui/utils";
-import type { Listing } from "@asterism-app/runtime/shared/marketplace";
+import { resolveListingIconUrl, type Listing } from "@asterism-app/runtime/shared/marketplace";
 import { pluginsMessages as msg } from "../../messages/plugins";
-import { runtime } from "../../runtime";
 import { useI18n } from "../../shared/i18n";
 import { toast } from "../../shared/toast";
-import { IslandPanel, panelIslandWidth } from "../../shared/weave/IslandPanel";
-import { useIsland, useIslandCancel, useIslandOpen } from "../../shared/weave/Weave";
-import { filterCatalog, localized, localPackage, official, officialTag, type CatalogFilter, type CatalogTag } from "./catalog";
+import { useIsland, useIslandOpen } from "../../shared/weave/Weave";
+import {
+  availableUpdate, extractPopularKeywords, filterCatalog, localized, localPackage, official, officialTag,
+  type CatalogFilter, type CatalogSort, type CatalogTag,
+} from "./catalog";
+import { useMarketplace } from "./marketplace-context";
+import { ListingDetail, marketplaceDetailWidth } from "./MarketplaceDetail";
+import { formatRelativeDate, PluginArtwork } from "./parts";
 import { usePluginIslands, usePluginManager } from "./PluginManagement";
-import { PluginInitial } from "./parts";
-import { usePackageStats } from "./use-package-stats";
-
-function useCatalog(active: boolean) {
-  const [plugins, setPlugins] = useState<Listing[] | null>(null);
-  const [pending, setPending] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const [refreshes, setRefreshes] = useState(0);
-  useEffect(() => {
-    if (!active) { setRefreshes(0); return; }
-    let disposed = false;
-    async function load() {
-      setPending(true);
-      setFailed(false);
-      if (!refreshes) {
-        const cached = await runtime.marketplace({ type: "cached" });
-        if (disposed) return;
-        if (cached.ok && cached.kind === "catalog" && cached.plugins) {
-          setPlugins(cached.plugins);
-          if (cached.fresh) { setPending(false); return; }
-        }
-      }
-      const result = await runtime.marketplace({ type: "refresh" });
-      if (disposed) return;
-      if (result.ok && result.kind === "catalog") setPlugins(result.plugins);
-      else setFailed(true);
-      setPending(false);
-    }
-    void load();
-    return () => { disposed = true; };
-  }, [active, refreshes]);
-  return { plugins, pending, failed, refresh: () => setRefreshes(n => n + 1) };
-}
 
 const pageSize = 24;
-const initialFilter: CatalogFilter = { query: "", tags: [], newest: false };
+const initialFilter: CatalogFilter = { query: "", tags: [], sort: "popular" };
+const detailKeyPrefix = "marketplace:";
+const detailKey = (name: string) => `${detailKeyPrefix}${name}`;
 
-function TagButton({ tag, selected, remove, onToggle }: {
-  tag: CatalogTag; selected: boolean; remove?: boolean; onToggle(tag: CatalogTag): void;
-}) {
-  const i18n = useI18n();
-  const label = tag === officialTag ? i18n.text(msg.official) : tag;
-  return <Button size="xs" className="relative max-w-full" variant={selected ? "selected" : "secondary"}
-    aria-label={remove ? i18n.formatMessage(msg.removeTag, { name: label }) : undefined}
-    aria-pressed={remove ? undefined : selected} onClick={() => onToggle(tag)}>
-    {tag === officialTag && <BadgeCheck aria-hidden />}
-    <span className="truncate" translate="no">{label}</span>
-    {remove && <X aria-hidden />}
-  </Button>;
-}
+const sortOptions: { value: CatalogSort; label: typeof msg.sortPopular }[] = [
+  { value: "popular", label: msg.sortPopular },
+  { value: "stars", label: msg.sortStars },
+  { value: "updated", label: msg.sortUpdated },
+  { value: "newest", label: msg.newest },
+  { value: "title", label: msg.byName },
+];
 
-export default function Marketplace({ active }: { active: boolean }) {
+export default function Marketplace() {
   const i18n = useI18n();
-  const { plugins, pending, failed, refresh } = useCatalog(active);
-  const [filter, setFilter] = useState(initialFilter);
+  const island = useIsland();
+  const { plugins, pending, failed, refresh } = useMarketplace();
+  const [filter, setFilter] = useState<CatalogFilter>(initialFilter);
   const [limit, setLimit] = useState(pageSize);
-  const results = useMemo(() => filterCatalog(plugins ?? [], filter, i18n.locale), [plugins, filter, i18n.locale]);
-  const update = (change: Partial<CatalogFilter>) => {
+
+  const popularKeywords = useMemo(() => extractPopularKeywords(plugins ?? [], 10), [plugins]);
+  const hasOfficial = useMemo(() => (plugins ?? []).some(plugin => official(plugin.name)), [plugins]);
+
+  const results = useMemo(
+    () => filterCatalog(plugins ?? [], filter, i18n.locale),
+    [plugins, filter, i18n.locale],
+  );
+
+  const update = useCallback((change: Partial<CatalogFilter>) => {
     setFilter(current => ({ ...current, ...change }));
     setLimit(pageSize);
-  };
-  const toggleTag = (tag: CatalogTag) => {
-    const { tags } = filter;
-    update({ tags: tags.includes(tag) ? tags.filter(item => item !== tag) : [...tags, tag] });
-  };
-  const retry = <Button variant="outline" size="sm" onClick={refresh}>{i18n.text(msg.retry)}</Button>;
-  if (!plugins) return <EmptyState className="min-h-72" icon={pending ? <Spinner /> : <Store />}
-    label={i18n.text(pending ? commonMessages.loading : msg.marketFailed)} action={!pending && retry} />;
+  }, []);
 
-  return <>
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="min-w-48 flex-1"><SearchInput value={filter.query} onChange={query => update({ query })} label={i18n.text(msg.marketSearch)} /></div>
-      <Select value={filter.newest ? "newest" : "title"} onValueChange={value => update({ newest: value === "newest" })}>
-        <SelectTrigger size="sm" aria-label={i18n.text(msg.sort)}><SelectValue /></SelectTrigger>
-        <SelectContent align="end">
-          <SelectItem value="title">{i18n.text(msg.byName)}</SelectItem>
-          <SelectItem value="newest">{i18n.text(msg.newest)}</SelectItem>
-        </SelectContent>
-      </Select>
-      <IconButton label={i18n.text(msg.refreshCatalog)} disabled={pending} onClick={refresh}>{pending ? <Spinner /> : <RefreshCw />}</IconButton>
+  const toggleTag = useCallback((tag: CatalogTag) => {
+    setFilter(current => {
+      const tags = (current.tags.includes(tag) ? current.tags.filter(item => item !== tag) : [...current.tags, tag]) as CatalogTag[];
+      return { ...current, tags };
+    });
+    setLimit(pageSize);
+  }, []);
+
+  const openListing = useCallback((plugin: Listing, origin: HTMLElement) => {
+    const key = detailKey(plugin.name);
+    const title = localized(plugin.title, i18n.locale);
+    const spec = {
+      key,
+      label: title,
+      origin,
+      width: marketplaceDetailWidth,
+      render: () => <ListingDetail plugin={plugin} onSelectTag={tag => {
+        setFilter(current => current.tags.includes(tag) ? current : { ...current, tags: [...current.tags, tag] as CatalogTag[] });
+      }} />,
+    };
+    // Focus an existing detail island in place; otherwise replace the previous detail island to avoid stacking duplicates.
+    if (island.has(key)) void island.open(spec);
+    else void island.closeOwned({ force: true }).then(() => island.open(spec));
+  }, [island, i18n.locale]);
+
+  const clearFilters = () => update({ query: "", tags: [] });
+  const hasFilters = filter.query.trim().length > 0 || filter.tags.length > 0;
+
+  const retry = <Button variant="outline" size="sm" onClick={refresh}>{i18n.text(msg.retry)}</Button>;
+  if (!plugins) {
+    return <EmptyState className="surface min-h-80 bg-card-shell" icon={pending ? <Spinner /> : <Store />}
+      label={i18n.text(pending ? commonMessages.loading : msg.marketFailed)} action={!pending && retry} />;
+  }
+
+  // Put active keyword tags first, followed by popular keywords from the catalog.
+  const keywordChips = [
+    ...filter.tags.filter((tag): tag is string => typeof tag === "string"),
+    ...popularKeywords.filter(word => !filter.tags.includes(word)),
+  ];
+  const officialSelected = filter.tags.includes(officialTag);
+
+  return <div className="flex flex-col gap-4">
+    {/* Search, sort and refresh toolbar */}
+    <div className="flex flex-col gap-2.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-52 flex-1">
+          <SearchInput value={filter.query} onChange={query => update({ query })} label={i18n.text(msg.marketSearch)} />
+        </div>
+        <Select value={filter.sort} onValueChange={value => update({ sort: value as CatalogSort })}>
+          <SelectTrigger size="sm" className="w-auto min-w-32 gap-1.5" aria-label={i18n.text(msg.sort)}>
+            <ArrowUpDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end">
+            {sortOptions.map(option => <SelectItem key={option.value} value={option.value}>{i18n.text(option.label)}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <IconButton label={i18n.text(msg.refreshCatalog)} disabled={pending} onClick={refresh}>
+          {pending ? <Spinner /> : <RefreshCw />}
+        </IconButton>
+      </div>
+
+      {/* Browseable official + keyword filter rail + result count */}
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <span className="type-caption mr-1 shrink-0 tabular-nums" role="status">
+          {i18n.formatMessage(msg.count, { count: results.length })}
+        </span>
+        {(hasOfficial || officialSelected) && <Button size="xs" variant={officialSelected ? "selected" : "ghost"}
+          className={cn("h-6 gap-1 px-2 text-xs font-normal", !officialSelected && "bg-foreground/[0.04] text-muted-foreground hover:text-foreground dark:bg-foreground/[0.06]")}
+          aria-pressed={officialSelected} onClick={() => toggleTag(officialTag)}>
+          <BadgeCheck className="size-3.5 text-primary-text" aria-hidden="true" />
+          <span>{i18n.text(msg.official)}</span>
+          {officialSelected && <X className="size-3" aria-hidden="true" />}
+        </Button>}
+        {keywordChips.map(word => {
+          const selected = filter.tags.includes(word);
+          return <Button key={word} size="xs" variant={selected ? "selected" : "ghost"}
+            className={cn("h-6 px-2 text-xs font-normal", !selected && "bg-foreground/[0.04] text-muted-foreground hover:text-foreground dark:bg-foreground/[0.06]")}
+            aria-pressed={selected} onClick={() => toggleTag(word)}>
+            <span className="truncate" translate="no">#{word}</span>
+            {selected && <X className="size-3" aria-hidden="true" />}
+          </Button>;
+        })}
+        {hasFilters && <Button size="xs" variant="link" className="ml-auto h-6 px-1 text-xs" onClick={clearFilters}>
+          {i18n.text(msg.clearFilters)}
+        </Button>}
+      </div>
     </div>
-    {failed && <Alert><AlertDescription>{i18n.text(msg.marketStale)}{retry}</AlertDescription></Alert>}
-    <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <span className="type-caption shrink-0" role="status">{i18n.formatMessage(msg.count, { count: results.length })}</span>
-      {filter.tags.map(tag => <TagButton key={tag === officialTag ? "scope" : `keyword:${tag}`} tag={tag} selected remove onToggle={toggleTag} />)}
-    </div>
-    {results.length ? <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-3">
-      {results.slice(0, limit).map(plugin => <ListingCard key={plugin.name} plugin={plugin} active={active}
-        selectedTags={filter.tags} onToggle={toggleTag} />)}
-    </div> : <EmptyState icon={<Search />} label={i18n.text(plugins.length ? msg.noResults : msg.marketEmpty)} />}
-    {limit < results.length && <Button className="self-center" variant="outline" onClick={() => setLimit(n => n + pageSize)}>{i18n.text(msg.more)}</Button>}
-  </>;
+
+    {failed && <Alert>
+      <AlertDescription className="flex items-center justify-between gap-2">
+        <span>{i18n.text(msg.marketStale)}</span>
+        {retry}
+      </AlertDescription>
+    </Alert>}
+
+    {/* Plugin cards grid */}
+    {results.length > 0 ? <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,21rem),1fr))] gap-3">
+      {results.slice(0, limit).map(plugin => <ListingCard
+        key={plugin.name}
+        plugin={plugin}
+        onOpen={origin => openListing(plugin, origin)}
+        onToggleTag={toggleTag}
+        selectedTags={filter.tags}
+      />)}
+    </div> : <EmptyState className="surface min-h-60 bg-card-shell" icon={<Search />}
+      label={i18n.text(plugins.length ? msg.noResults : msg.marketEmpty)}
+      action={hasFilters ? <Button variant="outline" size="sm" onClick={clearFilters}>{i18n.text(msg.clearFilters)}</Button> : undefined} />}
+
+    {limit < results.length && <Button className="self-center" variant="outline" size="sm" onClick={() => setLimit(n => n + pageSize)}>
+      {i18n.text(msg.more)}
+    </Button>}
+  </div>;
 }
 
-function PackageAction({ plugin }: { plugin: Listing }) {
+function CardAction({ plugin }: { plugin: Listing }) {
   const manager = usePluginManager();
   const islands = usePluginIslands();
   const i18n = useI18n();
   const local = localPackage(plugin, manager.list);
-  if (local) return <Button size="sm" variant="outline" onClick={event => void islands.detail(local, event.currentTarget)}>
-    {i18n.text(local.selection ? msg.installed : msg.local)}
-  </Button>;
-  const install = async (origin: HTMLElement) => {
-    if (!await islands.installer({ name: plugin.name }, origin)) return;
-    const error = await manager.run({ type: "plugin.npm.preview", spec: `${plugin.name}@latest` });
+  const updateVersion = local ? availableUpdate(local, plugin.version) : null;
+  const canAct = manager.loaded && !manager.busy && !manager.npmPending;
+
+  const startInstall = async (spec: string, origin: HTMLElement, targetSource?: string) => {
+    const opened = await islands.installer(
+      targetSource ? { source: targetSource, name: plugin.name, spec } : { name: plugin.name, spec },
+      origin,
+    );
+    if (!opened) return;
+    const error = await manager.run({
+      type: "plugin.npm.preview",
+      spec,
+      ...(targetSource ? { targetSource } : {}),
+    });
     if (error) toast.error(i18n.text(error));
   };
-  return <Button size="sm" disabled={!manager.loaded || manager.busy || manager.npmPending}
-    onClick={event => void install(event.currentTarget)}>{i18n.text(msg.install)}</Button>;
+
+  if (local && updateVersion) {
+    return <Button size="xs" disabled={!canAct}
+      onClick={event => void startInstall(`${plugin.name}@${updateVersion}`, event.currentTarget, local.source)}>
+      <ArrowUpCircle data-icon="inline-start" />{i18n.text(msg.updateShort)}
+    </Button>;
+  }
+  if (local) {
+    return <Button size="xs" variant="secondary" onClick={event => void islands.detail(local, event.currentTarget)}>
+      {i18n.text(local.selection ? msg.installed : msg.local)}
+    </Button>;
+  }
+  return <Button size="xs" variant="outline" disabled={!canAct}
+    onClick={event => void startInstall(`${plugin.name}@${plugin.version ?? "latest"}`, event.currentTarget)}>
+    {i18n.text(msg.installShort)}
+  </Button>;
 }
 
-function Stats({ name, visible }: { name: string; visible: boolean }) {
-  const stats = usePackageStats(name, visible);
-  const i18n = useI18n();
-  return <div className="type-caption flex min-h-5 flex-wrap items-center gap-x-3 tabular-nums">
-    {stats?.latest && <span translate="no">v{stats.latest}</span>}
-    {stats?.weekly != null && <span className="inline-flex items-center gap-1"><Download className="size-3.5" aria-hidden />
-      {i18n.formatMessage(msg.weekly, { count: i18n.formatNumber(stats.weekly, { notation: "compact" }) })}</span>}
-  </div>;
-}
-
-function ListingCard({ plugin, active, selectedTags, onToggle }: {
-  plugin: Listing; active: boolean; selectedTags: CatalogTag[]; onToggle(tag: CatalogTag): void;
+function ListingCard({
+  plugin,
+  selectedTags,
+  onOpen,
+  onToggleTag,
+}: {
+  plugin: Listing;
+  selectedTags: readonly CatalogTag[];
+  onOpen(origin: HTMLElement): void;
+  onToggleTag(tag: CatalogTag): void;
 }) {
   const i18n = useI18n();
-  const island = useIsland();
-  const ref = useRef<HTMLDivElement>(null);
-  const visible = useInView(ref);
   const title = localized(plugin.title, i18n.locale);
-  const key = `marketplace:${plugin.name}`;
-  const selected = useIslandOpen(key);
-  const open = (origin: HTMLElement) => island.open({ key, label: title, origin, width: panelIslandWidth,
-    render: () => <ListingDetail plugin={plugin} /> });
-  return <Card ref={ref} className={cn("relative min-w-0 gap-3 rounded-lg bg-card-shell p-4 shadow-none", selected && "border-ring")}>
-    <div className="flex items-start gap-3">
-      <PluginInitial name={title} className="size-10 rounded-lg bg-card text-lg" />
-      <div className="min-w-0 flex-1">
-        <h2 className="type-section truncate">
-          <button className="max-w-full cursor-pointer truncate text-left hover:text-primary-text after:absolute after:inset-0 after:rounded-lg"
-            onClick={event => void open(event.currentTarget)}>{title}</button>
-        </h2>
-        <p className="type-caption truncate" translate="no">{plugin.author || plugin.name}</p>
-      </div>
-      <div className="relative"><PackageAction plugin={plugin} /></div>
-    </div>
-    <p className="type-body line-clamp-3 wrap-anywhere">{localized(plugin.description, i18n.locale)}</p>
-    <div className="mt-auto flex flex-wrap items-center gap-1">
-      {official(plugin.name) && <TagButton tag={officialTag} selected={selectedTags.includes(officialTag)} onToggle={onToggle} />}
-      {plugin.keywords.map(word => <TagButton key={word} tag={word} selected={selectedTags.includes(word)} onToggle={onToggle} />)}
-    </div>
-    <Stats name={plugin.name} visible={active && visible} />
-  </Card>;
-}
+  const description = localized(plugin.description, i18n.locale);
+  const iconUrl = resolveListingIconUrl(plugin.icon);
+  const selected = useIslandOpen(detailKey(plugin.name));
+  const isOfficial = official(plugin.name);
+  const visibleKeywords = plugin.keywords.slice(0, 3);
+  const updatedLabel = formatRelativeDate(i18n, plugin.publishedAt);
 
-function ListingDetail({ plugin }: { plugin: Listing }) {
-  const i18n = useI18n();
-  const island = useIsland();
-  useIslandCancel(async () => { await island.close(); });
-  const [readme, setReadme] = useState<string | null>();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let disposed = false;
-    void runtime.marketplace({ type: "readme", name: plugin.name }).then(result => {
-      if (disposed) return;
-      if (result.ok && result.kind === "readme") setReadme(result.readme);
-      else setFailed(true);
-    });
-    return () => { disposed = true; };
-  }, [plugin.name]);
-  return <IslandPanel title={localized(plugin.title, i18n.locale)} description={plugin.name} action={<PackageAction plugin={plugin} />}>
-    <div className="flex flex-col gap-4">
-      <div className="surface-group flex flex-col gap-2 p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          {official(plugin.name) && <span className="type-label inline-flex items-center gap-1 text-primary-text"><BadgeCheck className="size-4" />{i18n.text(msg.official)}</span>}
-          {plugin.author && <span className="type-label">{plugin.author}</span>}
-          <Button className="ml-auto" size="xs" variant="ghost" asChild>
-            <a href={`https://www.npmjs.com/package/${plugin.name}`} target="_blank" rel="noopener noreferrer">npm<ExternalLink /></a>
-          </Button>
+  return <article className={cn(
+    "group relative flex min-w-0 flex-col rounded-lg border bg-card-shell p-1 transition-colors",
+    selected ? "border-ring" : "hover:border-foreground/20",
+  )}>
+    {/* Inner sheet: follows Asterism's shell + inset surface language */}
+    <div className={cn(
+      "surface-inset flex min-h-0 flex-1 flex-col gap-3 rounded-inset p-3.5 transition-colors",
+      selected && "bg-card",
+    )}>
+      <div className="flex items-start gap-3">
+        <PluginArtwork src={iconUrl} name={title} seed={plugin.id} size="md" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <h2 className="type-section min-w-0 truncate">
+              <button type="button"
+                className="max-w-full cursor-pointer truncate text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-lg group-hover:text-primary-text"
+                onClick={event => onOpen(event.currentTarget)}>
+                {title}
+              </button>
+            </h2>
+            {isOfficial && <BadgeCheck className="size-3.5 shrink-0 text-primary-text" aria-label={i18n.text(msg.official)} />}
+          </div>
+          <p className="type-caption truncate" translate="no">{plugin.author || plugin.name}</p>
         </div>
-        <p className="type-body select-text wrap-anywhere">{localized(plugin.description, i18n.locale)}</p>
-        <Stats name={plugin.name} visible />
+        <div className="relative z-10 shrink-0"><CardAction plugin={plugin} /></div>
       </div>
-      {failed ? <p className="type-caption">{i18n.text(msg.readmeFailed)}</p>
-        : readme === undefined ? <Spinner className="mx-auto" />
-        : readme ? <div className="min-w-0 select-text"><Markdown document>{readme}</Markdown></div>
-        : <p className="type-caption">{i18n.text(msg.noReadme)}</p>}
+
+      <p className="type-body line-clamp-2 min-h-[2.6rem] text-pretty text-muted-foreground">{description}</p>
+
+      {visibleKeywords.length > 0 && <div className="relative z-10 mt-auto flex flex-wrap items-center gap-1">
+        {visibleKeywords.map(word => {
+          const active = selectedTags.includes(word);
+          return <button key={word} type="button" onClick={() => onToggleTag(word)}
+            className={cn(
+              "inline-flex h-5 max-w-full cursor-pointer items-center rounded px-1.5 text-[11px] transition-colors",
+              active ? "bg-selected text-selected-foreground font-medium"
+                : "bg-secondary/70 text-muted-foreground hover:bg-accent hover:text-foreground",
+            )}>
+            <span className="truncate" translate="no">#{word}</span>
+            {active && <X className="size-3" aria-hidden="true" />}
+          </button>;
+        })}
+        {plugin.keywords.length > visibleKeywords.length && <Badge variant="ghost" className="h-5 px-1 text-[11px] font-normal text-muted-foreground">
+          +{plugin.keywords.length - visibleKeywords.length}
+        </Badge>}
+      </div>}
     </div>
-  </IslandPanel>;
+
+    {/* Quiet shell footer for stable, jump-free cached metrics */}
+    <div className="type-caption flex min-h-7 items-center gap-x-3 px-2.5 pt-1 pb-0.5 tabular-nums">
+      {plugin.version && <span translate="no">v{plugin.version}</span>}
+      {plugin.weeklyDownloads != null && <span className="inline-flex items-center gap-1" title={i18n.text(msg.metricDownloads)}>
+        <Download className="size-3" aria-hidden="true" />
+        {i18n.formatNumber(plugin.weeklyDownloads, { notation: "compact" })}
+      </span>}
+      {plugin.stars != null && <span className="inline-flex items-center gap-1" title={i18n.text(msg.metricStars)}>
+        <Star className="size-3" aria-hidden="true" />
+        {i18n.formatNumber(plugin.stars, { notation: "compact" })}
+      </span>}
+      {updatedLabel && <span className="ml-auto truncate">{updatedLabel}</span>}
+    </div>
+  </article>;
 }

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { CircleAlert } from "lucide-react";
-import { Card } from "@asterism-app/ui/ui/card";
+import { SurfacePanel } from "@asterism-app/ui/surface-panel";
 import { Skeleton } from "@asterism-app/ui/ui/skeleton";
 import { cn } from "@asterism-app/ui/utils";
 import { useI18n } from "../../shared/i18n";
@@ -10,9 +10,8 @@ import { dashboardMessages as msg } from "../../messages/dashboard";
 import type { QueryState } from "./use-telemetry";
 
 /**
- * A dashboard panel: a card shell with a header row and an inset content surface, matching workbench object cards.
- * On the window material the shell keeps its edge; embedded in an island sheet it is a borderless tone group.
- * The panel owns its own loading, failure, and empty states, so one slow or failed read never blanks the page.
+ * A dashboard panel: composes the shared SurfacePanel with query-driven loading, failure, and empty states,
+ * so one slow or failed read never blanks the page.
  */
 export function Panel({ title, icon, actions, embedded = false, className, bodyClassName, state, empty, skeleton, children }: {
   title: ReactNode; icon?: ReactNode; actions?: ReactNode; embedded?: boolean; className?: string; bodyClassName?: string;
@@ -32,21 +31,14 @@ export function Panel({ title, icon, actions, embedded = false, className, bodyC
     : empty ? empty
     : children;
   const phase = failed ? "failed" : loading ? "loading" : empty ? "empty" : "ready";
-  return <Card className={cn("min-w-0 gap-0 overflow-hidden bg-card-shell py-0 shadow-none", embedded && "border-0", className)}>
-    <header className="surface-header flex min-h-9 shrink-0 items-center gap-2 py-1 pr-1 pl-3">
-      {icon && <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center [&_svg]:size-4">{icon}</span>}
-      <h2 className="type-section min-w-0 flex-1 truncate">{title}</h2>
-      {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
-    </header>
-    <div className={cn("surface-inset relative mx-1 mb-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden", bodyClassName)}
-      aria-busy={states.some(item => item.pending) || undefined}>
-      <AnimatePresence mode="popLayout" initial={false}>
-        <motion.div key={phase} className="flex min-h-0 min-w-0 flex-1 flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fadeTransition}>
-          {content}
-        </motion.div>
-      </AnimatePresence>
-    </div>
-  </Card>;
+  return <SurfacePanel title={title} icon={icon} actions={actions} embedded={embedded}
+    busy={states.some(item => item.pending)} className={className} bodyClassName={bodyClassName}>
+    <AnimatePresence mode="popLayout" initial={false}>
+      <motion.div key={phase} className="flex min-h-0 min-w-0 flex-1 flex-col" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fadeTransition}>
+        {content}
+      </motion.div>
+    </AnimatePresence>
+  </SurfacePanel>;
 }
 
 export function PanelState({ icon, label, action, className }: { icon?: ReactNode; label: ReactNode; action?: ReactNode; className?: string }) {

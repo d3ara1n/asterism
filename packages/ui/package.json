@@ -37,6 +37,7 @@
     "./configuration-forms": "./src/configuration-forms.tsx",
     "./creation-form": "./src/creation-form.tsx",
     "./settings-layout": "./src/settings-layout.tsx",
+    "./surface-panel": "./src/surface-panel.tsx",
     "./messages/forms": "./src/messages/forms.ts",
     "./ConfigurationChoice": "./src/ConfigurationChoice.tsx",
     "./links": "./src/links.ts",
