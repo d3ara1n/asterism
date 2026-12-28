@@ -1,3 +1,7 @@
+import { projectAgentContext } from "./context-projection.ts";
+import { projectWork } from "./work-projection.ts";
+import { recordedAttachment } from "./recorded-attachment.ts";
+import { parseAttachmentLocation } from "./reference.ts";
 import { projectForAgent } from "./test-projection.ts";
 import { describe, expect, it } from "vitest";
 
@@ -73,6 +77,32 @@ describe("Agent model projection", () => {
       message("a", "Continue")));
     expect(items.map(item => item.kind)).toEqual(["input", "output", "input"]);
     expect(items[1]).toMatchObject({ parts: [{ kind: "text", text: "Saved text" }] });
+  });
+
+  it("keeps saved file positions across envelopes, address expansion and transforms, and resolves only this Agent's path", () => {
+    const sender = { kind: "agent", resource: { sessionId: "s", id: "relay", kind: "example/relay" }, name: "Relay" };
+    const file = { kind: "file" as const, file: { "$asterism.content": "3684ddbf-8ef5-4f42-aec5-202eb28fb5db" }, mediaType: "image/png",
+      ref: { source: sender.resource, locator: "image" } };
+    const input = event(AgentInputMessage.id, { parts: [{ kind: "text", text: "Look" }, file], startsTurn: true, sender },
+      { source: agentSource("a") });
+    const path = records(input, { ...input, source: agentSource("b") }, call("a", "r", 0, "see", {
+      requestParentId: "1", outcome: { kind: "succeeded", data: null, model: [file] },
+    }));
+    const view = sessionView(nodeView("s", "", path, "2"));
+    const work = projectWork(projectAgentContext(view, "a"), "s", "a", 0, units => units.map(unit => ({
+      ...unit, items: unit.items.map(entry => entry.item.kind === "input" ? {
+        item: { ...entry.item, parts: entry.item.parts.slice(3) },
+        origin: { ...entry.origin!, parts: entry.origin!.parts.slice(3) },
+      } : entry),
+    })));
+    expect(work[0]?.positions?.[0]).toEqual({ record: 1, part: 2 });
+    expect(work.at(-1)?.positions?.[0]).toEqual({ record: 3, part: 1 });
+    const lookup = (address: string) => recordedAttachment(view, "a", parseAttachmentLocation(address)!);
+    expect(lookup("records/1/parts/2")).toEqual(file);
+    expect(lookup("records/1/parts/1")).toBeNull();
+    expect(lookup("records/2/parts/2")).toBeNull();
+    expect(lookup("records/3/parts/1")).toEqual(file);
+    expect(recordedAttachment(sessionView(nodeView("s", "", path, "0")), "a", { record: 3, part: 1 })).toBeNull();
   });
 
   it("projects a file address as reusable JSON text without resolving it into a model file", () => {

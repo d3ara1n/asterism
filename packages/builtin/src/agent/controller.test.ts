@@ -613,7 +613,7 @@ it.each(["model", "software"])("only skips a failed pruning request for provider
   f.stream.mockImplementationOnce(() => { throw Object.assign(new Error("Unavailable"), { origin, retryable: true }); });
   f.controller.start(f.object);
   await f.driver.enter();
-  expect(f.stream.mock.calls[0]![0].messages[2]).toMatchObject({ outcome: { model: [{ kind: "text" }, file] } });
+  expect(f.stream.mock.calls[0]![0].messages[2]).toMatchObject({ outcome: { model: [{ kind: "text" }, { text: expect.stringContaining('record="2" part="1"') }, file] } });
   if (origin === "model") {
     expect(f.feedback.get(f.object).entries).toMatchObject([{ operation: "pruning", status: "fallback" }]);
     expect(f.stream.mock.calls.map(([r]) => r.purpose)).toEqual(["pruning", "compaction"]);
@@ -672,21 +672,21 @@ it("recalls only the omitted part at its recorded position and only for the acti
   f.object.commit(writer => { writer.set(AgentDrafts, []); });
   const tool = createContextRecallTool(f.requests);
   let caller!: TopLevelToolContext;
-  const recall = (ref: string) => tool.execute({ ref }, caller);
+  const recall = (record: number, part: number) => tool.execute({ record, part }, caller);
   const reads: Awaited<ReturnType<typeof recall>>[] = [];
   vi.mocked(f.execution.run).mockImplementationOnce(async ({ executionId }) => {
     caller = { caller: { ref: f.object.ref, title: "Agent", executionId }, signal: new AbortController().signal } as TopLevelToolContext;
-    reads.push(await recall("A1.2"), await recall("A2.1"));
+    reads.push(await recall(1, 2), await recall(2, 1));
     return completedRun;
   });
   f.controller.start(f.object);
   await f.driver.enter();
   expect(vi.mocked(f.execution.run).mock.calls[0]![0].messages[0]).toMatchObject({
-    parts: [{ text: "Inspect" }, { text: expect.stringContaining('ref="A1.2"') }],
+    parts: [{ text: "Inspect" }, { text: expect.stringContaining('record="1" part="2"') }],
   });
   expect(tool.toModel!(reads[0]!.data!)).toMatchObject([{ kind: "text" }, image]);
   expect(reads[1]).toMatchObject({ kind: "rejected", error: { code: "not_found" } });
-  expect(await recall("A1.2")).toMatchObject({ kind: "rejected" });
+  expect(await recall(1, 2)).toMatchObject({ kind: "rejected" });
 });
 
 it("automatic compaction resumes the original conversation with the summary and retained input", async () => {

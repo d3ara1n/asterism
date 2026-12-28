@@ -11,6 +11,7 @@ import { SkillCatalog } from "../skills/catalog.ts";
 import { Directory } from "../filesystem/contract.ts";
 import { directoryContext } from "../filesystem/runtime.ts";
 
+const participant = { identity: { kind: "agent" as const }, access: { id: "agent-1" } };
 const sharedTransformers: TransformerDirectory = {
   capture() { throw new Error("Unused in agent preparation test"); },
 };
@@ -47,18 +48,31 @@ describe("Agent request preparation", () => {
       const plugin = context("asterism.builtin", catalog, controller);
       directoryContext.setup(plugin);
       const assemble = createRequestAssembly(plugin, new SkillCatalog(catalog), home);
-      const empty = await assemble.forRequest({ id: "general", systemPrompt }, [dirSnapshot]);
-      expect(empty.blocks.map(block => block.kind)).toEqual(["context"]);
-      expect(empty.system.blocks.map(block => block.text)).toEqual([`<context file="${realProjectFile}">\nProject context\n</context>`]);
-      const written = await assemble.forRequest({ id: "general", systemPrompt: "My instructions" }, [dirSnapshot]);
+      const empty = await assemble.forRequest({ id: "general", systemPrompt }, [dirSnapshot], participant);
+      expect(empty.blocks.map(block => block.kind)).toEqual(["context", "identity"]);
+      const identity = expect.stringContaining('<identity kind="agent" resource-id="agent-1">');
+      expect(empty.system.blocks.map(block => block.text)).toEqual([`<context file="${realProjectFile}">\nProject context\n</context>`, identity]);
+      const written = await assemble.forRequest({ id: "general", systemPrompt: "My instructions" }, [dirSnapshot], participant);
       expect(written.system.blocks.map(block => block.text)).toEqual([
-        '<agent role="general">\nMy instructions\n</agent>', `<context file="${realProjectFile}">\nProject context\n</context>`,
+        '<agent role="general">\nMy instructions\n</agent>', `<context file="${realProjectFile}">\nProject context\n</context>`, identity,
       ]);
     } finally {
       controller.abort();
       await rm(home, { recursive: true, force: true });
       await rm(project, { recursive: true, force: true });
     }
+  });
+
+  it("separates a Reactor's resource identity from a delegated task on the same role and escapes their addresses", async () => {
+    const catalog = emptyCatalog();
+    const assemble = createRequestAssembly(context("asterism.builtin", catalog, new AbortController()), new SkillCatalog(catalog), "/nonexistent-home");
+    const role = { id: "worker", systemPrompt: "Work" };
+    const reactor = await assemble.forRequest(role, [], { identity: { kind: "reactor" }, access: { id: 'r"1' } });
+    const delegated = await assemble.forRequest(role, [], { identity: { kind: "subagent", taskId: "a&b" }, access: { id: "pool-1" } });
+    expect(reactor.system.blocks.slice(0, -1)).toEqual(delegated.system.blocks.slice(0, -1));
+    expect(reactor.system.blocks.at(-1)?.text).toContain('<identity kind="reactor" resource-id="r&quot;1">');
+    expect(delegated.system.blocks.at(-1)?.text).toContain('<identity kind="subagent" task-id="a&amp;b">');
+    expect(delegated.system.blocks.at(-1)?.text).not.toContain("pool-1");
   });
 
   it("reads global and linked directory AGENTS.md anew without caching and deduplicates identical paths", async () => {
@@ -83,18 +97,18 @@ describe("Agent request preparation", () => {
       directoryContext.setup(plugin);
       const assemble = createRequestAssembly(plugin, new SkillCatalog(catalog), home);
       const role = { id: "general", systemPrompt: "" };
-      expect((await assemble.forRequest(role, linked)).blocks).toMatchObject([
+      expect((await assemble.forRequest(role, linked, participant)).blocks.filter(block => block.kind === "context")).toMatchObject([
         { kind: "context", file: globalPath, text: "Personal defaults" },
         { kind: "context", file: projectPath, text: "Project v1" },
       ]);
       await writeFile(projectFile, "Project v2");
-      expect((await assemble.forRequest(role, linked)).blocks).toMatchObject([
+      expect((await assemble.forRequest(role, linked, participant)).blocks.filter(block => block.kind === "context")).toMatchObject([
         { kind: "context", file: globalPath, text: "Personal defaults" },
         { kind: "context", file: projectPath, text: "Project v2" },
       ]);
       linked = [];
       await writeFile(file, "Updated defaults");
-      expect((await assemble.forRequest(role, linked)).blocks).toMatchObject([
+      expect((await assemble.forRequest(role, linked, participant)).blocks.filter(block => block.kind === "context")).toMatchObject([
         { kind: "context", file: globalPath, text: "Updated defaults" },
       ]);
     } finally {
@@ -145,14 +159,14 @@ describe("Agent request preparation", () => {
       retained = value;
     } }).setup(context("example.second", catalog, second));
     const assemble = createRequestAssembly(context("asterism.builtin", catalog, new AbortController()), new SkillCatalog(catalog));
-    const prepared = assemble.estimate({ id: "worker", systemPrompt: "Work" });
+    const prepared = assemble.estimate({ id: "worker", systemPrompt: "Work" }, participant.access.id);
     expect(prepared.skills.map(skill => [skill.name, skill.source.plugin])).toEqual([["keep", "example.skills"]]);
     expect(prepared.blocks[0]).toMatchObject({ text: "Edited after filtering", source: { id: "example.instructions:one", plugin: "example.instructions" } });
     retained!.blocks[0]!.text = "Later mutation";
     expect(prepared.system.blocks[0]!.text).toContain("Edited after filtering");
     expect(prepared.system.blocks[0]!.text).not.toContain("Later mutation");
     second.abort(); first.abort();
-    expect(assemble.estimate({ id: "worker", systemPrompt: "Work" }).blocks[0]!.text).toBe("Original");
+    expect(assemble.estimate({ id: "worker", systemPrompt: "Work" }, participant.access.id).blocks[0]!.text).toBe("Original");
   });
 
   it("exposes the full catalog (including linked resource skills) to preparers and omits disable-model-invocation skills only during prompt projection", async () => {
@@ -182,7 +196,7 @@ describe("Agent request preparation", () => {
     } }).setup(context("example.preparer", catalog, controller));
     const dirSnapshot: ResourceSnapshot = { ref: dirRef, title: "Project", data: { path: "/project" } };
     const assemble = createRequestAssembly(context("asterism.builtin", catalog, new AbortController()), new SkillCatalog(catalog), "/nonexistent-home");
-    const prepared = await assemble.forRequest({ id: "worker", systemPrompt: "" }, [dirSnapshot]);
+    const prepared = await assemble.forRequest({ id: "worker", systemPrompt: "" }, [dirSnapshot], participant);
     expect(seenByPreparer).toEqual(["drop", "manual", "project", "project-manual", "visible"]);
     expect(prepared.skills.map(skill => skill.name)).toEqual(["manual", "project", "project-manual", "visible"]);
     expect(prepared.skillCount).toBe(2);
@@ -201,7 +215,7 @@ describe("Agent request preparation", () => {
       }],
     });
     const manualOnlyPrepared = createRequestAssembly(context("asterism.builtin", onlyManual, new AbortController()), new SkillCatalog(onlyManual))
-      .estimate({ id: "worker", systemPrompt: "" });
+      .estimate({ id: "worker", systemPrompt: "" }, participant.access.id);
     expect(manualOnlyPrepared.skills.map(skill => skill.name)).toEqual(["manual"]);
     expect(manualOnlyPrepared.catalogBlock).toBeNull();
   });
@@ -220,8 +234,8 @@ describe("Agent request preparation", () => {
       const plugin = context("asterism.builtin", catalog, controller);
       directoryContext.setup(plugin);
       const assemble = createRequestAssembly(plugin, new SkillCatalog(catalog), home);
-      const prepared = await assemble.forRequest({ id: "general", systemPrompt: "" }, [dirOne, dirTwo], controller.signal);
-      expect(prepared.blocks).toMatchObject([
+      const prepared = await assemble.forRequest({ id: "general", systemPrompt: "" }, [dirOne, dirTwo], participant, controller.signal);
+      expect(prepared.blocks.filter(block => block.kind === "context")).toMatchObject([
         { kind: "context", file: realProjectFile, text: "Shared instructions" },
       ]);
     } finally {

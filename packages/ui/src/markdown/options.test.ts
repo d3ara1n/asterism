@@ -35,3 +35,12 @@ describe("Markdown components", () => {
     expect(controls).toEqual(["checkbox", "resource:abc/path#2"]);
   });
 });
+
+it("keeps resource image destinations distinct from ordinary links after Markdown sanitization", async () => {
+  const doc = await createMessageParser()("![capture](resource:agent/records/38/parts/2) ![design](resource:dir/a%20b.png)");
+  const sources: unknown[] = [];
+  visit(doc, node => Array.isArray(node) && node[0] === "img", node => {
+    if (Array.isArray(node)) sources.push(node[1].src);
+  });
+  expect(sources).toEqual(["resource:agent/records/38/parts/2", "resource:dir/a%20b.png"]);
+});

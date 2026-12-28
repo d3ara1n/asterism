@@ -30,6 +30,8 @@ To rename the contract of an unchanged fact, list the current ID in `contracts` 
 
 Single-record transforms receive `(contract, data, context)`. For a stored reference, `context.parentId(id)` reads the parent of that record in the same session, including on inactive branches. It returns `null` at a root and throws for an ID outside the session. Append order alone does not identify a record's predecessor on its branch.
 
+For a reference encoded as a one-based session sequence, `context.recordAt(sequence)` returns the owning plugin's contract and data at that position. All branches and writers count toward the sequence. An absent position or another plugin's record returns `null`. The read sees conversions already applied, including earlier rows of the same step.
+
 Convert only the recorded data, using rules tied to the old format rather than today's business defaults. Preserve source, position, and the content the fact retains. Migration changes the persisted format; readers remain responsible for interpreting and validating the content. Do not revise past decisions, recreate resources, or repeat external effects.
 
 Use a `current-data` group when related current-data contracts must evolve together. A step replaces the group's encoded entries in one session, object, or template-object scope; the scope argument distinguishes those cases. Keep old contract IDs in the declaration while they are inputs to supported migration steps. A template may contain only a subset of the live fields, so output only entries that should still be reusable. A step may move or remove existing content references within its scope, but cannot introduce a new one. The host updates references and the version together with the data.

@@ -7,20 +7,20 @@ export function createContextRecallTool(agents: Pick<AgentRequests, "recallAttac
     id: ContextRecallResult.id, name: "context_recall",
     description: "Read one attachment omitted by the cumulative file budget.",
     guidelines: [
-      "Each ref belongs to a removed-attachment envelope in the calling Agent's current request. An unavailable ref returns not_found.",
+      "Record and part come from the same removed-attachment envelope in the current request. An unavailable pair returns not_found.",
       "The recorded file returns as a new tool result subject to the same attachment budget.",
     ],
     argsSchema: contextRecallArgs,
     resultSchema: ContextRecallResult.schema,
     effect: "read", execution: "parallel",
-    async execute({ ref }, { caller, signal }) {
+    async execute(position, { caller, signal }) {
       signal.throwIfAborted();
-      const data = agents.recallAttachment(caller, ref);
-      if (!data) return { kind: "rejected", error: { code: "not_found", message: `No omitted attachment with ref ${ref} in this request.` } };
+      const data = agents.recallAttachment(caller, position);
+      if (!data) return { kind: "rejected", error: { code: "not_found", message: `No omitted attachment at record ${position.record}, part ${position.part} in this request.` } };
       return { kind: "succeeded", data };
     },
-    toModel({ ref, attachment }) {
-      return [{ kind: "text", text: `<recalled-attachment ref="${ref}"/>` }, attachment];
+    toModel({ record, part, attachment }) {
+      return [{ kind: "text", text: `<recalled-attachment record="${record}" part="${part}"/>` }, attachment];
     },
   });
 }

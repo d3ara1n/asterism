@@ -3,7 +3,7 @@ import {
   RendererCallsProvider, RendererEntriesProvider, RendererIslandPanelProvider, RendererIslandProvider, RendererPreferencesProvider, RendererResourceNavigationProvider, useRendererCalls, useRendererEntries, useRendererApplication,
   type RendererInputOptions, type RendererIsland, type RendererIslandSpec, type RendererIslandNavigation, type RendererCalls, type RendererEntries, type RendererReceipt, type RendererResourceIdentity, type RendererResourceNavigation,
 } from "@asterism-app/sdk/renderer";
-import { pluginOf, resourceCall, type ActionContract, type Json } from "@asterism-app/sdk/contracts";
+import { pluginOf, resourceCall, type ResourceRef, type FileRef, type ContentRef, type ActionContract, type Json } from "@asterism-app/sdk/contracts";
 import { AppWindow, ExternalLink, FileDown, FolderOpen, LocateFixed } from "lucide-react";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
@@ -16,11 +16,19 @@ import { useI18n } from "../../shared/i18n";
 import { operationSucceeded, toast } from "../../shared/toast";
 import { IslandPanel, panelIslandWidth } from "../../shared/weave/IslandPanel";
 import { useIsland, type IslandApi, type IslandSpec } from "../../shared/weave/Weave";
-import { contentCommand } from "../creation/content";
+import { contentCommand, contentReader, previewThumbnail } from "../creation/content";
 import { locateWorkbenchObject, WorkbenchStoreContext, type WorkbenchStore } from "../workbench/context";
 import type { IslandView } from "@asterism-app/runtime/shared/workbench";
 import type { ViewRegistry } from "../../modules/registry";
 import { pluginPreferences } from "../creation/preferences";
+
+function resourceContent({ sessionId, id }: ResourceRef) {
+  return contentReader(() => ({ sessionId, objectId: id }));
+}
+
+function locationSource(resource: ResourceRef, file: { ref: FileRef } | { content: ContentRef }) {
+  return "content" in file ? { content: resourceContent(resource), ref: file.content } : { file: file.ref };
+}
 
 /** Host spec for a plugin island; restore tags it as rebuildable from that view. */
 function pluginIslandSpec(pluginId: string, spec: RendererIslandSpec, restore?: IslandView): IslandSpec {
@@ -145,7 +153,7 @@ export async function resolveResourceIsland(registry: ViewRegistry, calls: Rende
     await descriptor.open(view.location, {
       resource,
       calls,
-      island: capture,
+      content: resourceContent(resource), island: capture,
       invoke: (contract, input, openOptions) => invokeWorkbenchAction(workbenches, resource, contract, input, openOptions),
       openChannel: contract => channels.open(contract, resource),
       locate: async () => false,
@@ -221,7 +229,7 @@ export function PluginIslandProvider({ pluginId, page = false, ownerObjectId, ch
   const opened = useRef(new Set<string>());
   const owned = page ? opened.current : undefined;
   const adapter = useMemo(() => pluginIsland(island, pluginId, { owned, ownerObjectId }), [island, pluginId, owned, ownerObjectId]);
-  const navigation = useMemo<RendererResourceNavigation>(() => {
+  const navigation: RendererResourceNavigation = useMemo<RendererResourceNavigation>(() => {
     const locateResource = async (target: { sessionId: string; id: string }, options?: { focus?: boolean; expand?: boolean }): Promise<boolean> => {
       try {
         const read = await readResource(target);
@@ -244,6 +252,14 @@ export function PluginIslandProvider({ pluginId, page = false, ownerObjectId, ch
       if (!read.ok) throw Object.assign(new Error(read.error.message), read.error);
       return read.resource;
     },
+    async thumbnail(target, location, signal) {
+      const resolved = await navigation.resolve(target);
+      if (!resolved) return null;
+      signal.throwIfAborted();
+      const resource = resolved.ref;
+      const files = await registry.resource(resource.kind).locationFiles?.(location, { resource, calls, signal });
+      return files?.file ? previewThumbnail(locationSource(resource, files.file), signal) : null;
+    },
     async actions(target, location, options) {
       const read = await readResource(target);
       if (!read.ok) throw Object.assign(new Error(read.error.message), read.error);
@@ -254,7 +270,7 @@ export function PluginIslandProvider({ pluginId, page = false, ownerObjectId, ch
       if (descriptor.locationFiles) {
         const { file, hostPath } = await descriptor.locationFiles(location, { resource, calls });
         if (file) actions.push({ id: "save-file", label: commonMessages.saveFileAs, icon: <FileDown />,
-          run: async () => (await application.files.deliver(file.filename, { file: file.ref })) !== "cancelled" });
+          run: async () => (await application.files.deliver(file.filename, locationSource(resource, file))) !== "cancelled" });
         if (hostPath && !hostPath.directory && application.capabilities?.openLocalFile !== false)
           actions.push({ id: "open-system", label: commonMessages.openWithSystem, icon: <ExternalLink />, run: () => application.openLocalFile(hostPath.path) });
         if (hostPath && application.capabilities?.showLocalFile !== false)
@@ -291,7 +307,7 @@ export function PluginIslandProvider({ pluginId, page = false, ownerObjectId, ch
           toast.error(i18n.text(objectsMessages.resourceOpenUnsupported));
           return false;
         }
-        const opened = await descriptor.open(location, { ...options, resource, calls,
+        const opened = await descriptor.open(location, { ...options, resource, calls, content: resourceContent(resource),
           invoke: (contract, input, openOptions) => invokeWorkbenchAction(workbenches, resource, contract, input, openOptions),
           openChannel: contract => channels.open(contract, resource),
           locate: locateOptions => locateResource(target, { focus: locateOptions?.focus ?? options?.focus, expand: true }),

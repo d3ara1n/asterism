@@ -1,13 +1,13 @@
-import { AgentView } from "./data.ts";
-import { creationEntry, cardRenderer, useRendererObject, type RendererModule } from "@asterism-app/sdk/renderer";
-import { Bot } from "lucide-react";
+import { AgentView, ReadAgentAttachment } from "./data.ts";
+import { IslandPanel, creationEntry, cardRenderer, useRendererObject, type RendererModule } from "@asterism-app/sdk/renderer";
+import { Bot, File } from "lucide-react";
 import type { z } from "zod";
 
 import { contextRecallToolRenderer } from "./context-recall/view";
 import { agentStateToolRenderer } from "./self-state/view";
 import { updateStepsToolRenderer } from "./steps/view";
 import { commonMessages } from "../messages/common";
-import { Agent, builtin, CreateAgent } from "@asterism-app/builtin-api/contracts";
+import { Agent, builtin, CreateAgent, inputFileName } from "@asterism-app/builtin-api/contracts";
 import { agentUI } from "@asterism-app/builtin-api/renderer";
 import { Conversation, ConversationHeader } from "./conversation/Conversation";
 import { AgentInput } from "./creation";
@@ -21,10 +21,16 @@ import { sendToolRenderer } from "./send/view";
 import { waitToolRenderer } from "./wait/view";
 import { SkillReferences } from "../skills/references";
 import { createJumpOpener } from "../shared/resource-jump";
-import { parseAgentTurnLocation } from "./reference";
+import { ResourceLocationActions } from "@asterism-app/sdk/ui";
+import { AttachmentPreview } from "../shared/attachment-preview";
+import { FilePreview } from "../shared/attachments";
+import { previewKind } from "../shared/preview-kind";
+import { parseAgentTurnLocation, parseAttachmentLocation } from "./reference";
 import { agentIsland } from "./dynamic-island/AgentIsland";
 
 import { agentCard as appearance } from "../shared/card-appearance.ts";
+
+const openTurn = createJumpOpener(parseAgentTurnLocation);
 
 export default {
   resources: [{
@@ -33,7 +39,27 @@ export default {
     icon: <Bot size={16} />,
     card: appearance,
     dynamicIsland: agentIsland,
-    open: createJumpOpener(parseAgentTurnLocation),
+    async locationFiles(location, { resource, calls, signal }) {
+      const position = parseAttachmentLocation(location);
+      if (!position) return {};
+      const part = await calls.invoke(ReadAgentAttachment, position, { object: resource, signal });
+      return part ? { file: { content: part.file, filename: inputFileName(part) } } : {};
+    },
+    async open(location, context) {
+      const position = parseAttachmentLocation(location);
+      if (!position) return openTurn(location, context);
+      const { resource, calls, content, island, origin, focus } = context;
+      const part = await calls.invoke(ReadAgentAttachment, position, { object: resource });
+      if (!part) return false;
+      const name = inputFileName(part), kind = previewKind(part);
+      return island.open({
+        key: `attachment:${resource.sessionId}:${resource.id}:${location}`, label: name,
+        description: location, icon: <File size={16} />, size: "content", origin,
+        render: () => kind ? <AttachmentPreview part={part} content={content} kind={kind} island
+          actions={<ResourceLocationActions resource={resource} location={location} />} />
+          : <IslandPanel title={name}><FilePreview part={part} content={content} /></IslandPanel>,
+      }, { focus });
+    },
   }],
   cards: [cardRenderer(AgentView, {
     ...appearance,

@@ -22,6 +22,8 @@ export interface RendererResourceOpenOptions {
 export interface RendererResourceOpenContext extends RendererResourceOpenOptions {
   readonly resource: ResourceRef;
   readonly calls: RendererCalls;
+  /** Current execution-path content of the target resource. */
+  readonly content: import("./content-runtime.ts").ContentReader;
   readonly island: RendererIsland;
   /** Invoke a typed action directly on this resource without leaving the island context. */
   invoke<I, O extends Json>(contract: ActionContract<I, O>, input: NoInfer<I> & Json, options?: RendererInputOptions): Promise<RendererReceipt>;
@@ -54,6 +56,8 @@ export type RendererResourceLocationActions = (location: string, context: {
 export interface RendererResourceIdentity { readonly ref: ResourceRef; readonly title: string }
 
 export interface RendererResourceNavigation {
+  /** Read a bounded image thumbnail from a location file. Null means the location has no file. */
+  thumbnail(resource: Pick<ResourceRef, "sessionId" | "id">, location: string, signal: AbortSignal): Promise<Blob | null>;
   /** Read the resource's current identity and title at call time; null when the session or resource is absent. Other failures reject. */
   resolve(resource: Pick<ResourceRef, "sessionId" | "id">): Promise<RendererResourceIdentity | null>;
   /**

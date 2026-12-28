@@ -26,6 +26,7 @@ export interface ContextGroup {
   items: ModelItem[];
   first: number;
   last: number;
+  inputOrigins?: readonly (number | null)[];
   resultRecords?: ReadonlyMap<string, ExecutionEntry>;
   startRecord?: string | null;
 }
@@ -187,7 +188,10 @@ export function projectTimeline({ path, checkpoint }: AgentTimelineSnapshot, ind
   emit(null);
   for (const origin of after.keys()) if (origin !== null && !local.has(origin)) emit(origin);
   for (const [index, record] of path.entries()) {
-    if (record.kind === "input") groups.push({ first: index, last: index, items: [projectInputMessage(record.data)] });
+    if (record.kind === "input") {
+      const inputOrigins: (number | null)[] = [];
+      groups.push({ first: index, last: index, items: [projectInputMessage(record.data, inputOrigins)], inputOrigins });
+    }
     if (record.kind === "context" || record.kind === "background") groups.push({ first: index, last: index, items: [{ kind: "context", parts: [{ kind: "text", text: record.text }] }] });
     emit(record.id);
   }

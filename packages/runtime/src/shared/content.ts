@@ -29,7 +29,7 @@ export const contentCommandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("input.release"), scopeId: id, ref: contentRefSchema }),
   z.strictObject({ type: z.literal("input.retain"), scopeId: id, source, refs: z.array(contentRefSchema) }),
   z.strictObject({ type: z.literal("download.open"), input: fileInput, filename: z.string().min(1) }),
-  z.strictObject({ type: z.literal("preview.thumbnail"), id, input: stored }),
+  z.strictObject({ type: z.literal("preview.thumbnail"), id, input: fileInput }),
   z.strictObject({ type: z.literal("preview.open"), id,
     input: fileInput,
     mediaType: mediaTypeSchema.regex(/^(?:image\/|audio\/|video\/|application\/pdf$)/) }),

@@ -1,3 +1,4 @@
+import { migrateAttachmentRecall } from "./attachment-recall.ts";
 import { migrateExecutionMeasurements } from "./request-measurements.ts";
 import type { Json } from "@asterism-app/sdk/contracts";
 import type { PluginRecordMigration, PluginStorageDeclaration, RecordMigrationEntry } from "@asterism-app/sdk/runtime";
@@ -263,9 +264,9 @@ function migrateV8ToV9(contract: string, data: Json): Json {
 }
 
 export const agentToolHistoryStorage = {
-  kind: "records", id: "agent-tool-history", contracts: [execution, toolExecution], version: 9,
+  kind: "records", id: "agent-tool-history", contracts: [execution, toolExecution], version: 10,
   migrations: {
     1: migrateV1ToV2, 2: migrateV2ToV3, 3: migrateV3ToV4, 4: migrateV4ToV5, 5: migrateV5ToV6,
-    6: migrateExecutionMeasurements, 7: migrateV7ToV8, 8: migrateV8ToV9,
+    6: migrateExecutionMeasurements, 7: migrateV7ToV8, 8: migrateV8ToV9, 9: migrateAttachmentRecall,
   },
 } satisfies PluginStorageDeclaration;

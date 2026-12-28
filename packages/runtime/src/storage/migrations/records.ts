@@ -65,12 +65,20 @@ function migrateRecords(db: DatabaseSync, pluginId: string, scope: string, id: s
     } catch (error) { throw migrationError(id, `record ${row.id}`, error); }
   }
   if (typeof step === "function") {
+    const at = db.prepare("SELECT contract, payload FROM session_nodes WHERE session_id = ? ORDER BY seq LIMIT 1 OFFSET ?");
     const parent = db.prepare("SELECT parent_id FROM session_nodes WHERE session_id = ? AND id = ?");
     for (const row of ownedRows(db, pluginId, scope)) {
       const record = readRow(row);
       let data: Json;
       try {
         data = step(row.contract, record.payload.data, {
+          recordAt(sequence) {
+            if (!Number.isSafeInteger(sequence) || sequence < 1) return null;
+            const match = at.get(row.session_id, sequence - 1);
+            if (!match) return null;
+            const { source, data } = JSON.parse(match.payload as string);
+            return source?.plugin === pluginId ? { contract: match.contract as string, data } : null;
+          },
           parentId(recordId) {
             const match = parent.get(row.session_id, recordId);
             if (!match) throw new Error(`Record ${recordId} is not in this session.`);

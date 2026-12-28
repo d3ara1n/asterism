@@ -102,9 +102,12 @@ function bitmap(reply: Extract<ContentReply, { kind: "raster" }>) {
 }
 
 export async function thumbnail(content: ContentReader, ref: ContentRef, signal: AbortSignal) {
+  return previewThumbnail({ content, ref }, signal);
+}
+
+export async function previewThumbnail(source: PreviewSource, signal: AbortSignal) {
   const id = clientUuid();
-  const input = { source: await resolveSource(content), ref };
-  return bitmap(await previewRequest({ type: "preview.thumbnail", id, input },
+  return bitmap(await previewRequest({ type: "preview.thumbnail", id, input: await fileInput(source) },
     "raster", signal, { type: "preview.close", id }));
 }
 

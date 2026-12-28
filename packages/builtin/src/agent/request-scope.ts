@@ -1,4 +1,4 @@
-import type { ModelFilePart } from "@asterism-app/sdk/contracts";
+import type { AttachmentPosition, RecordedAttachment } from "./recorded-attachment.ts";
 import { PluginApiError, type ToolCaller } from "@asterism-app/sdk/runtime";
 import type { AgentIdentity, AgentToolContext } from "@asterism-app/builtin-api/runtime";
 import type { AgentContext } from "./context-projection.ts";
@@ -10,7 +10,7 @@ interface AgentRequest {
   state: AgentToolContext["state"];
   timeline: AgentContext;
   contextUsage: AgentToolContext["contextUsage"];
-  removed: ReadonlyMap<string, ModelFilePart>;
+  removed: readonly RecordedAttachment[];
 }
 
 export class AgentRequests {
@@ -22,10 +22,10 @@ export class AgentRequests {
     return request;
   }
 
-  recallAttachment({ executionId: requestId }: Pick<ToolCaller, "executionId">, ref: string) {
+  recallAttachment({ executionId: requestId }: Pick<ToolCaller, "executionId">, { record, part }: AttachmentPosition) {
     if (!requestId) return undefined;
-    const part = this.active.get(requestId)?.removed.get(ref);
-    return part ? { ref, attachment: structuredClone(part) } : undefined;
+    const match = this.active.get(requestId)?.removed.find(entry => entry.record === record && entry.part === part);
+    return match && structuredClone(match);
   }
 
   current({ executionId: requestId }: Pick<ToolCaller, "executionId">): AgentToolContext | undefined {

@@ -28,6 +28,12 @@ Drop a file from your device onto the composer to attach its contents. To point 
 
 Moving a conversation to a different model can change how earlier attachments are used. The Agent can send supported media directly. For unsupported or individually oversized message attachments it prepares local paths the Agent can open through a Directory resource. A path by itself does not mean the model has read the file. Changing models does not change the original attachments in history.
 
+### Images in replies
+
+Ask the Agent to show a screenshot or an uploaded image in its reply. Select the image to open the viewer, zoom in or save a copy. An image from a saved attachment shows what was captured, even after a browser tab closes. A Directory image reads the current file, so opening it later can show a different version.
+
+A plain link opens the source on request. An embedded image loads a thumbnail when the reply finishes. If the source is unavailable or cannot be previewed, the reply shows a link instead. Displaying an image does not itself send the image to the model.
+
 ### Running work is broader than a model response
 
 An Agent remains active through its task, including waiting for tools or answers, retry delays, and automatic context maintenance. A pause in streaming is not by itself evidence that execution has ended. Stopping requests cancellation; the activity remains until the task and its cleanup have settled. Cancellation does not imply that the Agent needs your attention or that completed external effects were undone.

@@ -8,7 +8,8 @@ import { SubagentPool } from "../subagents/contract.ts";
 import { CreateTerminal } from "../terminal/contract.ts";
 import { WebResource } from "../web/contract.ts";
 import { createWorkProjection } from "./work-projection.ts";
-import { AgentView, AgentSelection, AgentDrafts, PredictAgentInput, SummarizeIslandNotice, ReadAgentProfiles, AttachAgentDirectories, type AgentProfile } from "./data.ts";
+import { recordedAttachment } from "./recorded-attachment.ts";
+import { ReadAgentAttachment, AgentView, AgentSelection, AgentDrafts, PredictAgentInput, SummarizeIslandNotice, ReadAgentProfiles, AttachAgentDirectories, type AgentProfile } from "./data.ts";
 import { defineModule, implementResource, implementCreation, implementAction, implementCall, implementEntry, implementHeadlessCommand, PluginApiError, type ObjectReader, type ResourceRef } from "@asterism-app/sdk/runtime";
 import { agentCreations, registerAgentServices, type AgentServices } from "@asterism-app/builtin-api/runtime";
 import {
@@ -43,7 +44,7 @@ export function createAgentModule(runtime: AgentRuntime) {
   return defineModule(plugin => {
     const projectMessages = createWorkProjection(plugin);
     const { prepareRequest, requests, usage, userAgent } = runtime;
-    const systemPrompt = (agent: Parameters<typeof prepareRequest.estimate>[0]) => prepareRequest.estimate(agent).system;
+    const systemPrompt = (...args: Parameters<typeof prepareRequest.estimate>) => prepareRequest.estimate(...args).system;
     const selection = createSelection({ agents: () => builtinConfiguration(plugin).agents, roles: () => builtinConfiguration(plugin).roles });
     const utility = { models: plugin.languageModels, userAgent, usage,
       utility: () => resolveRoleTarget(builtinConfiguration(plugin).roles, "utility") };
@@ -97,7 +98,10 @@ export function createAgentModule(runtime: AgentRuntime) {
       };
     };
     return {
-      calls: [implementCall(SummarizeIslandNotice, async (_, { object, signal }) => {
+      calls: [implementCall(ReadAgentAttachment, async (position, { object }) => {
+        const agent = agentObject(object.ref);
+        return recordedAttachment(agent.session.snapshot(), agent.ref.id, position);
+      }), implementCall(SummarizeIslandNotice, async (_, { object, signal }) => {
         await controller.islandSummaries.request(agentObject(object.ref), signal, utility);
         return null;
       }), implementCall(ReadAgentProfiles, async ({ sessionId, name }) => {
@@ -340,7 +344,7 @@ export function createAgentModule(runtime: AgentRuntime) {
             ...(profile.model ? { model: profile.model } : {}),
             ...(profile.thinking ? { thinking: profile.thinking } : {}),
             state: profile.state,
-            reference: "Turn reference URLs use location turns/<input_record_id>.",
+            reference: "Turn references use turns/<input_record_id>. Stored file attachments use records/<record>/parts/<part> with one-based session sequence and saved part position.",
           };
         },
         actions: [

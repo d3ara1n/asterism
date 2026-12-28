@@ -81,7 +81,7 @@ export function createAgentEngine(runtime: AgentRuntime, env: AgentEnvironment) 
     const { context: current, parentId, initialTurn } = timeline.snapshot(info);
     const context = through === undefined ? current : contextThrough(current, through);
     const transforms = runtime.transforms?.();
-    const prepared = await runtime.prepareRequest.forRequest(agent, linked, signal);
+    const prepared = await runtime.prepareRequest.forRequest(agent, linked, env, signal);
     const base = { system: prepared.system, userAgent: runtime.userAgent, conversationId: `${access.sessionId}:${timelineId}`,
       checkpoint: nativeCheckpoint(context) };
     const messagesFor = async (plan: MaintenancePlan | { kind: "work" | "prediction" }) => {
@@ -89,7 +89,7 @@ export function createAgentEngine(runtime: AgentRuntime, env: AgentEnvironment) 
       const segment = compacting ? { ...context, groups: context.groups.slice(0, plan.read) } : context;
       const projected = projectWork(segment, access.sessionId, timelineId, transforms ? initialTurn() : 0,
         transforms, plan.kind === "pruning" ? plan.targets : undefined);
-      if (compacting) return { messages: describeAttachments(projected.map(({ item }) => item)), removed: new Map() };
+      if (compacting) return { messages: describeAttachments(projected), removed: [] };
       // Generation-only streams share the declarations but never dispatch a tool batch.
       const canRecall = plan.kind === "work" && scope.declarations.some(tool => tool.name === "context_recall");
       return runtime.projectAttachments(projected, access.sessionId, content, info?.capabilities.inputModalities ?? [], canRecall, signal);

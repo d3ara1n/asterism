@@ -12,3 +12,10 @@ export function formatAgentTurnReference(agentId: string, recordId: string, titl
   const label = snippet ? `${title}: ${snippet}` : title;
   return referenceMarkdown(label, resourceUrl(agentId, agentTurnLocation(recordId)));
 }
+
+export function parseAttachmentLocation(location: string) {
+  const match = /^records\/([1-9]\d*)\/parts\/([1-9]\d*)$/u.exec(location);
+  if (!match) return null;
+  const record = Number(match[1]), part = Number(match[2]);
+  return Number.isSafeInteger(record) && Number.isSafeInteger(part) ? { record, part } : null;
+}

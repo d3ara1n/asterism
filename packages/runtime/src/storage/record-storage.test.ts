@@ -393,3 +393,35 @@ it("upgrades format 39 version tables and baselines legacy null membership on fi
   expect(await prepare(root, { ...declaration, contracts: [contract, `${owner}/extra`] }))
     .toMatchObject({ ok: true, plugins: [{ id: owner, error: expect.stringContaining("changed contracts at version 2") }] });
 });
+
+it("resolves v9 recall positions in session order, counting neither sender markup nor FileRef descriptions as stored parts", async () => {
+  const root = setup(), builtin = "asterism.builtin";
+  const previous = { ...agentToolHistoryStorage, version: 9 };
+  const db = openDatabase(root, { declarations: new Map([[builtin, [previous]]]), failures: new Map() });
+  const tree = new SessionTree(db), session = tree.create("Local"), other = tree.create("Other");
+  add(tree, other, "Unrelated");
+  add(tree, session, "Another writer");
+  const attachment = { kind: "file", mediaType: "image/png", file: { "$asterism.content": "3684ddbf-8ef5-4f42-aec5-202eb28fb5db" },
+    ref: { source: { sessionId: session, id: "dir", kind: "asterism.builtin/directory" }, locator: { path: "a.png" } } };
+  add(tree, session, { sender: { kind: "agent" }, parts: [attachment, { kind: "text", text: "Repeat" }, attachment] },
+    `${builtin}/agent.input-message`, builtin);
+  const input = (ref: string) => ({ kind: "toolcall", name: "context_recall", input: { kind: "structured", value: { ref } } });
+  const recall = add(tree, session, { input: input("A2.6"), output: {
+    kind: "succeeded", data: { ref: "A2.6", attachment },
+    model: [{ kind: "text", text: '<recalled-attachment ref="A2.6"/>' }, attachment],
+  } }, `${builtin}/agent.tool-execution`, builtin);
+  const pending = add(tree, session, { type: "block", block: input("A3.2") }, `${builtin}/agent.execution`, builtin);
+  db.close();
+
+  expect(await prepare(root, agentToolHistoryStorage, builtin)).toEqual({ ok: true, plugins: [] });
+  const prepared = openDatabase(root);
+  try {
+    const view = new SessionTree(prepared);
+    expect(view.node(session, recall.id)?.data).toMatchObject({
+      input: { input: { value: { record: 2, part: 3 } } },
+      output: { data: { record: 2, part: 3, attachment },
+        model: [{ text: '<recalled-attachment record="2" part="3"/>' }, attachment] },
+    });
+    expect(view.node(session, pending.id)?.data).toMatchObject({ block: { input: { value: { record: 3, part: 2 } } } });
+  } finally { prepared.close(); }
+});

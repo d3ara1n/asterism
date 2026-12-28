@@ -22,11 +22,7 @@ export function createRun(id: string, object: ObjectExecutor, plugin: PluginCont
     publishProgress: true, progressGroup: id,
     select() {
       const current = object.get(ReactorSettings)!.selection;
-      const role = selection.agent(current);
-      const systemPrompt = [role.systemPrompt,
-        "This Reactor run handles one input independently. Later inputs start separate runs. The final output is a short local account of the work; sending a reply to the source is a separate tool action.",
-      ].filter(Boolean).join("\n\n");
-      return { agent: { ...role, systemPrompt }, target: selection.target(current), interactive: false };
+      return { agent: selection.agent(current), target: selection.target(current), interactive: false };
     },
     observeLinks(linked) {
       const changes = observe(linked);

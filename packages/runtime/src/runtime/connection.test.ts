@@ -267,6 +267,26 @@ describe("RendererConnection content transfer isolation", () => {
     } finally { provider.mockRestore(); await transfer.close(); await service.close(); }
   });
 
+  it("releases the provider snapshot after a location thumbnail without exposing the original", async () => {
+    const service = fixture();
+    const provider = vi.spyOn(service.sessions, "openFile").mockImplementation(async function* () { yield Uint8Array.of(8, 9); });
+    let path = "";
+    const transfer = new ContentTransferService(service.sessions, "first", async request => {
+      path = request.path;
+      expect(readFileSync(path)).toEqual(Buffer.from([8, 9]));
+      return { kind: "raster", bytes: Uint8Array.of(7), mediaType: "image/png", pages: 1 };
+    });
+    try {
+      const file = { source: { sessionId: "s", id: "image", kind: Item.kind }, locator: "image" };
+      const id = randomUUID();
+      expect(await transfer.execute({ type: "preview.thumbnail", id, input: { file } }))
+        .toMatchObject({ kind: "raster", bytes: Uint8Array.of(7) });
+      expect(transfer.mediaSource(id)).toBeUndefined();
+      service.sessions.content.collect();
+      expect(existsSync(path)).toBe(false);
+    } finally { provider.mockRestore(); await transfer.close(); await service.close(); }
+  });
+
   it("stops a referenced image at the first over-limit chunk without asking the decoder", async () => {
     const service = fixture();
     let closed = false;

@@ -135,10 +135,10 @@ export interface ResourceDescription {
   referenceTargets?: ReferenceTargetProvider;
   /** Additional user actions for a location, independent of its in-app preview format. The ID "open" is reserved for the host. */
   actions?: RendererResourceLocationActions;
-  /** Describe file actions for a location. The host offers delivery to the current device for a file reference
-   * and OS actions when the client shell can open runtime paths. Omit either field when inapplicable. */
-  locationFiles?(location: string, context: { resource: ResourceRef; calls: RendererCalls }): Promise<{
-    file?: { ref: import("./files.ts").FileRef; filename: string };
+  /** The host can deliver or thumbnail a location file. Stored content uses the target resource's current path.
+   * Host paths offer OS actions on clients that can access them. */
+  locationFiles?(location: string, context: { resource: ResourceRef; calls: RendererCalls; signal?: AbortSignal }): Promise<{
+    file?: { ref: import("./files.ts").FileRef; filename: string } | { content: import("./content.ts").ContentRef; filename: string };
     hostPath?: { path: string; directory: boolean };
   }>;
 }

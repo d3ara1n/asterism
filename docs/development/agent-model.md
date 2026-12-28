@@ -34,6 +34,8 @@ A resource reference locates the access owner and attributes resource operations
 - Use **`turnId`** to relate requests for one piece of work. A continuing Agent uses its turn-opening input record. A single-turn execution can reuse its run ID because no second turn can start there.
 - The SDK's **`caller.executionId`** is an opaque binding. Builtin allocates it for one work request and keeps the captured context available through that response's tool batch, including script calls. A new request gets a new binding even when the turn is unchanged. It is not a persistent lookup key. The separate provider-facing `conversationId` supports [request affinity](plugin-sdk.md); its name does not imply a continuing workbench conversation.
 
+The model receives an `identity` block after the prepared instructions, context and skill catalog. Its body explains the execution kind independently of the configured role, even when the role has no instructions. An Agent or Reactor has a `resource-id`; a subagent has a pool-local `task-id` rather than a resource ID. The general reference rules describe resource-specific locations, including [stored Agent attachments](content.md#image-and-document-costs). Identity is a runtime fact, not a new resource link.
+
 For example, a tool identifying the task that issued a call needs the pool and task ID. A context transform distinguishing that task's messages from a sibling's needs the session and timeline ID. A tool reading the timeline captured for a request needs the active request binding.
 
 ## History, execution timeline and model context

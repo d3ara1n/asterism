@@ -9,8 +9,8 @@ import { contextRecallArgs, ContextRecallResult, type ContextRecallData } from "
 function Header({ args, result }: ToolRenderProps<ContextRecallData>) {
   const i18n = useI18n();
   const data = result?.data;
-  const ref = data?.ref ?? contextRecallArgs.safeParse(args).data?.ref;
-  return <ToolHeader label={i18n.text(messages.attachment)} subject={data ? inputFileName(data.attachment) : undefined} meta={ref} />;
+  const position = data ?? contextRecallArgs.safeParse(args).data;
+  return <ToolHeader label={i18n.text(messages.attachment)} subject={data ? inputFileName(data.attachment) : undefined} meta={position && `#${position.record} · ${position.part}`} />;
 }
 
 function Body({ result }: ToolResultRenderProps<ContextRecallData>) {

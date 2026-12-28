@@ -101,8 +101,8 @@ export default {
   prepare: prepareCodeView,
   resources: [{ kind: Directory.kind, label: filesystemMessages.directory, icon: <Folder size={16} />, card: appearance, referenceTargets: fileReferenceProvider(SearchDirectoryReferences),
     open: (location, context) => openDirectoryFile(directoryFileLocation(location), context),
-    async locationFiles(location, { resource, calls }) {
-      const { path, directory, filename } = await calls.invoke(ResolveDirectoryLocation, { path: location }, { object: resource });
+    async locationFiles(location, { resource, calls, signal }) {
+      const { path, directory, filename } = await calls.invoke(ResolveDirectoryLocation, { path: location }, { object: resource, signal });
       return { hostPath: { path, directory }, ...(filename ? { file: { filename, ref: { source: resource, locator: { path: location } } } } : {}) };
     },
   }],

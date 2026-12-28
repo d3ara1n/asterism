@@ -26,8 +26,8 @@ function Player({ kind, name, url, onError }: {
 }
 
 /** Mounted only by an explicit open. A dialog or island keeps the same source while its opener rerenders. */
-export function AttachmentPreview({ part, content, kind, island = false }: {
-  part: InputFile; content: ContentReader; kind: PreviewKind; island?: boolean;
+export function AttachmentPreview({ part, content, kind, island = false, actions }: {
+  part: InputFile; content: ContentReader; kind: PreviewKind; island?: boolean; actions?: ReactNode;
 }) {
   const { files } = useRendererApplication();
   const [source] = useState<PreviewSource>(() => part.kind === "file"
@@ -37,13 +37,13 @@ export function AttachmentPreview({ part, content, kind, island = false }: {
   const load = useCallback((signal: AbortSignal) => files.preview(source, mediaType!, signal), [files, source, mediaType]);
   const { value, error, fail } = usePreview(kind === "pdf" ? null : load);
   const panel = (body: ReactNode) => island
-    ? <IslandPanel title={name} description={part.filename ? mediaType : undefined} layout="fill">{body}</IslandPanel>
+    ? <IslandPanel title={name} action={actions} description={part.filename ? mediaType : undefined} layout="fill">{body}</IslandPanel>
     : body;
   if (kind === "pdf") return panel(<PdfPreview source={source} />);
   if (!value) return panel(<PreviewStatus error={error} />);
   if (kind === "image") {
     return island ? <Suspense fallback={panel(<PreviewStatus />)}>
-      <ImageViewer title={name} mediaType={mediaType!} src={value.url} onError={fail} />
+      <ImageViewer title={name} actions={actions} mediaType={mediaType!} src={value.url} onError={fail} />
     </Suspense> : <img src={value.url} alt={name} className={styles.previewImage} onError={fail} />;
   }
   return panel(<Player kind={kind} name={name} url={value.url} onError={fail} />);

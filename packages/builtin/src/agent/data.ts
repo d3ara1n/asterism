@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineAction, defineCall } from "@asterism-app/sdk/contracts";
+import { defineAction, defineCall, modelInputPartSchema } from "@asterism-app/sdk/contracts";
 import { Agent, builtin, agentSelectionSchema } from "@asterism-app/builtin-api/contracts";
 import { agentExecutionStateSchema } from "./state.ts";
 import { agentDraftSchema } from "./drafts-contract.ts";
@@ -20,6 +20,11 @@ export const agentProfileSchema = z.strictObject({
   linkedCount: z.number().int().nonnegative(),
 });
 export type AgentProfile = z.infer<typeof agentProfileSchema>;
+export const ReadAgentAttachment = defineCall(builtin.name("agent.read-attachment"), {
+  scope: "object",
+  input: z.strictObject({ record: z.number().int().positive(), part: z.number().int().positive() }),
+  output: modelInputPartSchema.options[1].nullable(),
+});
 export const ReadAgentProfiles = defineCall(builtin.name("agent.profiles"), {
   scope: "plugin",
   input: z.strictObject({ sessionId: z.string().min(1), name: z.string().min(1) }),

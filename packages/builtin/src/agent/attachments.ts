@@ -3,6 +3,7 @@ import { mkdir, readdir, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { ModelFilePart, ModelInputPart, ModelItem, ModelMediaModality } from "@asterism-app/sdk/contracts";
 import type { ContentReader, PluginContext } from "@asterism-app/sdk/runtime";
+import type { AttachmentPosition, RecordedAttachment } from "./recorded-attachment.ts";
 import type { WorkItem } from "./work-projection.ts";
 import { escapeAttribute, escapeText } from "./input-message.ts";
 import { saveFileContent } from "../filesystem/save.ts";
@@ -13,15 +14,19 @@ const budgetReason = "The cumulative attachment size exceeded the 8 MiB model in
 
 const key = (value: string) => createHash("sha256").update(value).digest("hex");
 const safeName = (name: string) => name.split(/[\\/]/u).at(-1)?.replace(/[<>:"|?*\x00-\x1f]/gu, "_").replace(/^[. ]+|[. ]+$/gu, "").slice(-60) || "attachment";
-const attachmentText = (metadata: object) => ({ kind: "text" as const, text: `<attachment>${escapeText(JSON.stringify(metadata))}</attachment>` });
+function attributes(position?: AttachmentPosition) {
+  return position ? ` record="${position.record}" part="${position.part}"` : "";
+}
+const attachmentText = (metadata: object, attrs: string) =>
+  ({ kind: "text" as const, text: `<attachment${attrs}>${escapeText(JSON.stringify(metadata))}</attachment>` });
 
 /** Compaction has no tools to consume a local copy. Keep the attachment's position without opening its contents. */
-export function describeAttachments(messages: readonly ModelItem[]): ModelItem[] {
-  const describe = (part: ModelInputPart) => part.kind === "file"
-    ? attachmentText({ filename: part.filename ?? "attachment", mediaType: part.mediaType, size: part.size,
-      reason: "Context compaction uses attachment descriptions." })
-    : part;
-  return messages.map(item => {
+export function describeAttachments(items: readonly WorkItem[]): ModelItem[] {
+  return items.map(({ item, positions }) => {
+    const describe = (part: ModelInputPart, index: number) => part.kind === "file"
+      ? attachmentText({ filename: part.filename ?? "attachment", mediaType: part.mediaType, size: part.size,
+        reason: "Context compaction uses attachment descriptions." }, attributes(positions?.[index]))
+      : part;
     if (item.kind === "output") return item;
     if (item.kind === "result") return { ...item, outcome: { ...item.outcome, model: item.outcome.model.map(describe) } };
     return { ...item, parts: item.parts.map(describe) };
@@ -50,10 +55,11 @@ export function createAttachmentProjection(root: string, log?: Pick<PluginContex
       sizes.set(id, size);
       return size;
     };
-    const removed = new Map<string, ModelFilePart>();
+    const removed: RecordedAttachment[] = [];
     let remaining = ATTACHMENT_BUDGET;
-    const projectFile = async (part: ModelFilePart, toolResult: boolean, ref?: string): Promise<ModelInputPart> => {
+    const projectFile = async (part: ModelFilePart, toolResult: boolean, position?: AttachmentPosition): Promise<ModelInputPart> => {
       signal.throwIfAborted();
+      const attrs = attributes(position);
       const filename = part.filename ?? "attachment";
       const mediaType = part.mediaType;
       const modality = modelMediaModality(mediaType, toolResult);
@@ -61,21 +67,21 @@ export function createAttachmentProjection(root: string, log?: Pick<PluginContex
         : !modalities.includes(modality) ? `The current model is not configured for ${modality} input.` : undefined;
       let size = part.size;
       let phase: "size" | "copy" = "size";
-      if (toolResult && reason) return attachmentText({ filename, mediaType, size, reason });
+      if (toolResult && reason) return attachmentText({ filename, mediaType, size, reason }, attrs);
       try {
         const measured = await sizeOf(part);
         if (!reason && measured <= MAX_INLINE_FILE_BYTES) {
           // Count each occurrence, even when identical bytes share a content ID. Keep a contiguous newest suffix.
           remaining -= measured;
           if (remaining >= 0) return part;
-          if (!canRecall || !ref) return attachmentText({ filename, mediaType, size: measured, reason: budgetReason });
-          removed.set(ref, part);
-          return { kind: "text", text: `<removed-attachment ref="${ref}" filename="${escapeAttribute(filename)}" media-type="${escapeAttribute(mediaType)}" size="${measured}">${budgetReason}</removed-attachment>` };
+          if (!canRecall || !position) return attachmentText({ filename, mediaType, size: measured, reason: budgetReason }, attrs);
+          removed.push({ ...position, attachment: part });
+          return { kind: "text", text: `<removed-attachment${attrs} filename="${escapeAttribute(filename)}" media-type="${escapeAttribute(mediaType)}" size="${measured}">${budgetReason}</removed-attachment>` };
         }
         reason ??= "The file exceeds the 8 MiB native input limit.";
         // A streaming size probe can stop at the limit rather than report the full length.
         if (content.size || measured <= MAX_INLINE_FILE_BYTES) size = measured;
-        if (toolResult) return attachmentText({ filename, mediaType, size, reason });
+        if (toolResult) return attachmentText({ filename, mediaType, size, reason }, attrs);
         phase = "copy";
         const id = part.file["$asterism.content"];
         const path = join(sessionRoot, key(id), `file-${safeName(filename)}`);
@@ -88,7 +94,7 @@ export function createAttachmentProjection(root: string, log?: Pick<PluginContex
           size = await saveFileContent(path, content.open(part.file), signal);
           sizes.set(id, size);
         }
-        return attachmentText({ filename, mediaType, size, reason, path });
+        return attachmentText({ filename, mediaType, size, reason, path }, attrs);
       } catch (error) {
         signal.throwIfAborted();
         const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
@@ -96,18 +102,24 @@ export function createAttachmentProjection(root: string, log?: Pick<PluginContex
           : code === "ENOSPC" ? "There is not enough disk space to prepare a local copy of the attachment."
           : "A local copy of the attachment could not be prepared.";
         log?.error(message, error);
-        return attachmentText({ filename, mediaType, size, reason, error: message });
+        return attachmentText({ filename, mediaType, size, reason, error: message }, attrs);
       }
     };
     const messages = new Array<ModelItem>(items.length);
     for (let i = items.length - 1; i >= 0; i--) {
-      const { item, attachmentRefs } = items[i]!;
+      const { item, positions } = items[i]!;
       if (item.kind === "output") { messages[i] = item; continue; }
       const toolResult = item.kind === "result";
       const parts = [...(toolResult ? item.outcome.model : item.parts)];
       for (let j = parts.length - 1; j >= 0; j--) {
         const part = parts[j]!;
-        if (part.kind === "file") parts[j] = await projectFile(part, toolResult, attachmentRefs?.[j]);
+        if (part.kind !== "file") continue;
+        const position = positions?.[j];
+        parts[j] = await projectFile(part, toolResult, position);
+        if (parts[j].kind === "file" && position) {
+          const details = ` filename="${escapeAttribute(part.filename ?? "attachment")}" media-type="${escapeAttribute(part.mediaType)}"`;
+          parts.splice(j, 0, { kind: "text", text: `<attachment${attributes(position)}${details}/>` });
+        }
       }
       messages[i] = toolResult ? { ...item, outcome: { ...item.outcome, model: parts } } : { ...item, parts };
     }

@@ -18,7 +18,7 @@ function writeInput(input: SubmitAgentInputData, object: ObjectReader, writer: O
 }
 
 /** Resource actions accept inputs independently and share model preflight checks; submission identity and persistence form one atomic acceptance. */
-export function createAdmission(deps: { selection: AgentSelectionService; models: LanguageModelServices; running(object: ObjectReader): boolean; projectMessages: WorkMessages; systemPrompt: (agent: Pick<AgentConfiguration, "id" | "systemPrompt">) => SystemPrompt }) {
+export function createAdmission(deps: { selection: AgentSelectionService; models: LanguageModelServices; running(object: ObjectReader): boolean; projectMessages: WorkMessages; systemPrompt: (agent: Pick<AgentConfiguration, "id" | "systemPrompt">, resourceId: string) => SystemPrompt }) {
   const checkBusy = (object: ObjectReader, requireIdle: boolean) => {
     const running = deps.running(object);
     if (running && requireIdle) throw new PluginApiError("conflict", "This agent is running. Cancel or wait for it to finish.");
@@ -37,7 +37,7 @@ export function createAdmission(deps: { selection: AgentSelectionService; models
     const context = projectAgentContext(snapshot, object.ref.id, info);
     const messages = deps.projectMessages(snapshot, object.ref.id, context, !!input);
     if (input) messages.push(projectInputMessage(input));
-    await deps.models.validate({ target, checkpoint: nativeCheckpoint(context), system: deps.systemPrompt(agent), messages, signal }, { content });
+    await deps.models.validate({ target, checkpoint: nativeCheckpoint(context), system: deps.systemPrompt(agent, object.ref.id), messages, signal }, { content });
   };
   return {
     acceptInitial(input: SubmitAgentInputData, object: ObjectInitializer) {

@@ -117,18 +117,20 @@ it("counts repeated files at each position and evicts a prefix across input and 
     read: async () => { throw Error("Unexpected read"); }, async *open() { throw Error("Unexpected stream"); },
   };
   const { messages, removed } = await project([
-    { item: { kind: "input", parts: [small, text, pdf, image] }, attachmentRefs: ["A5.1", undefined, "A5.3", "A5.4"] },
+    { item: { kind: "input", parts: [small, text, pdf, image] }, positions: [{ record: 5, part: 1 }, undefined, { record: 5, part: 3 }, { record: 5, part: 4 }] },
     { item: { kind: "result", name: "see", callId: "repeat", outcome: { kind: "succeeded", data: null,
-      model: [image, file(4, "video/mp4", "unsupported.mp4")] } }, attachmentRefs: ["A8.1", "A8.2"] },
+      model: [image, file(4, "video/mp4", "unsupported.mp4")] } }, positions: [{ record: 8, part: 1 }, { record: 8, part: 2 }] },
   ], "s1", content, ["document", "audio", "image"], true, new AbortController().signal);
   expect(messages).toMatchObject([
-    { parts: [{ text: expect.stringContaining('ref="A5.1"') }, text, { text: expect.stringContaining('filename="a&amp;&quot;b.pdf"') }, image] },
-    { outcome: { model: [image, { text: expect.stringContaining("not configured") }] } },
+    { parts: [{ text: expect.stringContaining('record="5" part="1"') }, text, { text: expect.stringContaining('filename="a&amp;&quot;b.pdf"') },
+      { text: expect.stringContaining('record="5" part="4"') }, image] },
+    { outcome: { model: [{ text: expect.stringContaining('record="8" part="1"') }, image, { text: expect.stringContaining("not configured") }] } },
   ]);
-  expect(removed).toEqual(new Map([["A5.1", small], ["A5.3", pdf]]));
+  expect(removed).toEqual(expect.arrayContaining([{ record: 5, part: 1, attachment: small }, { record: 5, part: 3, attachment: pdf }]));
+  expect(removed).toHaveLength(2);
 });
 
-it("keeps the attachment budget and pruning target without issuing lookup refs when tools cannot run", async () => {
+it("keeps the attachment budget and pruning target without enabling recall when tools cannot run", async () => {
   const project = createAttachmentProjection(await temporaryDirectory());
   const marker = { kind: "text", text: '<tool-record id="T2"/>' } as const;
   const image = file(1, "image/webp", "screen.webp");
@@ -138,13 +140,13 @@ it("keeps the attachment budget and pruning target without issuing lookup refs w
   };
   const { messages, removed } = await project([
     { item: { kind: "result", name: "see", callId: "first", outcome: { kind: "succeeded", data: null,
-      model: [marker, image] } }, attachmentRefs: [undefined, "A2.1"] },
-    { item: { kind: "input", parts: [image] }, attachmentRefs: ["A3.1"] },
+      model: [marker, image] } }, positions: [undefined, { record: 2, part: 1 }] },
+    { item: { kind: "input", parts: [image] }, positions: [{ record: 3, part: 1 }] },
   ], "s1", content, ["image"], false, new AbortController().signal);
   expect(messages).toMatchObject([
     { outcome: { model: [marker, { kind: "text", text: expect.stringContaining("8 MiB") }] } },
-    { parts: [image] },
+    { parts: [{ text: expect.stringContaining('record="3" part="1"') }, image] },
   ]);
-  expect(JSON.stringify(messages)).not.toContain("A2.1");
-  expect(removed.size).toBe(0);
+  expect(JSON.stringify(messages)).not.toContain("removed-attachment");
+  expect(removed).toHaveLength(0);
 });

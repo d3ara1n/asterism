@@ -11,6 +11,8 @@ import { markdownMessages } from "../messages/markdown";
 import { CustomFence, frameCode, FramedCode, Tabs } from "./code";
 import { Chart, fileControls, FileViewButton, Pre } from "./controls";
 import { Diagram } from "./diagram";
+import { parseResourceUrl } from "@asterism-app/sdk/contracts";
+import { ResourceImage } from "./resource-image";
 import { MarkdownLink } from "./link";
 import { blockComponents, createMessageParser } from "./options";
 import { scopedAnchors } from "./anchors";
@@ -45,7 +47,10 @@ const components: MarkdownDocumentProps["components"] = {
   FootnoteLabel: ({ id }: { id: string }) => <h2 id={id} className="sr-only">{useI18n().text(markdownMessages.markdownFootnotes)}</h2>,
   a: MarkdownLink,
   img: ({ src, alt, title }: ComponentProps<"img">) => {
-    const url = typeof src === "string" ? externalWebUrl(src) : null;
+    if (typeof src !== "string") return <span>{alt}</span>;
+    const address = parseResourceUrl(src);
+    if (address) return <ResourceImage key={src} href={src} address={address} alt={alt ?? ""} title={title} />;
+    const url = externalWebUrl(src);
     return url ? <MarkdownImage key={url} src={url} alt={alt ?? ""} title={title} /> : <span>{alt}</span>;
   },
   table: (props: ComponentProps<"table">) => <div className="markdown-table"><table {...props} /></div>,

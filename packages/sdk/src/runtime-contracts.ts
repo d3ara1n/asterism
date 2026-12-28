@@ -244,6 +244,9 @@ export interface RecordMigrationEntry {
   readonly data: Json;
 }
 export interface RecordMigrationContext {
+  /** Read this plugin's record at a one-based session append position. Other writers and absent positions return null.
+   * Data reflects completed conversions at the point of the read. */
+  recordAt(sequence: number): RecordMigrationEntry | null;
   /** Parent on the record's branch in this session. A root has no parent; an unknown ID raises an error. */
   parentId(recordId: string): string | null;
 }
