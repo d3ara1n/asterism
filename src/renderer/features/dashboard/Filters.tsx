@@ -1,7 +1,10 @@
 import { useMemo } from "react";
 import { Check, ListFilter, X } from "lucide-react";
 import type { UiMessage } from "@asterism-app/sdk/contracts";
+import { Badge } from "@asterism-app/ui/ui/badge";
 import { Button } from "@asterism-app/ui/ui/button";
+import { CountBadge } from "@asterism-app/ui/ui/count-badge";
+import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@asterism-app/ui/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@asterism-app/ui/ui/popover";
 import { cn } from "@asterism-app/ui/utils";
@@ -92,18 +95,18 @@ export function FilterPicker({ model, facets, filters, labels }: {
   return <Popover>
     <PopoverTrigger asChild>
       <Button variant={applied.length ? "selected" : "ghost"} size="sm" aria-label={i18n.text(msg.filter)}>
-        <ListFilter />{i18n.text(msg.filter)}{applied.length > 0 && <span className="rounded bg-foreground/10 px-1 text-xs tabular-nums">{applied.length}</span>}
+        <ListFilter />{i18n.text(msg.filter)}{applied.length > 0 && <CountBadge count={applied.length} className="bg-foreground/10 text-inherit" />}
       </Button>
     </PopoverTrigger>
     <PopoverContent align="end" className="w-80 p-0" motionPreset="command">
       <Command>
         <CommandInput placeholder={i18n.text(msg.search)} />
         {applied.length > 0 && <div className="flex flex-wrap items-center gap-1 border-b px-2 py-1.5">
-          {applied.map(row => <span key={row.key} className="inline-flex h-6 max-w-64 items-center gap-1 rounded-md bg-secondary pr-0.5 pl-2 text-xs text-secondary-foreground">
+          {applied.map(row => <Badge key={row.key} variant="secondary" className="max-w-64 overflow-visible py-0 pr-0.5 font-normal">
             <span className="min-w-0 truncate">{row.text}</span>
-            <button type="button" aria-label={i18n.formatMessage(msg.removeFilter, { name: row.text })} onClick={() => model.removeFilter(row.key)}
-              className="flex size-5 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"><X className="size-3" /></button>
-          </span>)}
+            <IconButton type="button" size="icon-xs" label={i18n.formatMessage(msg.removeFilter, { name: row.text })}
+              onClick={() => model.removeFilter(row.key)} className="rounded-full text-muted-foreground"><X /></IconButton>
+          </Badge>)}
           <Button variant="link" size="xs" onClick={() => model.clearFilters()}>{i18n.text(msg.clearFilters)}</Button>
         </div>}
         <CommandList className="max-h-80">

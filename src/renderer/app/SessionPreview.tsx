@@ -1,3 +1,4 @@
+import { Badge } from "@asterism-app/ui/ui/badge";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@asterism-app/ui/ui/hover-card";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { cn } from "@asterism-app/ui/utils";
@@ -130,16 +131,15 @@ export function SessionPreviewCard({ session, folder, activities, notices, now, 
             {resources.total > 0 && <div className="flex flex-wrap gap-1.5">
               {resources.visible.map(object => {
                 const description = views.resource(object.kind);
-                return <span key={object.id}
-                  className="inline-flex max-w-full items-center gap-1.5 rounded-sm bg-secondary px-1.5 py-0.5 text-xs text-secondary-foreground">
+                return <Badge key={object.id} variant="secondary" className="max-w-full gap-1.5 font-normal">
                   <span aria-hidden="true" className="flex shrink-0 items-center [&_svg]:size-3.5">{description.icon}</span>
                   <span className="max-w-36 truncate">{object.title}</span>
-                </span>;
+                </Badge>;
               })}
               {resources.overflow > 0 && (
-                <span className="inline-flex items-center rounded-sm bg-secondary px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">
+                <Badge variant="secondary" className="font-normal text-muted-foreground tabular-nums">
                   +{resources.overflow}
-                </span>
+                </Badge>
               )}
             </div>}
             {history.length > 0 && <ul className="space-y-1.5">

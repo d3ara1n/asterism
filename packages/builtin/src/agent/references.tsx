@@ -66,8 +66,8 @@ function AgentProfileCard({ sessionId, profile }: { sessionId: string; profile: 
           <TooltipHint content={profile.model ?? undefined}>
             <dd className={styles.profileMetaValue} translate="no">{modelName}</dd>
           </TooltipHint>
-          {profile.thinking && <Badge variant="outline" className={styles.profileThinkingBadge}>
-            <Sparkles size={10} aria-hidden />{profile.thinking}
+          {profile.thinking && <Badge variant="outline" className={shared.compactBadge}>
+            <Sparkles aria-hidden />{profile.thinking}
           </Badge>}
         </div>}
         <div className={cn(shared.row, shared.muted)}>

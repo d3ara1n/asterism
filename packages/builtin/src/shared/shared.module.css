@@ -8,6 +8,12 @@
 .pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
 .mono { font-family: var(--font-mono); }
 .tabular { font-variant-numeric: tabular-nums; }
+.compactBadge {
+  min-height: 1.125rem;
+  padding: 0 0.375rem;
+  font-size: 0.6875rem;
+  line-height: 1.25;
+}
 .muted { color: var(--muted-foreground); }
 .foreground { color: var(--foreground); }
 .destructive { color: var(--destructive); }

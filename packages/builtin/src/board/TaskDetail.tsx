@@ -77,11 +77,11 @@ function ActorName({ actor, sessionId }: { actor: BoardActor; sessionId: string 
 }
 
 function TaskChip({ id, task, onSelect }: { id: string; task: BoardTask | undefined; onSelect(id: string): void }) {
-  return <button type="button" onClick={() => onSelect(id)} className={styles.taskChip}>
+  return <Button type="button" size="xs" variant="secondary" onClick={() => onSelect(id)} className={styles.taskChip}>
     {task && <BoardStatusIcon status={task.status} />}
     <span className={styles.taskChipId}>{id}</span>
     {task && <span className={styles.taskChipTitle}>{task.title}</span>}
-  </button>;
+  </Button>;
 }
 
 /** A note that a transition records replaces nothing else in view; Cmd/Ctrl+Enter submits and Escape returns to the actions. */

@@ -21,7 +21,7 @@ import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
 import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
 import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
-import { SearchInput } from "@asterism-app/ui/ui/search-input";
+import { FilterStrip } from "@asterism-app/ui/ui/filter-strip";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { StatusBadge, StatusIcon, StatusText, type StatusTone } from "@asterism-app/ui/ui/status";
@@ -248,7 +248,7 @@ export function LocalPlugins() {
 
   return <div className="flex flex-col gap-4">
     <div className="flex flex-wrap items-center gap-2">
-      <div className="min-w-52 flex-1"><SearchInput value={query} onChange={setQuery} label={i18n.text(messages.search)} /></div>
+      <FilterStrip className="min-w-52 flex-1" value={query} onChange={setQuery} label={i18n.text(messages.search)} />
       <ToggleGroup type="single" variant="segmented" size="sm" aria-label={i18n.text(messages.filter)} value={filter}
         onValueChange={value => { if (value) setFilter(value as PluginFilter); }}>
         {filters.map(item => <ToggleGroupItem key={item.value} value={item.value} className="gap-1.5 px-2.5">
@@ -538,13 +538,13 @@ function Steps({ states }: { states: Record<InstallStep, StepState> }) {
       const state = states[step];
       const now = state === "current" || state === "busy";
       return <li key={step} aria-current={now ? "step" : undefined} className={cn("flex min-w-0 items-center gap-2", index < steps.length - 1 && "flex-1")}>
-        <span className={cn("flex size-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-medium tabular-nums transition-colors [&_svg]:size-3",
-          state === "done" && "border-primary bg-primary text-primary-foreground",
-          state === "failed" && "border-destructive bg-destructive text-destructive-foreground",
-          now && "border-primary-text text-primary-text",
-          state === "upcoming" && "text-muted-foreground")}>
-          {state === "done" ? <Check /> : state === "failed" ? <X /> : state === "busy" ? <Spinner /> : index + 1}
-        </span>
+        <Badge variant={state === "done" ? "default" : state === "failed" ? "destructive" : "outline"}
+          className={cn("size-5 p-0 leading-none tabular-nums",
+            now && "border-primary-text text-primary-text",
+            state === "upcoming" && "text-muted-foreground")}>
+          {state === "done" ? <Check /> : state === "failed" ? <X /> : state === "busy" ? <Spinner />
+            : <span className="[text-box:trim-both_cap_alphabetic]">{index + 1}</span>}
+        </Badge>
         <span className={cn("type-label truncate", now && "text-foreground")}>{i18n.text(label)}</span>
         {index < steps.length - 1 && <span aria-hidden="true" className={cn("h-px min-w-3 flex-1", state === "done" ? "bg-primary/60" : "bg-border")} />}
       </li>;

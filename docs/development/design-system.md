@@ -6,7 +6,7 @@ Asterism presents many plugins' work inside one workbench. The design system kee
 
 Asterism is a desktop work tool in the family of macOS and Windows productivity apps: a sidebar and content window over the native material, with content on calm, opaque surfaces. Region structure follows tonal elevation, as in Material Design's surface containers and Apple's grouped lists. Controls follow the conventions people already know from those platforms and from the shadcn and Radix components the shared controls are built on: what a field, a choice, or a button looks like, how it responds to hover, focus, and selection, and how a form reads from top to bottom. Asterism adds a recognizable surface language on top of these conventions instead of replacing them.
 
-**Regions by tone, controls by their own anatomy.** Shells, sheets, and groups separate by tone and depth, so a page reads as a few calm planes. Controls keep the conventional shape that makes them recognizable as something to operate: fields and selects have their edge at rest, a primary button is solid, and a selected value shows a checked mark. Lines beyond these serve a purpose the reader can name, such as structure between rows or a state such as focus, waiting, or failure, and they stay put while that purpose holds. One edge per purpose: content inside a surface whose edge already marks it, such as choices in a question waiting for an answer, separates by fill and spacing instead of adding its own lines.
+**Regions by tone, controls by their own anatomy.** Shells, sheets, and groups separate by tone and depth, so a page reads as a few calm planes. Controls keep the conventional shape that makes them recognizable as something to operate: standalone fields and selects have their edge at rest, a primary button is solid, and a selected value shows a checked mark. Lines beyond these serve a purpose the reader can name, such as structure between rows or a state such as focus, waiting, or failure, and they stay put while that purpose holds. One edge per purpose: content inside a surface whose edge already marks it, such as choices in a question waiting for an answer, separates by fill and spacing instead of adding its own lines.
 
 **Compose for the space.** Panels are wide relative to their content. Controls in a form fill the field width, related options sit side by side when their labels are short, and explanations stack when options carry them. A form should look intentional at the panel's minimum and maximum width.
 
@@ -73,6 +73,8 @@ A sheet nests concentrically inside its shell: its radius is the shell radius mi
 Text uses the shared display, page, section, body, caption, label, and code roles. Interface, terminal, and code fonts are independent settings. Editors, source previews, and diffs share the same default font size and line height, so the same source reads at the same scale across standalone islands; inline code stays in proportion to its surrounding text. Terminal size is independent of interface density. The host publishes typography as root tokens that plugin content inherits; renderers that need explicit font options read the resolved tokens and follow later changes. Interactive terminals and terminal images use the same font settings, and a font change recalculates terminal geometry without restarting the shell.
 
 Density scales the root size, so spacing and type scale together without component changes. Resizing a card or island changes its content area, never its typography or control size.
+
+**Badges and counts.** Use `Badge` for a short label and `Button` for a tag that performs an action, with a pressed state when it toggles a filter. Plain counts beside a label need only tabular figures. For a separate count on a toolbar control, use the host's `CountBadge` or compose the SDK's `Badge` in a plugin. Center the digits independently of the surrounding line height. Use equal minimum width and height for one digit and let longer counts widen into a pill. Scale type, padding and minimum size together with density; a fixed pixel font inside a shrinking container can crowd or clip the text.
 
 Interface icons come from Lucide. Model, web, and messaging provider lists and pickers use selected, bundled brand marks alongside the visible provider name. A missing or unknown icon key uses the name's initial in the same slot. Read-only abbreviated counts use the common formatter; editable and raw values stay complete.
 
@@ -256,6 +258,12 @@ Links in rendered prose share one face: the label keeps the body color and wraps
 User, Agent, and resource event messages share body rendering, and source presentation has one definition wherever a message appears. Placement, labels, and icons distinguish sources alongside the message tones.
 
 Turn report popovers place the report title on the left and its count on the right. Compact rows pair a leading icon and item name with muted detail, then reserve trailing space for facts such as a trigger time, partial result, or line counts. Sent and scheduled message details use a single-line excerpt: fold whitespace, shorten by character count, then shorten to fit the available width. Secondary text yields before the trailing facts.
+
+### Filter strips on window material
+
+When search and related filters sit directly on the window material, use `FilterStrip` even for search alone. The backdrop can vary behind adjacent controls, especially on Windows Acrylic. A single tinted track gives the whole set a common background on vibrancy, Acrylic and solid windows alike. Standalone form fields on a sheet or in a dialog keep their normal edges.
+
+The strip places an inline search field and any `FilterSelectTrigger` controls at the same height, separated by short dividers rather than individual borders or shadows. Keep the active control identifiable in both color schemes: the search icon changes tone on focus and each select retains its own hover and keyboard focus feedback. Segmented filters keep their own track alongside the strip. Actions such as Refresh and Add stay outside it.
 
 ### Inputs
 

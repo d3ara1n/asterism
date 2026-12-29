@@ -400,20 +400,7 @@
 @media (width < 26rem) { .metaGrid { grid-template-columns: minmax(0, 1fr); } }
 .fixedTextarea { field-sizing: fixed; }
 .dependencyList { display: flex; align-items: center; flex-wrap: wrap; gap: 0.375rem; }
-.dependencyTag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  max-width: 100%;
-  min-width: 0;
-  border-radius: var(--radius-md);
-  corner-shape: var(--corner-shape);
-  background-color: var(--card-shell);
-  padding: 0.375rem 0.5rem;
-  font-size: 0.75rem;
-}
-.dependencyTag:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
-@media (hover: hover) { .dependencyTag:enabled:hover { background-color: var(--accent); } }
+.dependencyTag { min-width: 0; max-width: 100%; }
 .groupHeader { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem; padding-inline-end: 1.75rem; }
 .groupProgress { display: grid; gap: 0.25rem; text-align: right; font-variant-numeric: tabular-nums; }
 .groupProgress .pipelineTrack { height: 0.1875rem; }

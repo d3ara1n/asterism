@@ -120,13 +120,13 @@ export function NewTaskDialog({
           <div className={styles.dependencyList}>
             {blockedBy.map(taskId => {
               const title = taskMap.get(taskId)?.title;
-              return <button key={taskId} type="button" className={styles.dependencyTag}
+              return <Button key={taskId} type="button" size="xs" variant="secondary" className={styles.dependencyTag}
                 aria-label={i18n.formatMessage(messages.removeDependency, { task: title ? `${taskId} · ${title}` : taskId })}
                 disabled={pending} onClick={() => toggleDep(taskId)}>
                 <span className={styles.itemCode}>{taskId}</span>
                 <span className={shared.truncate}>{title}</span>
                 <X className={cn(shared.iconSm, shared.muted, shared.shrink)} aria-hidden />
-              </button>;
+              </Button>;
             })}
             <DependencyPicker tasks={tasks} selected={blockedBy} disabled={pending} onToggle={toggleDep}>
               <Button id={`${id}-deps`} type="button" variant="ghost" size="sm" className={shared.muted}>

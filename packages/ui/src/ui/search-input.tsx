@@ -4,8 +4,8 @@ import { Input } from "./input";
 
 /**
  * Shared composition for search input; the official Input supplies the control appearance.
- * `inline` is for a filter bar embedded flush with the panel top: no border or background, with its icon aligned to the card title icon column (12px left inset),
- * focus feedback uses icon color, and the outer container supplies the separator.
+ * In a panel toolbar or filter strip, `inline` leaves the background and separators to the
+ * container and signals focus through the search icon.
  */
 export function SearchInput({ value, onChange, label, variant = "default" }: {
   value: string; onChange: (value: string) => void; label: string; variant?: "default" | "inline";

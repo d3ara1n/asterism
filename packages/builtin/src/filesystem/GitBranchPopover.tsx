@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronDown, FolderOpen, GitBranch, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useI18n, useRendererCalls, useRendererObject, useRendererResourceNavigation } from "@asterism-app/sdk/renderer";
-import { ConfirmDialog, Button, Checkbox, IconButton, Input, Popover, PopoverContent, PopoverTrigger, SearchInput, Spinner, ToggleGroup, ToggleGroupItem, TooltipHint, failureDisplay, cn } from "@asterism-app/sdk/ui";
+import { Badge, ConfirmDialog, Button, Checkbox, IconButton, Input, Popover, PopoverContent, PopoverTrigger, SearchInput, Spinner, ToggleGroup, ToggleGroupItem, TooltipHint, failureDisplay, cn } from "@asterism-app/sdk/ui";
 import type { GitSummary } from "./contract";
 import {
   CheckoutDirectoryBranch, CreateDirectoryWorktree, MountDirectoryWorktree, PruneDirectoryWorktrees,
@@ -177,17 +177,16 @@ export function GitBranchPopover({
     <Popover open={open} onOpenChange={setOpen}>
       <TooltipHint content={tooltip}>
         <PopoverTrigger asChild>
-          <button
-            type="button"
+          <Button type="button" variant="ghost" size="xs"
             aria-label={i18n.text(filesystemMessages.gitBranchMenuLabel)}
             className={styles.branchTrigger}>
             <GitBranch aria-hidden size={12} className={shared.shrink} />
             <span className={shared.truncate}>{label}</span>
-            {git.linkedWorktree && <span className={styles.branchWorktreeBadge}>
+            {git.linkedWorktree && <Badge variant="secondary" className={shared.compactBadge}>
               {i18n.text(filesystemMessages.gitWorktreeBadge)}
-            </span>}
+            </Badge>}
             <ChevronDown aria-hidden size={12} className={styles.branchTriggerChevron} />
-          </button>
+          </Button>
         </PopoverTrigger>
       </TooltipHint>
       <PopoverContent align="start" side="top" className={styles.branchPopover}>
@@ -259,23 +258,23 @@ export function GitBranchPopover({
                 return <div key={wt.path} className={styles.worktreeRow}>
                   <GitBranch size={14} className={styles.worktreeIcon} />
                   <div className={shared.grow}>
-                    <div className={shared.rowSm}>
+                    <div className={cn(shared.rowSm, styles.worktreeHeading)}>
                       <span className={styles.worktreeName}>{name}</span>
-                      {wt.isCurrent && <span className={cn(styles.worktreeTag, styles.worktreeTagCurrent)}>
+                      {wt.isCurrent && <Badge variant="secondary" className={cn(shared.compactBadge, styles.worktreeTagCurrent)}>
                         {i18n.text(filesystemMessages.gitWorktreeCurrent)}
-                      </span>}
-                      {wt.isMain && !wt.isCurrent && <span className={cn(styles.worktreeTag, styles.worktreeTagSecondary)}>
+                      </Badge>}
+                      {wt.isMain && !wt.isCurrent && <Badge variant="secondary" className={shared.compactBadge}>
                         {i18n.text(filesystemMessages.gitWorktreeMain)}
-                      </span>}
-                      {wt.mountedResourceId && !wt.isCurrent && <span className={cn(styles.worktreeTag, styles.worktreeTagSecondary)}>
+                      </Badge>}
+                      {wt.mountedResourceId && !wt.isCurrent && <Badge variant="secondary" className={shared.compactBadge}>
                         {i18n.text(filesystemMessages.gitWorktreeMounted)}
-                      </span>}
-                      {wt.locked && <span className={cn(styles.worktreeTag, styles.worktreeTagLocked)}>
+                      </Badge>}
+                      {wt.locked && <Badge variant="secondary" className={cn(shared.compactBadge, shared.muted)}>
                         {i18n.text(filesystemMessages.gitWorktreeLocked)}
-                      </span>}
-                      {wt.prunable && <span className={cn(styles.worktreeTag, styles.worktreeTagPrunable)}>
+                      </Badge>}
+                      {wt.prunable && <Badge variant="secondary" className={cn(shared.compactBadge, styles.worktreeTagPrunable)}>
                         {i18n.text(filesystemMessages.gitWorktreePrunable)}
-                      </span>}
+                      </Badge>}
                     </div>
                     <p className={cn("type-caption", styles.worktreePath)} title={wt.path}>{wt.path}</p>
                   </div>

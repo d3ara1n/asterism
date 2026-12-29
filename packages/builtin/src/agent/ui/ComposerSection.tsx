@@ -33,7 +33,9 @@ export function ComposerSection({ title, icon, count, summary, indicator, action
         className={styles.composerSectionToggle}>
         {icon && <span aria-hidden className={styles.composerSectionIcon}>{icon}</span>}
         <span className={cn("type-label", shared.truncate)}>{titleText}</span>
-        {count !== undefined && <Badge variant="secondary" className={cn(styles.composerSectionCount, shared.tabular)}>{i18n.formatNumber(count)}</Badge>}
+        {count !== undefined && <Badge variant="secondary" className={cn(styles.composerSectionCount, shared.tabular)}>
+          <span>{i18n.formatNumber(count)}</span>
+        </Badge>}
         {summaryText && <span className={cn("type-caption", styles.composerSectionSummary)}>{summaryText}</span>}
         {indicator}
       </button>

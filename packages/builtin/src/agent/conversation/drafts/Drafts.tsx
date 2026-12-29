@@ -259,10 +259,10 @@ function DraftRow({
   // Source marker
   const senderName = i18n.text(messageSenderLabel(item.sender));
   const senderChip = (
-    <TooltipHint content={senderName}><span className={cn(styles.senderChip, senderSurface[item.sender.kind])}>
-      <SenderIcon size={10} className={shared.shrink} aria-hidden />
+    <TooltipHint content={senderName}><Badge variant="secondary" className={cn(shared.compactBadge, styles.senderChip, senderSurface[item.sender.kind])}>
+      <SenderIcon aria-hidden />
       <span className={item.sender.kind === "user" ? shared.srOnly : styles.truncate}>{senderName}</span>
-    </span></TooltipHint>
+    </Badge></TooltipHint>
   );
 
   // Mode label text and styles
@@ -316,38 +316,36 @@ function DraftRow({
                   {files.length > 0 && (
                     <div className={styles.tooltipFiles}>
                       {files.map((f, i) => (
-                        <span key={i} className={cn("surface-tint type-label", styles.tooltipFileChip)}>
-                          <Paperclip size={10} className={shared.shrink} aria-hidden />
+                        <Badge key={i} variant="secondary" className={styles.tooltipFileChip}>
+                          <Paperclip aria-hidden />
                           {inputFileName(f)}
-                        </span>
+                        </Badge>
                       ))}
                     </div>
                   )}
                 </TooltipContent>
               </Tooltip>
 
-              {/* Attachment count badge */}
               {files.length > 0 && (
                 <span className={cn("type-label", styles.fileCount)}>
-                  <Paperclip size={10} aria-hidden />{files.length}
+                  <Paperclip size="1em" aria-hidden />{files.length}
                 </span>
               )}
             </DraftContentSwap>
 
-            {/* Delivery timing badge + dropdown */}
+            {/* Delivery timing menu */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button
+                <Button
                   type="button"
+                  size="xs"
+                  variant={modeTone}
                   disabled={!interaction.editable || modePending}
                   aria-label={`${i18n.text(messages.draftMode)}: ${i18n.text(modeLabel)}`}
-                  className={styles.modeTrigger}
                 >
-                  <Badge variant={modeTone} className={styles.modeBadge}>
-                    {i18n.text(modeLabel)}
-                    <ChevronDown size={10} className={styles.modeChevron} aria-hidden />
-                  </Badge>
-                </button>
+                  {i18n.text(modeLabel)}
+                  <ChevronDown aria-hidden />
+                </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent side="top" align="start" className={styles.modeMenu}>
                 <DropdownMenuRadioGroup

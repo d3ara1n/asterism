@@ -1,6 +1,7 @@
 import { lazy, Suspense, useId, useMemo } from "react";
 import { Package, Store } from "lucide-react";
 import { Button } from "@asterism-app/ui/ui/button";
+import { CountBadge } from "@asterism-app/ui/ui/count-badge";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { cn } from "@asterism-app/ui/utils";
 import { useI18n } from "../../shared/i18n";
@@ -38,17 +39,15 @@ export function PluginTabs({ tab, onSelect }: { tab: PluginsTab; onSelect(tab: P
   return <div role="group" aria-label={i18n.text(msg.plugins)} className="flex items-center gap-0.5">
     {(["market", "local"] as const).map(key => {
       const { icon: Icon, label } = tabs[key];
-      const badge = key === "local" ? (issues > 0 ? { count: issues, tone: "error" as const } : updates > 0 ? { count: updates, tone: "accent" as const } : null) : null;
       return <span key={key} className="relative">
         {tab === key && <SelectionIndicator layoutId={indicator} />}
         <Button size="sm" variant="ghost" className={indicatorItem(tab === key)} aria-pressed={tab === key}
           aria-label={i18n.text(label)} onClick={() => onSelect(key)}>
           <Icon />
           <span className="toolbar-label">{i18n.text(label)}</span>
-          {badge && <span className={cn(
-            "ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-medium tabular-nums",
-            badge.tone === "error" ? "bg-destructive text-destructive-foreground" : "bg-primary/15 text-primary-text",
-          )}>{badge.count}</span>}
+          {key === "local" && (issues > 0
+            ? <CountBadge count={issues} variant="destructive" />
+            : updates > 0 && <CountBadge count={updates} className="bg-primary/15 text-primary-text" />)}
         </Button>
       </span>;
     })}

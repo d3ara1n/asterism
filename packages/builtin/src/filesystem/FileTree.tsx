@@ -3,7 +3,7 @@ import { setReferenceDrag, useI18n, useRendererCalls, useRendererResourceNavigat
 import { FileTree } from "@pierre/trees/react";
 import { CircleCheck, FilePlus2, FolderMinus, FolderPlus, GitBranch, GitCompare, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import { TooltipHint, IconButton, ToggleGroup, ToggleGroupItem, EmptyState, SearchInput, failureDisplay, cn } from "@asterism-app/sdk/ui";
+import { Badge, TooltipHint, IconButton, ToggleGroup, ToggleGroupItem, EmptyState, SearchInput, failureDisplay, cn } from "@asterism-app/sdk/ui";
 import { filesystemMessages } from "../messages/filesystem";
 import { DirectoryWatch, type GitSummary } from "./contract";
 import {
@@ -32,9 +32,9 @@ export function GitBranchBadge({ git }: { git: Pick<GitSummary, "branch" | "head
     <span aria-label={tooltip} className={gitStyles.branchBadge}>
       <GitBranch aria-hidden size={12} className={shared.shrink} />
       <span className={shared.truncate}>{label}</span>
-      {git.linkedWorktree && <span className={gitStyles.branchWorktreeBadge}>
+      {git.linkedWorktree && <Badge variant="secondary" className={shared.compactBadge}>
         {i18n.text(filesystemMessages.gitWorktreeBadge)}
-      </span>}
+      </Badge>}
     </span>
   </TooltipHint>;
 }

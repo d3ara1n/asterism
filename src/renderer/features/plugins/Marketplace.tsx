@@ -8,8 +8,8 @@ import { Badge } from "@asterism-app/ui/ui/badge";
 import { Button } from "@asterism-app/ui/ui/button";
 import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
-import { SearchInput } from "@asterism-app/ui/ui/search-input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
+import { FilterSelectTrigger, FilterStrip } from "@asterism-app/ui/ui/filter-strip";
+import { Select, SelectContent, SelectItem } from "@asterism-app/ui/ui/select";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { cn } from "@asterism-app/ui/utils";
 import { resolveListingIconUrl, type Listing } from "@asterism-app/runtime/shared/marketplace";
@@ -40,6 +40,17 @@ const sortOptions: { value: CatalogSort; label: typeof msg.sortPopular }[] = [
   { value: "newest", label: msg.newest },
   { value: "title", label: msg.byName },
 ];
+
+function TagFilter({ tag, selected, onToggle }: { tag: CatalogTag; selected: boolean; onToggle(tag: CatalogTag): void }) {
+  const i18n = useI18n();
+  return <Button type="button" size="xs" variant={selected ? "selected" : "secondary"}
+    className="max-w-full font-normal" aria-pressed={selected} onClick={() => onToggle(tag)}>
+    {tag === officialTag
+      ? <><BadgeCheck aria-hidden="true" />{i18n.text(msg.official)}</>
+      : <span className="truncate" translate="no">#{tag}</span>}
+    {selected && <X aria-hidden="true" />}
+  </Button>;
+}
 
 export default function Marketplace() {
   const i18n = useI18n();
@@ -106,18 +117,14 @@ export default function Marketplace() {
     {/* Search, sort and refresh toolbar */}
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-52 flex-1">
-          <SearchInput value={filter.query} onChange={query => update({ query })} label={i18n.text(msg.marketSearch)} />
-        </div>
-        <Select value={filter.sort} onValueChange={value => update({ sort: value as CatalogSort })}>
-          <SelectTrigger size="sm" className="w-auto min-w-32 gap-1.5" aria-label={i18n.text(msg.sort)}>
-            <ArrowUpDown className="size-3.5 text-muted-foreground" aria-hidden="true" />
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end">
-            {sortOptions.map(option => <SelectItem key={option.value} value={option.value}>{i18n.text(option.label)}</SelectItem>)}
-          </SelectContent>
-        </Select>
+        <FilterStrip className="flex-1" value={filter.query} onChange={query => update({ query })} label={i18n.text(msg.marketSearch)}>
+          <Select value={filter.sort} onValueChange={value => update({ sort: value as CatalogSort })}>
+            <FilterSelectTrigger className="min-w-32" label={i18n.text(msg.sort)} icon={<ArrowUpDown />} />
+            <SelectContent align="end">
+              {sortOptions.map(option => <SelectItem key={option.value} value={option.value}>{i18n.text(option.label)}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </FilterStrip>
         <IconButton label={i18n.text(msg.refreshCatalog)} disabled={pending} onClick={refresh}>
           {pending ? <Spinner /> : <RefreshCw />}
         </IconButton>
@@ -128,23 +135,9 @@ export default function Marketplace() {
         <span className="type-caption mr-1 shrink-0 tabular-nums" role="status">
           {i18n.formatMessage(msg.count, { count: results.length })}
         </span>
-        {(hasOfficial || officialSelected) && <Button size="xs" variant={officialSelected ? "selected" : "ghost"}
-          className={cn("h-6 gap-1 px-2 text-xs font-normal", !officialSelected && "bg-foreground/[0.04] text-muted-foreground hover:text-foreground dark:bg-foreground/[0.06]")}
-          aria-pressed={officialSelected} onClick={() => toggleTag(officialTag)}>
-          <BadgeCheck className="size-3.5 text-primary-text" aria-hidden="true" />
-          <span>{i18n.text(msg.official)}</span>
-          {officialSelected && <X className="size-3" aria-hidden="true" />}
-        </Button>}
-        {keywordChips.map(word => {
-          const selected = filter.tags.includes(word);
-          return <Button key={word} size="xs" variant={selected ? "selected" : "ghost"}
-            className={cn("h-6 px-2 text-xs font-normal", !selected && "bg-foreground/[0.04] text-muted-foreground hover:text-foreground dark:bg-foreground/[0.06]")}
-            aria-pressed={selected} onClick={() => toggleTag(word)}>
-            <span className="truncate" translate="no">#{word}</span>
-            {selected && <X className="size-3" aria-hidden="true" />}
-          </Button>;
-        })}
-        {hasFilters && <Button size="xs" variant="link" className="ml-auto h-6 px-1 text-xs" onClick={clearFilters}>
+        {(hasOfficial || officialSelected) && <TagFilter tag={officialTag} selected={officialSelected} onToggle={toggleTag} />}
+        {keywordChips.map(word => <TagFilter key={word} tag={word} selected={filter.tags.includes(word)} onToggle={toggleTag} />)}
+        {hasFilters && <Button size="xs" variant="link" className="ml-auto px-1" onClick={clearFilters}>
           {i18n.text(msg.clearFilters)}
         </Button>}
       </div>
@@ -259,19 +252,8 @@ function ListingCard({
       <p className="type-body line-clamp-2 min-h-[2.6rem] text-pretty text-muted-foreground">{description}</p>
 
       {visibleKeywords.length > 0 && <div className="relative z-10 mt-auto flex flex-wrap items-center gap-1">
-        {visibleKeywords.map(word => {
-          const active = selectedTags.includes(word);
-          return <button key={word} type="button" onClick={() => onToggleTag(word)}
-            className={cn(
-              "inline-flex h-5 max-w-full cursor-pointer items-center rounded px-1.5 text-[11px] transition-colors",
-              active ? "bg-selected text-selected-foreground font-medium"
-                : "bg-secondary/70 text-muted-foreground hover:bg-accent hover:text-foreground",
-            )}>
-            <span className="truncate" translate="no">#{word}</span>
-            {active && <X className="size-3" aria-hidden="true" />}
-          </button>;
-        })}
-        {plugin.keywords.length > visibleKeywords.length && <Badge variant="ghost" className="h-5 px-1 text-[11px] font-normal text-muted-foreground">
+        {visibleKeywords.map(word => <TagFilter key={word} tag={word} selected={selectedTags.includes(word)} onToggle={onToggleTag} />)}
+        {plugin.keywords.length > visibleKeywords.length && <Badge variant="ghost" className="px-1 font-normal text-muted-foreground tabular-nums">
           +{plugin.keywords.length - visibleKeywords.length}
         </Badge>}
       </div>}

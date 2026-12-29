@@ -12,8 +12,8 @@ import { useModuleViews } from "../../modules/views";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { Button } from "@asterism-app/ui/ui/button";
 import { Item } from "@asterism-app/ui/ui/item";
-import { SearchInput } from "@asterism-app/ui/ui/search-input";
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@asterism-app/ui/ui/select";
+import { FilterSelectTrigger, FilterStrip } from "@asterism-app/ui/ui/filter-strip";
+import { Select, SelectContent, SelectGroup, SelectItem } from "@asterism-app/ui/ui/select";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { StatusText } from "@asterism-app/ui/ui/status";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
@@ -34,7 +34,6 @@ import { cn } from "@asterism-app/ui/utils";
 
 const KIND_PREVIEW_LIMIT = 6;
 
-const toolTrigger = "w-auto max-w-44 gap-1.5 border-0 bg-transparent shadow-none hover:bg-foreground/5 dark:bg-transparent dark:hover:bg-foreground/5";
 // Radix Select values cannot be null; folder identities are UUIDs, so these never collide.
 const allFolders = "all", noFolder = "none";
 const sortLabels: Record<TemplateSort, UiText> = {
@@ -62,11 +61,9 @@ export function TemplateCards({ templates, ready, onStart, onChanged }: {
   return <section aria-labelledby="templates-title" className="mt-10">
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <h2 id="templates-title" className="type-section mr-auto">{i18n.text(templateMessages.templates)}</h2>
-      {/* Search, folder, and sort read as one quiet tool strip on the window material: a tone track, no outlined fields. */}
-      {templates.length > 0 && <div className="flex min-w-0 items-center rounded-lg bg-foreground/[0.04] focus-within:bg-foreground/[0.06] dark:bg-foreground/[0.06]">
-        <div className="w-44"><SearchInput variant="inline" value={query} onChange={setQuery} label={i18n.text(templateMessages.searchTemplates)} /></div>
-        {folders.length > 0 && <><span aria-hidden="true" className="h-4 w-px shrink-0 bg-border" /><Select value={folder === "all" ? allFolders : folder ?? noFolder} onValueChange={selectFolder}>
-          <SelectTrigger size="sm" className={toolTrigger} aria-label={i18n.text(templateMessages.folderFilter)}><SelectValue /></SelectTrigger>
+      {templates.length > 0 && <FilterStrip value={query} onChange={setQuery} label={i18n.text(templateMessages.searchTemplates)}>
+        {folders.length > 0 && <Select value={folder === "all" ? allFolders : folder ?? noFolder} onValueChange={selectFolder}>
+          <FilterSelectTrigger className="max-w-44" label={i18n.text(templateMessages.folderFilter)} />
           <SelectContent position="popper" align="end"><SelectGroup>
             <SelectItem value={allFolders}><FolderIcon />{i18n.text(commonMessages.all)}</SelectItem>
             <SelectItem value={noFolder}><FolderIcon />{i18n.text(folderMessages.noFolder)}</SelectItem>
@@ -74,15 +71,14 @@ export function TemplateCards({ templates, ready, onStart, onChanged }: {
               <FolderDot color={item.color} className="mx-1" />{item.name}
             </SelectItem>)}
           </SelectGroup></SelectContent>
-        </Select></>}
-        <span aria-hidden="true" className="h-4 w-px shrink-0 bg-border" />
+        </Select>}
         <Select value={sort} onValueChange={value => { const next = value as TemplateSort; setSort(next); writeTemplateSort(next); }}>
-          <SelectTrigger size="sm" className={toolTrigger} aria-label={i18n.text(templateMessages.sort)}><ArrowUpDown /><SelectValue /></SelectTrigger>
+          <FilterSelectTrigger className="max-w-44" label={i18n.text(templateMessages.sort)} icon={<ArrowUpDown />} />
           <SelectContent position="popper" align="end"><SelectGroup>
             {templateSorts.map(item => <SelectItem key={item} value={item}>{i18n.text(sortLabels[item])}</SelectItem>)}
           </SelectGroup></SelectContent>
         </Select>
-      </div>}
+      </FilterStrip>}
     </div>
     <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">
       {visible.map(template => <TemplateCard key={template.id} template={template} ready={ready} onStart={onStart} onChanged={onChanged} />)}

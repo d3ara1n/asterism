@@ -173,8 +173,10 @@ export function NpmPackageDocumentation({
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-mono text-xs font-medium tabular-nums" translate="no">v{release.version}</span>
-                {release.tags.filter(tag => current || tag !== "latest").map(tag => <Badge key={tag} variant={tag === "latest" ? "default" : "secondary"} className="h-4 px-1.5 text-[10px] font-normal" translate="no">{tag}</Badge>)}
-                {release.deprecated && <Badge variant="destructive" className="h-4 px-1.5 text-[10px] font-normal">{i18n.text(msg.deprecated)}</Badge>}
+                {release.tags.filter(tag => current || tag !== "latest").map(tag => <Badge key={tag} variant={tag === "latest" ? "default" : "secondary"} className="max-w-full font-normal" translate="no">
+                  <span className="truncate">{tag}</span>
+                </Badge>)}
+                {release.deprecated && <Badge variant="destructive" className="font-normal">{i18n.text(msg.deprecated)}</Badge>}
               </div>
               {release.deprecated && <p className="type-caption text-pretty">{release.deprecated}</p>}
             </div>
