@@ -1,4 +1,3 @@
-import { gt, valid } from "semver";
 import { officialPluginScope } from "@asterism-app/runtime/shared/application";
 import { matchLocale } from "@asterism-app/runtime/shared/i18n";
 import type { Listing } from "@asterism-app/runtime/shared/marketplace";
@@ -18,15 +17,15 @@ export function localPackage(listing: Listing, plugins: readonly PluginEntry[]):
     ?? plugins.find(entry => entry.id === listing.id);
 }
 
-/** An ID match opens management; only a selected copy of the same npm package can change versions. */
+/** An ID match opens management; only a selected copy of the same npm package can be reinstalled. */
 export function packageActions(entry: PluginEntry | undefined, name: string | null, latest?: string | null) {
-  if (!entry) return { canInstallVersion: true, updateVersion: null };
+  if (!entry) return { canInstall: true, updateVersion: null };
   if (!entry.selection || entry.origin.kind !== "npm" || entry.origin.name !== name) {
-    return { canInstallVersion: false, updateVersion: null };
+    return { canInstall: false, updateVersion: null };
   }
   const current = entry.origin.version;
-  const updateVersion = latest && valid(current) && valid(latest) && gt(latest, current) ? latest : null;
-  return { canInstallVersion: true, updateVersion };
+  const updateVersion = latest && latest !== current ? latest : null;
+  return { canInstall: true, updateVersion };
 }
 
 // A publisher keyword, even "official", cannot stand in for the verified scope.

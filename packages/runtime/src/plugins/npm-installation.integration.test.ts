@@ -7,12 +7,14 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pluginAsset } from "../../../../src/main/static-assets.ts";
+import { captureArtifact } from "./artifact-resolver.ts";
 import { NpmInstallations } from "./npm-installation.ts";
 import { createNpmProcess } from "./npm-process.ts";
 import { applicationStorage } from "../shared/application.ts";
 
 /** Opt-in smoke test of the shipped process boundary, not the installer state machine. */
-test("bundled pnpm runs a dependency script only after approval, without system Node or npm", async () => {
+test("bundled pnpm freezes the reviewed plan, gates scripts and serves installed assets without system Node or npm", async () => {
   const root = mkdtempSync(join(tmpdir(), "asterism-npm-registry-"));
   const archives = new Map<string, Buffer>();
   const server = createServer((request, response) => {
@@ -22,8 +24,9 @@ test("bundled pnpm runs a dependency script only after approval, without system 
     const manifest = manifests.get(name);
     if (!manifest) { response.writeHead(404); response.end(JSON.stringify({ error: "not_found" })); return; }
     response.setHeader("content-type", "application/json");
+    const tags = name === "preview-only" ? { next: "1.0.0" } : { latest: "1.0.0" };
     if (path.endsWith("/1.0.0")) response.end(JSON.stringify(manifest));
-    else response.end(JSON.stringify({ name, "dist-tags": { latest: "1.0.0" }, versions: { "1.0.0": manifest }, time: { "1.0.0": "2020-01-01T00:00:00.000Z" } }));
+    else response.end(JSON.stringify({ name, "dist-tags": tags, versions: { "1.0.0": manifest }, time: { "1.0.0": "2020-01-01T00:00:00.000Z" } }));
   });
   const manifests = new Map<string, Record<string, unknown>>();
   const integrities = new Map<string, string>();
@@ -44,12 +47,17 @@ test("bundled pnpm runs a dependency script only after approval, without system 
       integrities.set(name, integrity);
       manifests.set(name, { ...manifest, dist: { tarball: registry + route, integrity } });
     }
+    pack("preview-only", {}, {});
     pack("fixture-native", { scripts: { install: `node -e "require('node:fs').writeFileSync('script-built.txt', 'approved')"` } }, {});
+    const style = `renderer/assets/${"long-directory/".repeat(7)}插件 styles.css`;
     pack("fixture-plugin", {
       asterism: { id: "fixture.plugin", displayName: "Fixture" },
       dependencies: { "fixture-native": "1.0.0" },
+      peerDependencies: { "@fixture/host-api": "^3.0.0" },
     }, {
-      "dist/artifact.json": JSON.stringify({ format: 2, id: "fixture.plugin", runtime: "runtime.mjs", public: { runtime: {}, renderer: {} }, imports: { runtime: [], renderer: [] }, stylesheets: [] }),
+      "dist/artifact.json": JSON.stringify({ format: 2, id: "fixture.plugin", runtime: "runtime.mjs", public: { runtime: {}, renderer: {} }, imports: { runtime: [], renderer: [] }, stylesheets: [style], renderer: "renderer/entry.mjs" }),
+      [`dist/${style}`]: ".test { color: red; }",
+      "dist/renderer/entry.mjs": "export default {};",
       "dist/runtime.mjs": "throw new Error('Installation must never import plugin code');\n",
     });
     const home = join(root, "home"), temp = join(root, "tmp"), systemBin = join(root, "system-bin");
@@ -70,15 +78,20 @@ test("bundled pnpm runs a dependency script only after approval, without system 
     let installation: string | undefined;
     const flags = [`--registry=${registry}`, `--store-dir=${join(root, "store")}`, "--config.fetch-retries=0", "--config.update-notifier=false"];
     const npmRoot = join(root, "managed");
-    manager = new NpmInstallations({ npmRoot,
+    manager = new NpmInstallations({ npmRoot, channel: "next",
       process: { run(args, cwd, ...rest) {
         if (args[0] === "install") installation = cwd;
         return owned.run([...args, ...flags], cwd, ...rest);
       } },
       publish() {},
     });
-    manager.preview("fixture-plugin@latest"); await manager.settled();
+    manager.preview("preview-only"); await manager.settled();
+    expect(manager.snapshot(), JSON.stringify(manager.snapshot())).toMatchObject({ phase: "preview", preview: { name: "preview-only", version: "1.0.0" } });
+    manager.preview("fixture-plugin"); await manager.settled();
     expect(manager.snapshot(), JSON.stringify(manager.snapshot())).toMatchObject({ phase: "preview", preview: { name: "fixture-plugin", version: "1.0.0" } });
+    // Registry metadata can disappear after review. Only the selected tarballs remain available.
+    const metadata = new Map(manifests);
+    manifests.clear();
     const id = manager.snapshot()!.id; manager.install(id); await manager.settled();
     expect(manager.snapshot(), JSON.stringify(manager.snapshot())).toMatchObject({ phase: "awaiting-approval", blockedBuilds: ["fixture-native@1.0.0"] });
     if (!installation) throw new Error("Missing installation directory.");
@@ -87,6 +100,15 @@ test("bundled pnpm runs a dependency script only after approval, without system 
     manager.approve(id, ["fixture-native@1.0.0"]); await manager.settled();
     expect(manager.snapshot(), JSON.stringify(manager.snapshot())).toMatchObject({ phase: "succeeded" });
     expect(readFileSync(scriptMarker, "utf8")).toBe("approved");
+
+    const { artifactRoot } = captureArtifact(join(installation, "node_modules/fixture-plugin"), "fixture.plugin");
+    const css = await pluginAsset(artifactRoot, encodeURI(style), false);
+    expect(css.headers.get("content-type")).toMatch(/^text\/css/);
+    expect(await css.text()).toBe(".test { color: red; }");
+    const js = await pluginAsset(artifactRoot, "renderer/entry.mjs", false);
+    expect(js.headers.get("content-type")).toMatch(/^text\/javascript/);
+    expect(await js.text()).toBe("export default {};");
+    for (const [key, value] of metadata) manifests.set(key, value);
 
     // Reinstalling against a saved pnpm 10 record (lockfileVersion 9.0 + workspace approvals) succeeds with --frozen-lockfile.
     const legacyId = "11111111-1111-4111-8111-111111111111";
@@ -122,7 +144,7 @@ test("bundled pnpm runs a dependency script only after approval, without system 
       "",
     ].join("\n"));
     installation = undefined;
-    manager.preview("fixture-plugin@1.0.0", {
+    manager.preview("fixture-plugin", {
       source: "fixture-plugin@1.0.0", name: "fixture-plugin", id: "fixture.plugin", installation: legacyId, version: "1.0.0",
     });
     await manager.settled();

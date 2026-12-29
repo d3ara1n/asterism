@@ -1,11 +1,11 @@
 import { serveRendererDocument } from "./renderer-document.ts";
 import { pluginArtifactRoot } from "@asterism-app/runtime/plugins/protocol-roots.ts";
 import { hostModuleSource } from "@asterism-app/runtime/shared/public-modules.ts";
-import { pathWithin } from "@asterism-app/runtime/storage/paths.ts";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, powerMonitor, protocol, session, shell, Tray } from "electron";
+import { pluginAsset } from "./static-assets.ts";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, protocol, session, shell, Tray } from "electron";
 import { mkdirSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { openLocalFileChannel, showLocalFileChannel, showLocalFileSchema, openLogsChannel, openRecoveryPointsChannel, localFilePathSchema, statusChannel } from "@asterism-app/runtime/shared/contracts.ts";
 import { serveDesktopMedia, serveRendererPage } from "./renderer-page.ts";
 import { DesktopIsland } from "./dynamic-island.ts";
@@ -413,7 +413,7 @@ protocol.registerSchemesAsPrivileged([
   { scheme: mediaScheme, privileges: { standard: true, secure: true, stream: true } },
 ]);
 // Plugin output is served only through the roots captured by this startup's preparation.
-function servePluginArtifacts(_root: string): void {
+function servePluginArtifacts(): void {
   protocol.handle("asterism-plugin", async request => {
     const url = new URL(request.url);
     if (url.hostname === "app") return serveRendererDocument(request, resolve(here, "../renderer"));
@@ -425,15 +425,9 @@ function servePluginArtifacts(_root: string): void {
       if (!Array.isArray(names) || names.some(name => typeof name !== "string")) return new Response(null, { status: 400 });
       return new Response(hostModuleSource("__asterismRendererModules", specifier, names), { headers });
     }
-    const root = pluginArtifactRoot(url.hostname);
-    if (!root) return new Response(null, { status: 404 });
-    const file = resolve(root, `.${decodeURIComponent(url.pathname)}`);
-    const inside = pathWithin(root, file);
-    if (!inside || inside.includes(":")) return new Response(null, { status: 404 });
-    const response = await net.fetch(pathToFileURL(file).href);
-    const headers = new Headers(response.headers);
-    headers.set("Access-Control-Allow-Origin", "*");
-    return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+    const response = await pluginAsset(pluginArtifactRoot(url.hostname), url.pathname.slice(1), request.method === "HEAD");
+    response.headers.set("Access-Control-Allow-Origin", "*");
+    return response;
   });
 }
 
@@ -547,7 +541,7 @@ if (!app.requestSingleInstanceLock()) {
       callback(permitted(contents, permission, details.isMainFrame)));
     session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) =>
       permitted(contents, permission, details.isMainFrame));
-    servePluginArtifacts(dataRoot);
+    servePluginArtifacts();
     serveDesktopMedia(runtime);
     serveHtmlPreviewProtocol(htmlPreviewRegistry);
     createTray();

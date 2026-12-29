@@ -55,14 +55,8 @@ export class ApplicationService {
     this.started = JSON.stringify(this.startedEntries);
     this.npmRoot = join(root, applicationStorage.pluginPackagesDirectory);
     this.marketplace = new Marketplace(join(root, applicationStorage.marketplaceCacheFile));
-    this.npm = new NpmInstallations({ npmRoot: this.npmRoot, publish: (source, target) => {
-      if (!target) this.list.add({ source }, this.npmRoot);
-      else {
-        const entries = this.list.read();
-        const index = entries.findIndex(entry => packageSource(entry) === target.source);
-        if (index < 0) throw new Error("The plugin selection was removed. Inspect the package again to add it.");
-        this.list.replace(index, { ...entries[index]!, source }, this.npmRoot);
-      }
+    this.npm = new NpmInstallations({ npmRoot: this.npmRoot, publish: (source, target, id) => {
+      this.list.selectValidated(source, id, this.npmRoot, target ? { replace: target.source } : {});
     } });
     let telemetry: TelemetryService | undefined;
     try {
@@ -128,7 +122,7 @@ export class ApplicationService {
           const retainedId = entry.source.installation ? readManagedPluginId(this.npmRoot, entry.source.installation) : null;
           target = { source: command.targetSource, name: entry.source.name, installation: entry.source.installation, version: entry.source.version, id: retainedId ?? readManifest(this.list.root(entry, this.npmRoot)).id };
         }
-        this.npm.preview(command.spec, target);
+        this.npm.preview(command.name, target, command.listingId);
       } else if (command.type === "plugin.npm.install") this.npm.install(command.operationId);
       else if (command.type === "plugin.npm.approve") this.npm.approve(command.operationId, command.packages);
       else if (command.type === "plugin.npm.cancel") this.npm.cancel(command.operationId);

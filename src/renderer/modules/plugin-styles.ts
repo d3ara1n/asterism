@@ -14,7 +14,7 @@ export function loadPluginStylesheet(path: string, signal: AbortSignal): Promise
     const link = document.createElement("link");
     const ready = new Promise<void>((resolve, reject) => {
       link.onload = () => { link.onload = null; link.onerror = null; resolve(); };
-      link.onerror = () => { link.onload = null; link.onerror = null; reject(new Error(`Plugin stylesheet could not be loaded: ${path}`)); };
+      link.onerror = () => { link.onload = null; link.onerror = null; reject(new Error(`Plugin stylesheet could not be loaded: ${path.slice(path.indexOf("/") + 1)}`)); };
     });
     stylesheet = { link, ready, references: 0 };
     stylesheets.set(path, stylesheet);

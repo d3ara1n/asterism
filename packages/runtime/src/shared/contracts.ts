@@ -18,7 +18,7 @@ import { pluginDiagnosticSchema } from "./plugin-startup.ts";
 /** One host-owned npm operation. Long-running work is polled through workspace.read. */
 export const npmPreviewSchema = z.strictObject({ name: z.string(), version: z.string(), description: z.string().nullable(), integrity: z.string().nullable() });
 export const npmOperationSchema = z.strictObject({
-  id: z.string().uuid(), spec: z.string(), targetSource: z.string().nullable(),
+  id: z.string().uuid(), name: z.string(), targetSource: z.string().nullable(),
   phase: z.enum(["inspecting", "preview", "installing", "awaiting-approval", "cancelling", "succeeded", "failed", "cancelled"]),
   preview: npmPreviewSchema.nullable(), output: z.string(), blockedBuilds: z.array(z.string()), error: z.string().nullable(),
 });
@@ -70,7 +70,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("plugin.restore"), source: z.string().min(1) }),
   z.strictObject({ type: z.literal("plugin.enable"), source: z.string().min(1), enabled: z.boolean() }),
   z.strictObject({ type: z.literal("plugin.remove"), source: z.string().min(1) }),
-  z.strictObject({ type: z.literal("plugin.npm.preview"), spec: z.string().trim().min(1).max(512), targetSource: z.string().min(1).optional() }),
+  z.strictObject({ type: z.literal("plugin.npm.preview"), name: z.string().trim().min(1).max(512), listingId: z.string().min(1).optional(), targetSource: z.string().min(1).optional() }),
   z.strictObject({ type: z.literal("plugin.npm.install"), operationId: id }),
   z.strictObject({ type: z.literal("plugin.npm.approve"), operationId: id, packages: z.array(z.string().min(1)).min(1) }),
   z.strictObject({ type: z.literal("plugin.npm.cancel"), operationId: id }),

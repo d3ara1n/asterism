@@ -71,7 +71,7 @@ describe("Prebuilt package loading in a native Node process", () => {
       }
       list.add({source:{kind:'npm',name:'@fixture/managed',version:'1.0.0',installation:'abc'}},root);
       assert.equal((await loader.loadPackages(list,root,hostModules))[0].status,'ready');
-      list.replace(0,{source:{kind:'npm',name:'@fixture/managed',version:'1.0.0'},enabled:true},root);
+      list.selectValidated({kind:'npm',name:'@fixture/managed',version:'1.0.0'},'fixture.managed',root,{replace:'@fixture/managed@1.0.0'});
       assert.equal((await loader.loadPackages(list,root,hostModules))[0].status,'ready');`);
   });
 });

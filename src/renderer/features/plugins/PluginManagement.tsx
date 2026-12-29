@@ -136,10 +136,10 @@ export function usePluginManager(): PluginManager {
 /** Plugin identity survives npm updates that replace the source; packages without a readable ID fall back to their source. */
 const entryIdentity = (entry: PluginEntry) => entry.id ?? entry.source;
 const detailKey = (identity: string) => `plugins:detail:${identity}`;
-interface InstallTarget { source?: string; name?: string; spec?: string }
+interface InstallTarget { source?: string; name?: string; listingId?: string }
 const installerKey = (target: InstallTarget) => `plugins:install:${target.source ?? "new"}`;
-const previewCommand = (spec: string, targetSource?: string): Command =>
-  ({ type: "plugin.npm.preview", spec, ...(targetSource ? { targetSource } : {}) });
+const previewCommand = (name: string, target: InstallTarget): Command =>
+  ({ type: "plugin.npm.preview", name, targetSource: target.source, listingId: name === target.name ? target.listingId : undefined });
 
 export function usePluginIslands() {
   const island = useIsland();
@@ -166,10 +166,9 @@ export function usePluginIslands() {
       });
     },
     installer,
-    preview: async (name: string, version: string, origin: HTMLElement, source?: string, onResult?: (error: UiText | null) => void) => {
-      const spec = `${name}@${version}`;
-      if (!await installer({ source, name, spec }, origin)) return;
-      const error = await manager.run(previewCommand(spec, source));
+    preview: async (target: InstallTarget & { name: string }, origin: HTMLElement, onResult?: (error: UiText | null) => void) => {
+      if (!await installer(target, origin)) return;
+      const error = await manager.run(previewCommand(target.name, target));
       if (onResult) onResult(error);
       else if (error) toast.error(i18n.text(error));
     },
@@ -193,7 +192,7 @@ export function PluginFeedback() {
     {operation && operation.phase !== "cancelled" && <div className="rounded-lg border bg-card-shell p-1">
       <ItemGroup className="surface-inset rounded-inset">
         <ListRow opens media={<StatusIcon tone={phaseTones[operation.phase]} className="size-4" />}
-          title={<span className="block truncate font-mono text-xs" translate="no">{operation.preview ? `${operation.preview.name}@${operation.preview.version}` : operation.spec}</span>}
+          title={<span className="block truncate font-mono text-xs" translate="no">{operation.preview ? `${operation.preview.name}@${operation.preview.version}` : operation.name}</span>}
           description={i18n.text(phaseLabels[operation.phase])}
           selected={islands.island.has(installerKey({ source: operation.targetSource ?? undefined }))}
           onOpen={origin => { void islands.installer(operation.targetSource ? { source: operation.targetSource } : {}, origin); }} />
@@ -240,7 +239,7 @@ export function LocalPlugins() {
       updateVersion={updateVersion}
       selected={islands.island.has(detailKey(entryIdentity(view.entry)))}
       onOpen={origin => { void islands.detail(view.entry, origin); }}
-      onUpdate={name && updateVersion ? origin => { void islands.preview(name, updateVersion, origin, view.entry.source, setError); } : undefined}
+      onUpdate={name && updateVersion ? origin => { void islands.preview({ name, source: view.entry.source }, origin, setError); } : undefined}
       onAct={act}
       onToggle={toggle}
     />;
@@ -390,13 +389,13 @@ function PluginDetailPanel({ identity }: { identity: string }) {
   const version = selectedVersion(entry);
   const running = entry.startup?.status === "loaded" && entry.startup.version !== version ? entry.startup.version : null;
   const latestVersion = catalogListing?.version ?? npmDetail.detail?.latest;
-  const { updateVersion, canInstallVersion } = packageActions(entry, npmName, latestVersion);
+  const { updateVersion, canInstall } = packageActions(entry, npmName, latestVersion);
   const { npmPending } = manager;
   const act = async (command: Command) => setError(await manager.run(command));
   const toggle = async (enabled: boolean) => setError(await manager.commit({ type: "plugin.enable", source: entry.source, enabled }));
 
-  const openUpdate = (origin: HTMLElement, targetVersion: string) => {
-    if (npmName && canInstallVersion) void islands.preview(npmName, targetVersion, origin, entry.source, setError);
+  const openUpdate = (origin: HTMLElement) => {
+    if (npmName && canInstall) void islands.preview({ name: npmName, source: entry.source }, origin, setError);
   };
   const reveal = (path: string) => host.showLocalFile(path, true)
     .then(failure => { if (failure) toast.error(failure); }, () => { toast.error(i18n.text(messages.operationFailed)); });
@@ -410,8 +409,8 @@ function PluginDetailPanel({ identity }: { identity: string }) {
       {npmDetail.refreshing ? <Spinner /> : <RefreshCw />}
     </IconButton>}
     {updateVersion && <Button size="sm" disabled={manager.busy || npmPending}
-      onClick={event => openUpdate(event.currentTarget, updateVersion)}>
-      <ArrowUpCircle data-icon="inline-start" />{i18n.formatMessage(messages.updateTo, { version: updateVersion })}
+      onClick={event => openUpdate(event.currentTarget)}>
+      <ArrowUpCircle data-icon="inline-start" />{i18n.text(messages.updateShort)}
     </Button>}
     {entry.selection
       ? <IconButton className="text-destructive" label={i18n.text(messages.remove)} disabled={manager.busy} onClick={() => setRemoving(true)}><Trash2 /></IconButton>
@@ -448,7 +447,7 @@ function PluginDetailPanel({ identity }: { identity: string }) {
         <p className="type-body min-w-0 flex-1">
           {i18n.formatMessage(messages.updateAvailableBanner, { current: version ?? "?", latest: updateVersion })}
         </p>
-        <Button size="sm" disabled={manager.busy || npmPending} onClick={event => openUpdate(event.currentTarget, updateVersion)}>
+        <Button size="sm" disabled={manager.busy || npmPending} onClick={event => openUpdate(event.currentTarget)}>
           {i18n.text(messages.updateNow)}
         </Button>
       </div>}
@@ -479,8 +478,8 @@ function PluginDetailPanel({ identity }: { identity: string }) {
         </Fragment>)}</ItemGroup>
       </Section>}
 
-      <Section title={i18n.text(messages.package)} action={canInstallVersion && <Button variant="outline" size="sm"
-        disabled={manager.busy || npmPending} onClick={event => openUpdate(event.currentTarget, "latest")}><RefreshCw data-icon="inline-start" />{i18n.text(messages.checkUpdates)}</Button>}>
+      <Section title={i18n.text(messages.package)} action={canInstall && <Button variant="outline" size="sm"
+        disabled={manager.busy || npmPending} onClick={event => openUpdate(event.currentTarget)}><RefreshCw data-icon="inline-start" />{i18n.text(messages.reinstall)}</Button>}>
         <dl className="surface-group grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-6 gap-y-2.5 px-4 py-3.5">
           <dt className="type-label">{i18n.text(messages.source)}</dt>
           <dd className="flex min-w-0 items-center gap-1.5 text-sm">
@@ -506,8 +505,6 @@ function PluginDetailPanel({ identity }: { identity: string }) {
         failed={npmDetail.failed}
         onRetry={npmDetail.refresh}
         listing={catalogListing}
-        installDisabled={manager.busy || npmPending}
-        onInstallVersion={canInstallVersion ? (ver, origin) => openUpdate(origin, ver) : undefined}
       />}
 
       {error && <Alert variant="destructive"><AlertDescription className="select-text wrap-anywhere">{i18n.text(error)}</AlertDescription></Alert>}
@@ -567,21 +564,23 @@ function InstallerForm({ target, matching }: { target: InstallTarget; matching: 
   const { restart, restarting } = useRestart();
   useIslandCancel(async () => { await island.close(); });
   const current = matching?.phase === "cancelled" ? null : matching;
-  const [spec, setSpec] = useState(() => matching?.spec ?? target.spec ?? (target.name ? `${target.name}@latest` : ""));
+  const [name, setName] = useState(matching?.name ?? target.name ?? "");
   const [approved, setApproved] = useState<Set<string>>(new Set());
   const [error, setError] = useState<UiText | null>(null);
   const pending = manager.npmPending;
   const states = installSteps(current);
   const preview = current?.preview ?? null;
-  const changed = spec.trim() !== current?.spec;
+  const changed = name.trim() !== current?.name;
+  const selected = target.source && manager.list.find(item => item.source === target.source);
+  const reinstall = selected && selected.origin.kind === "npm" && selected.origin.version === preview?.version;
   const listing = preview ? marketplace.byName.get(preview.name) : target.name ? marketplace.byName.get(target.name) : undefined;
   const run = async (command: Command) => setError(await manager.run(command));
   const inspect = () => {
-    void run(previewCommand(spec, target.source));
+    void run(previewCommand(name.trim(), target));
   };
 
   // Cancellation acts on the whole operation, so it sits in the title bar.
-  const cancel = current && pendingPhases.has(current.phase) && <Button variant="outline" size="sm" disabled={manager.busy || current.phase === "cancelling"}
+  const cancel = current && (pendingPhases.has(current.phase) || current.phase === "preview") && <Button variant="outline" size="sm" disabled={manager.busy || current.phase === "cancelling"}
     onClick={() => { void run({ type: "plugin.npm.cancel", operationId: current.id }); }}>{i18n.text(messages.cancelInstallation)}</Button>;
   return <IslandPanel title={i18n.text(target.source ? messages.updateNpm : messages.installNpm)} action={cancel || undefined}>
     <div className="flex flex-col gap-6">
@@ -591,10 +590,10 @@ function InstallerForm({ target, matching }: { target: InstallTarget; matching: 
       <Field>
         <FieldLabel htmlFor={id}>{i18n.text(messages.packageSpec)}</FieldLabel>
         <div className="flex gap-2">
-          <Input id={id} value={spec} disabled={pending || manager.busy} placeholder="@publisher/plugin@latest" spellCheck={false} autoComplete="off"
-            autoFocus={!spec} className="font-mono text-xs" translate="no"
-            onChange={event => setSpec(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !pending && spec.trim()) inspect(); }} />
-          <StatefulButton variant={preview && !changed ? "outline" : "default"} busy={states.version === "busy"} disabled={!spec.trim() || (pending && states.version !== "busy") || manager.busy} onClick={inspect}>
+          <Input id={id} value={name} readOnly={!!target.source} disabled={pending || manager.busy} placeholder="@publisher/plugin" spellCheck={false} autoComplete="off"
+            autoFocus={!name} className="font-mono text-xs" translate="no"
+            onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !pending && name.trim()) inspect(); }} />
+          <StatefulButton variant={preview && !changed ? "outline" : "default"} busy={states.version === "busy"} disabled={!name.trim() || (pending && states.version !== "busy") || manager.busy} onClick={inspect}>
             {i18n.text(messages.inspectPackage)}
           </StatefulButton>
         </div>
@@ -617,7 +616,7 @@ function InstallerForm({ target, matching }: { target: InstallTarget; matching: 
           <TooltipHint content={preview.integrity}><span className="truncate font-mono select-text" translate="no">{preview.integrity}</span></TooltipHint></p>}
         {current.phase === "preview" && <Button size="sm" className="self-start" disabled={manager.busy || changed}
           onClick={() => { void run({ type: "plugin.npm.install", operationId: current.id }); }}>
-          {i18n.text(target.source ? messages.confirmUpdate : messages.confirmInstall)}
+          {i18n.text(reinstall ? messages.reinstall : target.source ? messages.confirmUpdate : messages.confirmInstall)}
         </Button>}
       </div>}
 

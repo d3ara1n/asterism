@@ -48,8 +48,6 @@ export function NpmPackageDocumentation({
   stale,
   failed,
   onRetry,
-  onInstallVersion,
-  installDisabled,
   listing,
   onSelectTag,
 }: {
@@ -59,8 +57,6 @@ export function NpmPackageDocumentation({
   stale: boolean;
   failed: boolean;
   onRetry(): void;
-  onInstallVersion?: (version: string, origin: HTMLElement) => void;
-  installDisabled: boolean;
   listing?: Listing;
   onSelectTag?: (tag: CatalogTag) => void;
 }) {
@@ -183,10 +179,6 @@ export function NpmPackageDocumentation({
             {release.publishedAt && <TooltipHint content={i18n.formatDate(Date.parse(release.publishedAt), { dateStyle: "medium", timeStyle: "short" })}>
               <span className="type-caption shrink-0 tabular-nums">{formatRelativeDate(i18n, release.publishedAt)}</span>
             </TooltipHint>}
-            {onInstallVersion && !release.deprecated && <Button size="xs" variant="outline" disabled={installDisabled}
-              onClick={event => onInstallVersion(release.version, event.currentTarget)}>
-              {i18n.text(msg.installVersion)}
-            </Button>}
           </li>)}
         </ul>
       </Section>}

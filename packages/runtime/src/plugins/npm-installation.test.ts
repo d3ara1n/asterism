@@ -1,20 +1,21 @@
 import { afterEach, expect, test } from "vitest";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
-import { NpmInstallations, blockedBuilds, resolvedPreview, registrySpec, collectManagedInstallations, type ManagedNpmSource } from "./npm-installation.ts";
+import { NpmInstallations, blockedBuilds, resolvedPreview, collectManagedInstallations, type ManagedNpmSource } from "./npm-installation.ts";
+import { channelVersion } from "./npm-channel.ts";
 import type { NpmProcess, NpmProcessResult } from "./npm-process.ts";
 
 const directories: string[] = [];
 function temporary() { const root = mkdtempSync(join(tmpdir(), "asterism-npm-")); directories.push(root); return root; }
 afterEach(() => { for (const root of directories.splice(0)) rmSync(root, { recursive: true, force: true }); });
 function previewFixture(directory: string) {
-  writeFileSync(join(directory, "package.json"), JSON.stringify({ private: true, dependencies: { "test-plugin": "2.0.0" } }));
   writeFileSync(join(directory, "pnpm-lock.yaml"), "packages:\n  test-plugin@2.0.0:\n    resolution:\n      integrity: sha512-registry-integrity\n");
   return ok;
 }
 const ok: NpmProcessResult = { code: 0, stdout: "", stderr: "" };
+const release = { ...ok, stdout: '{"version":"2.0.0"}' };
 function installed(directory: string, options: { version?: string; id?: string; missingArtifact?: boolean } = {}) {
   const root = join(directory, "node_modules/test-plugin"); mkdirSync(join(root, "dist"), { recursive: true });
   writeFileSync(join(root, "package.json"), JSON.stringify({ name: "test-plugin", version: options.version ?? "2.0.0", asterism: { id: options.id ?? "test.plugin", displayName: "Test" } }));
@@ -25,18 +26,36 @@ function installed(directory: string, options: { version?: string; id?: string; 
 function fixture(install: NpmProcess["run"], target?: { source: string; name: string; id: string }) {
   const root = temporary();
   const selections: ManagedNpmSource[] = [];
-  const manager = new NpmInstallations({ npmRoot: root, process: { run: async (args, ...rest) => args[0] === "add" ? previewFixture(rest[0]) : install(args, ...rest) }, publish(source) { selections.push(source); } });
-  manager.preview("test-plugin@latest", target);
+  const manager = new NpmInstallations({ npmRoot: root, process: { run: async (args, ...rest) => args[0] === "view" ? release : args.includes("--lockfile-only") ? previewFixture(rest[0]) : install(args, ...rest) }, publish(source) { selections.push(source); } });
+  manager.preview("test-plugin", target);
   return { root, manager, selections };
 }
 
-// Exact identities are taken from package-manager output, not inferred from the user's mutable range.
+test("preview follows next even when lower, and only an absent next selects latest", () => {
+  const releases = { latest: "2.0.0", next: "1.9.0" };
+  expect(channelVersion(releases, "next")).toBe("1.9.0");
+  expect(channelVersion({ latest: "2.0.0" }, "next")).toBe("2.0.0");
+  expect(channelVersion({ next: "3.0.0" }, "latest")).toBeNull();
+  expect(channelVersion(releases, "latest")).toBe("2.0.0");
+});
+
+test("a superseded preview and a closed installer release their unselected plans", async () => {
+  const { manager, root } = fixture(async () => ok);
+  await manager.settled();
+  const plans = () => readdirSync(join(root, "installations"));
+  const first = plans()[0]!;
+  manager.preview("test-plugin");
+  await manager.settled();
+  expect(plans()).not.toContain(first);
+  await manager.close();
+  expect(plans()).toEqual([]);
+});
 test("resolved preview requires the exact dependency written by pnpm and its integrity", () => {
   expect(resolvedPreview(JSON.stringify({ dependencies: { "@team/plugin": "1.10.0" } }), "packages:\n  '@team/plugin@1.10.0':\n    resolution:\n      integrity: sha512-expected\n", "@team/plugin")).toEqual({ name: "@team/plugin", version: "1.10.0", description: null, integrity: "sha512-expected" });
   expect(() => resolvedPreview(JSON.stringify({ dependencies: { "test-plugin": "^1.0.0" } }), "packages: {}", "test-plugin")).toThrow();
-  expect(registrySpec(" @team/plugin@^1.2.0 ")).toEqual({ name: "@team/plugin", spec: "@team/plugin@^1.2.0" });
-  expect(registrySpec("test-plugin@>=1.0.0 <2.0.0")).toEqual({ name: "test-plugin", spec: "test-plugin@>=1.0.0 <2.0.0" });
-  for (const spec of ["--registry=private", "./plugin", "file:plugin", "https://host/pkg.tgz", "test-plugin@npm:other", "test-plugin@a\nignored"]) expect(() => registrySpec(spec)).toThrow();
+  const manager = new NpmInstallations({ npmRoot: temporary(), publish() {} });
+  for (const spec of ["--registry=private", "./plugin", "test-plugin@1.0.0", "@team/plugin@next", "test-plugin@^1"])
+    expect(() => manager.preview(spec)).toThrow();
 });
 
 test("blocked build paths retain exact versions while deduplicating peer variants", () => {
@@ -54,20 +73,21 @@ test("a successful validated installation publishes exact identity but leaves ac
   expect(manager.snapshot()?.phase).toBe("succeeded");
 });
 
-for (const failure of ["process", "artifact", "version", "plugin-id", "integrity", "publish"] as const) {
+for (const failure of ["process", "artifact", "version", "plugin-id", "listing-id", "integrity", "publish"] as const) {
   test(`${failure} failure does not replace the selection and removes only the failed staging project`, async () => {
     let directory = "";
     const root = temporary(); const active = join(root, "active"); mkdirSync(active); writeFileSync(join(active, "data"), "retained");
     let selected = "old-installation";
     const manager = new NpmInstallations({ npmRoot: root, process: { async run(args, cwd) {
-      if (args[0] === "add") return previewFixture(cwd);
+      if (args[0] === "view") return release;
+      if (args.includes("--lockfile-only")) return previewFixture(cwd);
       directory = cwd;
       if (failure === "process") return { code: 1, stdout: "", stderr: "Registry unavailable" };
       installed(cwd, { missingArtifact: failure === "artifact", version: failure === "version" ? "1.0.0" : undefined, id: failure === "plugin-id" ? "different.plugin" : undefined });
       if (failure === "integrity") writeFileSync(join(cwd, "pnpm-lock.yaml"), "packages:\n  test-plugin@2.0.0:\n    resolution:\n      integrity: sha512-different\n");
       return ok;
     } }, publish(source) { if (failure === "publish") throw new Error("Duplicate plugin identity"); selected = source.installation; } });
-    manager.preview("test-plugin", { source: "test-plugin@1.0.0", name: "test-plugin", id: "test.plugin" }); await manager.settled();
+    manager.preview("test-plugin", failure === "listing-id" ? null : { source: "test-plugin@1.0.0", name: "test-plugin", id: "test.plugin" }, failure === "listing-id" ? "another.plugin" : undefined); await manager.settled();
     manager.install(manager.snapshot()!.id); await manager.settled();
     expect(manager.snapshot()?.phase).toBe("failed"); expect(selected).toBe("old-installation");
     expect(existsSync(directory)).toBe(false); expect(readFileSync(join(active, "data"), "utf8")).toBe("retained");
@@ -94,7 +114,7 @@ test("script approval persists exact allowBuilds and resumes only after an expli
   manager.approve(id, ["native@1.0.0"]); await manager.settled();
   expect(selections).toHaveLength(1); expect(existsSync(directory)).toBe(true); expect(manager.snapshot()?.phase).toBe("succeeded");
   const previous = selections[0]!; const oldDirectory = directory;
-  manager.preview("test-plugin@2.0.0", { source: "test-plugin@2.0.0", name: "test-plugin", id: "test.plugin", installation: previous.installation, version: previous.version });
+  manager.preview("test-plugin", { source: "test-plugin@2.0.0", name: "test-plugin", id: "test.plugin", installation: previous.installation, version: previous.version });
   await manager.settled(); manager.install(manager.snapshot()!.id); await manager.settled();
   expect(selections).toHaveLength(2); expect(selections[1]!.installation).not.toBe(previous.installation);
   expect(manager.snapshot()?.phase).toBe("succeeded"); expect(existsSync(oldDirectory)).toBe(true);

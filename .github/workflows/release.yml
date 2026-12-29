@@ -128,6 +128,8 @@ jobs:
         run: |
           npm version "$RELEASE_VERSION" --no-git-tag-version --ignore-scripts --allow-same-version
           node scripts/publish-packages.ts version
+      - name: Verify managed plugin installation and asset delivery
+        run: npm run test:plugin-install
       - name: Import macOS signing identity
         if: runner.os == 'macOS'
         timeout-minutes: 5

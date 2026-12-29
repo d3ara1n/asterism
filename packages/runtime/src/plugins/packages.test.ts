@@ -63,11 +63,11 @@ describe("Plugin packages", () => {
     const data = temp(), first = temp(), second = temp(), replacement = temp();
     pkg(first, { id: "example.first" }); pkg(second, { id: "example.second" }); pkg(replacement, { id: "example.first" });
     const list = new PackageList(join(data, "plugins.json"));
-    list.add({ source: { kind: "path", path: first } }, data);
+    list.add({ source: { kind: "path", path: first } }, data, { enabled: false });
     list.add({ source: { kind: "path", path: second } }, data);
-    expect(() => list.replace(1, { source: { kind: "path", path: replacement }, enabled: true }, data)).toThrow("already added");
+    expect(() => list.selectValidated({ kind: "path", path: replacement }, "example.first", data, { replace: second })).toThrow("already added");
     expect(list.read()[1]!.source).toEqual({ kind: "path", path: second });
-    list.replace(0, { source: { kind: "path", path: replacement }, enabled: false }, data);
+    list.selectValidated({ kind: "path", path: replacement }, "example.first", data, { replace: first });
     expect(list.read()[0]).toEqual({ source: { kind: "path", path: replacement }, enabled: false });
   });
 

@@ -54,7 +54,7 @@ it("ranks popular catalog keywords by frequency then lexicographically", () => {
   expect(extractPopularKeywords([patch, other], 3)).toEqual(["diff", "official", "patch"]);
 });
 
-it("keeps ID-only matches and removed packages manageable without offering updates or historical versions", () => {
+it("keeps ID-only matches and removed packages manageable without offering updates or reinstallation", () => {
   const directory: PluginEntry = {
     id: patch.id, source: "directory", origin: { kind: "path", path: "/plugins/patch" },
     metadata: {}, metadataError: null, selection: { enabled: false }, startup: null, pending: false,
@@ -71,11 +71,12 @@ it("keeps ID-only matches and removed packages manageable without offering updat
   for (const entry of [directory, renamed, { ...npmInstalled, selection: null, pending: true }]) {
     const local = localPackage(patch, [entry]);
     expect(local).toBe(entry);
-    expect(packageActions(local, patch.name, patch.version)).toEqual({ canInstallVersion: false, updateVersion: null });
+    expect(packageActions(local, patch.name, patch.version)).toEqual({ canInstall: false, updateVersion: null });
   }
   expect(localPackage(patch, [renamed, broken])).toBe(broken);
-  expect(packageActions(npmInstalled, patch.name, patch.version)).toEqual({ canInstallVersion: true, updateVersion: "0.2.0" });
-  expect(packageActions(npmInstalled, patch.name, "0.1.0")).toEqual({ canInstallVersion: true, updateVersion: null });
+  expect(packageActions(npmInstalled, patch.name, patch.version)).toEqual({ canInstall: true, updateVersion: "0.2.0" });
+  expect(packageActions(npmInstalled, patch.name, "0.0.9").updateVersion).toBe("0.0.9");
+  expect(packageActions(npmInstalled, patch.name, "0.1.0")).toEqual({ canInstall: true, updateVersion: null });
   expect(packageActions(localPackage(other, [directory, broken]), other.name, other.version))
-    .toEqual({ canInstallVersion: true, updateVersion: null });
+    .toEqual({ canInstall: true, updateVersion: null });
 });

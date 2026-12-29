@@ -8,28 +8,21 @@ import { applicationStorage } from "../shared/application.ts";
 import { npmPackageName } from "../shared/npm.ts";
 import { saveManagedRecord, restoreManagedRecord } from "./npm-records.ts";
 import type { NpmOperation, NpmPreview } from "../shared/contracts.ts";
-import { readManifest, type PackageEntry } from "./packages.ts";
-import { captureArtifact } from "./artifact-resolver.ts";
+import { validatePackageArtifact, type PackageEntry } from "./packages.ts";
+import { pluginChannel } from "./npm-channel.ts";
 import { createNpmProcess, redactNpmOutput, type NpmProcess } from "./npm-process.ts";
 
 const identity = z.object({ name: npmPackageName, version: z.string().refine(value => valid(value) !== null) });
+const releaseSchema = z.object({
+  version: identity.shape.version,
+  "dist.integrity": z.string().optional(),
+  peerDependencies: z.record(z.string(), z.string()).optional(),
+});
 const installationFile = "asterism-installation.json";
 const installationId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 export type ManagedNpmSource = Extract<PackageEntry["source"], { kind: "npm" }> & { installation: string };
 
-/** Registry-only specs exclude local paths, aliases, tarball URLs, and package-manager options. */
-export function registrySpec(value: string) {
-  const spec = value.trim();
-  const separator = spec.indexOf("@", 1);
-  const name = separator < 0 ? spec : spec.slice(0, separator);
-  const suffix = spec.slice(name.length);
-  if (!npmPackageName.safeParse(name).success || suffix === "@" || /[\x00-\x1f\x7f/:\\\u2028\u2029]/u.test(suffix)) {
-    throw new Error("Enter an npm package name with an optional tag, version, or range.");
-  }
-  return { spec, name };
-}
-
-/** The package manager resolves tags/ranges without scripts; its written exact dependency is the preview. */
+/** The exact dependency and integrity come from the candidate project's locked plan. */
 export function resolvedPreview(manifestText: string, lockfileText: string, name: string): NpmPreview {
   const manifest = z.object({ dependencies: z.record(z.string(), z.string()) }).parse(JSON.parse(manifestText));
   const version = manifest.dependencies[name];
@@ -48,7 +41,7 @@ export interface NpmTarget { source: string; name: string; id: string; installat
 export interface NpmInstallationOptions {
   npmRoot: string;
   process?: NpmProcess;
-  validate?: (root: string) => { id: string };
+  channel?: "latest" | "next";
   /** Publishes a selection only after installation, script review, and artifact admission succeed. */
   publish(source: ManagedNpmSource, target: NpmTarget | null, pluginId: string): void;
 }
@@ -63,65 +56,91 @@ export class NpmInstallations {
   private target: NpmTarget | null = null;
   private approvals: Record<string, boolean> = {};
   private readonly process: NpmProcess;
-  private readonly validate: (root: string) => { id: string };
+  private listingId?: string;
   constructor(private readonly options: NpmInstallationOptions) {
     this.process = options.process ?? createNpmProcess();
-    this.validate = options.validate ?? (root => {
-      const manifest = readManifest(root);
-      captureArtifact(root, manifest.id);
-      return manifest;
-    });
   }
   snapshot(): NpmOperation | null { return this.operation ? structuredClone(this.operation) : null; }
-  preview(value: string, target: NpmTarget | null = null): void {
+  preview(value: string, target: NpmTarget | null = null, listingId?: string): void {
     if (this.work || this.operation?.phase === "awaiting-approval") throw new Error("An npm operation is already pending.");
-    const { spec, name } = registrySpec(value);
+    const name = value.trim();
+    if (!npmPackageName.safeParse(name).success) throw new Error("Enter an npm package name without a tag, version, or range.");
+    this.cleanup();
     this.target = target;
-    this.directory = null; this.installation = null; this.approvals = {};
-    this.operation = { id: randomUUID(), spec, targetSource: target?.source ?? null, phase: "inspecting", preview: null, output: "", blockedBuilds: [], error: null };
+    this.listingId = listingId;
+    this.approvals = {};
+    this.operation = { id: randomUUID(), name, targetSource: target?.source ?? null, phase: "inspecting", preview: null, output: "", blockedBuilds: [], error: null };
     this.start(async signal => {
       if (target && name !== target.name) throw new Error("Updates must retain the selected npm package name.");
       this.installation = randomUUID();
-      this.directory = join(this.options.npmRoot, applicationStorage.pluginInstallationsDirectory, this.installation);
-      mkdirSync(this.directory, { recursive: true });
-      writeFileSync(join(this.directory, installationFile), JSON.stringify({ installation: this.installation, package: null }));
-      writeFileSync(join(this.directory, "package.json"), JSON.stringify({ private: true }));
-      const result = await this.process.run(["add", spec, "--lockfile-only", "--ignore-scripts", "--ignore-workspace", "--ignore-pnpmfile", "--save-exact", "--prod", "--reporter=append-only"], this.directory, signal, (_stream, text) => this.output(text));
-      signal.throwIfAborted();
-      if (result.code !== 0) throw new Error(redactNpmOutput(result.stderr || result.stdout || `pnpm exited with code ${result.code}.`));
-      const preview = resolvedPreview(readFileSync(join(this.directory, "package.json"), "utf8"), readFileSync(join(this.directory, "pnpm-lock.yaml"), "utf8"), name);
-      this.cleanup();
-      this.operation!.preview = preview; this.operation!.phase = "preview";
+      const directory = this.directory = join(this.options.npmRoot, applicationStorage.pluginInstallationsDirectory, this.installation);
+      mkdirSync(directory, { recursive: true });
+      writeFileSync(join(directory, installationFile), JSON.stringify({ installation: this.installation, package: null }));
+      writeFileSync(join(directory, "package.json"), JSON.stringify({ private: true }));
+      const release = await this.release(name, directory, signal);
+      const { version } = release;
+
+      // A repair can reuse the original graph only when the selected tag still names this version.
+      if (target?.installation && target.version === version && restoreManagedRecord(this.options.npmRoot, target.installation, directory, name, version)) {
+        const config = z.object({ allowBuilds: z.record(z.string(), z.boolean()).optional() }).parse(parse(readFileSync(join(directory, "pnpm-workspace.yaml"), "utf8")));
+        this.approvals = config.allowBuilds ?? {};
+      } else {
+        writeFileSync(join(directory, "package.json"), JSON.stringify({ private: true, dependencies: { [name]: version } }, null, 2));
+        // Only the plugin's direct peers are supplied by Asterism. Private packages keep ordinary pnpm resolution.
+        const peers = Object.keys(release.peerDependencies ?? {});
+        const peerDependenciesMeta = Object.fromEntries(peers.map(peer => [peer, { optional: true }]));
+        writeFileSync(join(directory, "pnpm-workspace.yaml"), stringify({
+          allowBuilds: {}, strictDepBuilds: true, dangerouslyAllowAllBuilds: false,
+          sideEffectsCache: { key: { env: ["ASTERISM_NODE_ABI", "ASTERISM_ELECTRON_VERSION"] } },
+          ...(peers.length ? { packageExtensions: { [name]: { peerDependenciesMeta } } } : {}),
+        }));
+        const plan = await this.process.run(["install", "--lockfile-only", "--ignore-scripts", "--ignore-pnpmfile", "--no-frozen-lockfile", "--prod", "--reporter=append-only"],
+          directory, signal, (_stream, text) => this.output(text));
+        signal.throwIfAborted();
+        if (plan.code !== 0) throw new Error(plan.stderr || plan.stdout || `pnpm exited with code ${plan.code}.`);
+      }
+      const preview = this.readPlan(name);
+      if (preview.version !== version || (release["dist.integrity"] && release["dist.integrity"] !== preview.integrity)) throw new Error("The installation plan does not match the selected release.");
+      this.operation!.preview = preview;
+      this.operation!.phase = "preview";
     });
+  }
+  private async release(name: string, directory: string, signal: AbortSignal) {
+    const channel = this.options.channel ?? pluginChannel;
+    const view = async (tag: string) => {
+      const result = await this.process.run(["view", `${name}@${tag}`, "version", "peerDependencies", "dist.integrity",
+        "--json", "--ignore-workspace", "--ignore-pnpmfile"], directory, signal, () => {});
+      signal.throwIfAborted();
+      if (result.code === 0) return releaseSchema.parse(JSON.parse(result.stdout));
+      const error = result.stdout.trim().startsWith("{") ? JSON.parse(result.stdout).error : null;
+      if (tag === "next" && error?.code === "ERR_PNPM_PACKAGE_NOT_FOUND") return null;
+      throw new Error(error?.message || result.stderr || result.stdout || `pnpm exited with code ${result.code}.`);
+    };
+    const release = await view(channel) ?? await view("latest");
+    if (!release) throw new Error(`No release found for ${name}.`);
+    return release;
+  }
+  private readPlan(name: string): NpmPreview {
+    return resolvedPreview(readFileSync(join(this.directory!, "package.json"), "utf8"),
+      readFileSync(join(this.directory!, "pnpm-lock.yaml"), "utf8"), name);
   }
   install(id: string): void {
     const operation = this.get(id, "preview");
-    if (!operation.preview) throw new Error("Inspect a registry package before installing it.");
     operation.phase = "installing";
-    this.start(async signal => {
-      this.installation = randomUUID();
-      this.directory = join(this.options.npmRoot, applicationStorage.pluginInstallationsDirectory, this.installation);
-      mkdirSync(this.directory, { recursive: true });
-      const preview = operation.preview!;
-      writeFileSync(join(this.directory, "package.json"), JSON.stringify({ private: true, dependencies: { [preview.name]: preview.version } }, null, 2));
-      // This marker identifies only application-owned projects, never plugin data or external paths.
-      writeFileSync(join(this.directory, installationFile), JSON.stringify({ installation: this.installation, package: preview, pluginId: null }, null, 2));
-      const restored = Boolean(this.target?.installation && this.target.version === preview.version && restoreManagedRecord(this.options.npmRoot, this.target.installation, this.directory, preview.name, preview.version));
-      if (restored) {
-        const config = z.object({ allowBuilds: z.record(z.string(), z.boolean()).optional() }).parse(parse(readFileSync(join(this.directory, "pnpm-workspace.yaml"), "utf8")));
-        this.approvals = config.allowBuilds ?? {};
-      }
-      this.writeApprovals();
-      await this.acquire(signal, restored);
-    });
+    this.start(signal => this.acquire(signal));
   }
 
   approve(id: string, packages: string[]): void {
     const operation = this.get(id, "awaiting-approval");
     if (!packages.length || packages.some(name => !operation.blockedBuilds.includes(name))) throw new Error("Choose packages from the blocked build list.");
     for (const name of packages) this.approvals[name] = true;
-    this.writeApprovals(); operation.phase = "installing"; operation.error = null;
-    this.start(signal => this.acquire(signal, true));
+    operation.phase = "installing"; operation.error = null;
+    this.start(signal => {
+      const file = join(this.directory!, "pnpm-workspace.yaml");
+      const config = parse(readFileSync(file, "utf8"));
+      writeFileSync(file, stringify({ ...config, allowBuilds: this.approvals }));
+      return this.acquire(signal);
+    });
   }
   cancel(id: string): void {
     if (this.operation?.id !== id) throw new Error("No such npm operation.");
@@ -133,7 +152,7 @@ export class NpmInstallations {
   async close(): Promise<void> {
     this.controller?.abort();
     await this.work;
-    if (this.operation?.phase === "awaiting-approval") this.cleanup();
+    this.cleanup();
   }
   /** Exposed for process contract tests and orderly shutdown, not used to serialize application dispatch. */
   async settled(): Promise<void> { await this.work; }
@@ -155,14 +174,8 @@ export class NpmInstallations {
     }).finally(() => { this.work = null; this.controller = null; });
   }
   private output(text: string): void { this.operation!.output = (this.operation!.output + redactNpmOutput(text)).slice(-32 * 1024); }
-  private writeApprovals(): void {
-    writeFileSync(join(this.directory!, "pnpm-workspace.yaml"), stringify({
-      allowBuilds: this.approvals, strictDepBuilds: true, dangerouslyAllowAllBuilds: false,
-      sideEffectsCache: { key: { env: ["ASTERISM_NODE_ABI", "ASTERISM_ELECTRON_VERSION"] } },
-    }));
-  }
-  private async acquire(signal: AbortSignal, frozen: boolean): Promise<void> {
-    const result = await this.process.run(["install", "--prod", "--no-ignore-scripts", "--ignore-pnpmfile", "--config.strict-dep-builds=true", "--reporter=append-only", ...(frozen ? ["--frozen-lockfile"] : ["--no-frozen-lockfile"])],
+  private async acquire(signal: AbortSignal): Promise<void> {
+    const result = await this.process.run(["install", "--prod", "--no-ignore-scripts", "--ignore-pnpmfile", "--config.strict-dep-builds=true", "--reporter=append-only", "--frozen-lockfile"],
       this.directory!, signal, (_stream, text) => this.output(text));
     signal.throwIfAborted();
     const modules = join(this.directory!, "node_modules/.modules.yaml");
@@ -176,15 +189,15 @@ export class NpmInstallations {
     }
     if (blocked.length) throw new Error(`Dependency builds remain unreviewed: ${blocked.join(", ")}`);
     const preview = this.operation!.preview!;
-    const acquired = resolvedPreview(readFileSync(join(this.directory!, "package.json"), "utf8"),
-      readFileSync(join(this.directory!, "pnpm-lock.yaml"), "utf8"), preview.name);
+    const acquired = this.readPlan(preview.name);
     if (preview.integrity && acquired.integrity !== preview.integrity)
       throw new Error("The acquired package integrity differs from the inspected version. Inspect the package again.");
     const root = join(this.directory!, "node_modules", preview.name);
     const installed = identity.parse(JSON.parse(readFileSync(join(root, "package.json"), "utf8")));
     if (installed.name !== preview.name || installed.version !== preview.version) throw new Error("The installed package identity does not match the confirmed version.");
     // Manifest and artifact validation reads descriptors/files without importing executable entries.
-    const manifest = this.validate(root);
+    const manifest = validatePackageArtifact(root);
+    if (this.listingId && manifest.id !== this.listingId) throw new Error("The installed plugin ID does not match the marketplace listing.");
     if (this.target && manifest.id !== this.target.id) throw new Error("The updated artifact must retain the selected plugin ID.");
     writeFileSync(join(this.directory!, installationFile), JSON.stringify({ installation: this.installation, package: { ...preview, integrity: acquired.integrity }, pluginId: manifest.id }, null, 2));
     signal.throwIfAborted();

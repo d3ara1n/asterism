@@ -173,12 +173,12 @@ function useListingActions(plugin: Listing) {
   const manager = usePluginManager();
   const islands = usePluginIslands();
   const local = localPackage(plugin, manager.list);
-  const { canInstallVersion, updateVersion } = packageActions(local, plugin.name, plugin.version);
+  const { canInstall, updateVersion } = packageActions(local, plugin.name, plugin.version);
   const canAct = manager.loaded && !manager.busy && !manager.npmPending;
-  const install = (version: string, origin: HTMLElement) => {
-    if (canInstallVersion) void islands.preview(plugin.name, version, origin, local?.source);
+  const install = (origin: HTMLElement) => {
+    if (canInstall) void islands.preview({ name: plugin.name, listingId: plugin.id, source: local?.source }, origin);
   };
-  return { local, updateVersion, canAct, canInstallVersion, install, islands };
+  return { local, updateVersion, canAct, install, islands };
 }
 
 function CardAction({ plugin }: { plugin: Listing }) {
@@ -187,7 +187,7 @@ function CardAction({ plugin }: { plugin: Listing }) {
 
   if (local && updateVersion) {
     return <Button size="xs" disabled={!canAct}
-      onClick={event => install(updateVersion, event.currentTarget)}>
+      onClick={event => install(event.currentTarget)}>
       <ArrowUpCircle data-icon="inline-start" />{i18n.text(msg.updateShort)}
     </Button>;
   }
@@ -197,7 +197,7 @@ function CardAction({ plugin }: { plugin: Listing }) {
     </Button>;
   }
   return <Button size="xs" variant="outline" disabled={!canAct}
-    onClick={event => install(plugin.version ?? "latest", event.currentTarget)}>
+    onClick={event => install(event.currentTarget)}>
     {i18n.text(msg.installShort)}
   </Button>;
 }
@@ -286,7 +286,7 @@ function ListingDetail({
   const i18n = useI18n();
   const island = useIsland();
   const plugin = useMarketplace().byName.get(initial.name) ?? initial;
-  const { local, updateVersion, canAct, canInstallVersion, install, islands } = useListingActions(plugin);
+  const { local, updateVersion, canAct, install, islands } = useListingActions(plugin);
   const { renderers } = usePluginSettingsRegistry();
   useIslandCancel(async () => { await island.close(); });
 
@@ -309,15 +309,15 @@ function ListingDetail({
         {i18n.text(msg.manage)}
       </Button>
       <Button size="sm" disabled={!canAct}
-        onClick={event => install(updateVersion, event.currentTarget)}>
+        onClick={event => install(event.currentTarget)}>
         <ArrowUpCircle data-icon="inline-start" />
-        {i18n.formatMessage(msg.updateTo, { version: updateVersion })}
+        {i18n.text(msg.updateShort)}
       </Button>
     </> : local ? <Button size="sm" variant="outline" onClick={event => void islands.detail(local, event.currentTarget)}>
       {i18n.text(msg.manage)}
     </Button> : <Button size="sm" disabled={!canAct}
-      onClick={event => install(latestVersion ?? "latest", event.currentTarget)}>
-      {latestVersion ? i18n.formatMessage(msg.installExact, { version: latestVersion }) : i18n.text(msg.install)}
+      onClick={event => install(event.currentTarget)}>
+      {i18n.text(msg.install)}
     </Button>}
   </div>;
 
@@ -353,7 +353,7 @@ function ListingDetail({
           {i18n.formatMessage(msg.updateAvailableBanner, { current: installedVersion ?? "?", latest: updateVersion })}
         </p>
         <Button size="sm" disabled={!canAct}
-          onClick={event => install(updateVersion, event.currentTarget)}>
+          onClick={event => install(event.currentTarget)}>
           {i18n.text(msg.updateNow)}
         </Button>
       </div>}
@@ -396,8 +396,6 @@ function ListingDetail({
         onRetry={refresh}
         listing={plugin}
         onSelectTag={onSelectTag}
-        installDisabled={!canAct}
-        onInstallVersion={canInstallVersion ? install : undefined}
       />
     </div>
   </IslandPanel>;

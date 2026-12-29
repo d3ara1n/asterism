@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { pluginAsset, staticAsset } from "./static-assets.ts";
+import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { networkInterfaces } from "node:os";
 import { extname, resolve } from "node:path";
@@ -30,33 +30,6 @@ export const webPluginPrefix = "/_asterism/plugins/";
 export const webHostExportsPath = `${webPluginPrefix}host-exports`;
 export const webSocketPath = "/_asterism/ws";
 const mediaIdSchema = z.uuid();
-
-const mimeTypes: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
-  ".cjs": "text/javascript; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".map": "application/json; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".ico": "image/x-icon",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-  ".ttf": "font/ttf",
-  ".otf": "font/otf",
-  ".wasm": "application/wasm",
-  ".txt": "text/plain; charset=utf-8",
-};
-
-function mimeType(filePath: string): string {
-  return mimeTypes[extname(filePath).toLowerCase()] ?? "application/octet-stream";
-}
 
 function toUint8Array(data: RawData): Uint8Array {
   if (data instanceof Uint8Array) return data;
@@ -715,15 +688,7 @@ export class WebAccessServer {
       if (headOnly) res.end(); else res.end(body);
       return;
     }
-    const root = this.options.pluginRoot(hostKey);
-    if (!root) { res.writeHead(404).end(); return; }
-    let decodedPath: string;
-    try { decodedPath = decodeURIComponent(subpath); }
-    catch { res.writeHead(400).end(); return; }
-    const file = resolve(root, `./${decodedPath}`);
-    const inside = pathWithin(root, file);
-    if (!inside || inside.includes(":")) { res.writeHead(404).end(); return; }
-    await this.streamStaticFile(file, headOnly, res);
+    await this.sendAsset(await pluginAsset(this.options.pluginRoot(hostKey), subpath, headOnly), res);
   }
 
   private async serveAppFile(url: URL, headOnly: boolean, res: ServerResponse, origin?: string): Promise<void> {
@@ -745,7 +710,7 @@ export class WebAccessServer {
       if (headOnly) res.end(); else res.end(html);
       return;
     }
-    await this.streamStaticFile(file, headOnly, res);
+    await this.sendAsset(await staticAsset(file, headOnly).catch(() => new Response(null, { status: 404 })), res);
   }
 
   private async proxyDevelopmentAsset(url: URL, headOnly: boolean, res: ServerResponse, origin?: string): Promise<void> {
@@ -773,23 +738,9 @@ export class WebAccessServer {
     res.end(bytes);
   }
 
-  private async streamStaticFile(file: string, headOnly: boolean, res: ServerResponse): Promise<void> {
-    const info = await stat(file).catch(() => null);
-    if (!info || !info.isFile()) { res.writeHead(404).end(); return; }
-    const contentType = mimeType(file);
-    const headers: Record<string, string> = {
-      "Content-Type": contentType,
-      "Content-Length": String(info.size),
-      "X-Content-Type-Options": "nosniff",
-    };
-    if (contentType.startsWith("text/html")) headers["X-Frame-Options"] = "DENY";
-    res.writeHead(200, headers);
-    if (headOnly) { res.end(); return; }
-    await new Promise<void>((resolveStream, rejectStream) => {
-      const stream = createReadStream(file);
-      stream.on("error", rejectStream);
-      res.on("close", resolveStream);
-      stream.pipe(res);
-    });
+  private async sendAsset(response: Response, res: ServerResponse): Promise<void> {
+    res.writeHead(response.status, Object.fromEntries(response.headers));
+    if (response.body) await response.body.pipeTo(Writable.toWeb(res));
+    else res.end();
   }
 }

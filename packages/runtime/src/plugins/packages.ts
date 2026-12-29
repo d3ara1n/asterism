@@ -186,28 +186,26 @@ export class PackageList {
   /** Validate on addition: invalid packages fail without entries. New entries are enabled and appended unless placement restores a previous selection. */
   add(entry: Omit<PackageEntry, "enabled">, npmRoot: string, placement: { enabled?: boolean; index?: number } = {}): PluginPackageManifest {
     const manifest = validatePackageArtifact(this.root({ ...entry, enabled: true }, npmRoot));
-    const packages = this.read();
-    for (const existing of packages) {
-      try { if (readManifest(this.root(existing, npmRoot)).id === manifest.id) throw new PluginPackageError("duplicate", `Plugin ${manifest.id} is already added.`); }
-      catch (error) { if (error instanceof PluginPackageError && error.code === "duplicate") throw error; }
-    }
-    packages.splice(placement.index ?? packages.length, 0, { source: entry.source, enabled: placement.enabled ?? true });
-    this.write(packages);
+    this.selectValidated(entry.source, manifest.id, npmRoot, placement);
     return manifest;
   }
-  /** Replace a selected installation after acquisition; validate identity conflicts before publishing. */
-  replace(index: number, entry: PackageEntry, npmRoot: string): PluginPackageManifest {
+  /** Acquired packages have already passed artifact admission. Replacement preserves order and enablement. */
+  selectValidated(source: PackageEntry["source"], id: string, npmRoot: string,
+    placement: { replace: string } | { enabled?: boolean; index?: number } = {}): void {
     const packages = this.read();
-    if (!packages[index]) throw new PluginPackageError("invalid_entry", "No such package entry.");
-    const manifest = validatePackageArtifact(this.root(entry, npmRoot));
-    for (const [otherIndex, existing] of packages.entries()) {
-      if (otherIndex === index) continue;
-      try { if (readManifest(this.root(existing, npmRoot)).id === manifest.id) throw new PluginPackageError("duplicate", `Plugin ${manifest.id} is already added.`); }
-      catch (error) { if (error instanceof PluginPackageError && error.code === "duplicate") throw error; }
+    const replaced = "replace" in placement ? packages.findIndex(entry => packageSource(entry) === placement.replace) : -1;
+    if ("replace" in placement && replaced < 0)
+      throw new PluginPackageError("invalid_entry", "The plugin selection was removed. Inspect the package again to add it.");
+    for (const [index, existing] of packages.entries()) {
+      if (index === replaced) continue;
+      let existingId: string;
+      try { existingId = readManifest(this.root(existing, npmRoot)).id; }
+      catch { continue; } // Unreadable packages remain independently manageable.
+      if (existingId === id) throw new PluginPackageError("duplicate", `Plugin ${id} is already added.`);
     }
-    packages[index] = entry;
+    if ("replace" in placement) packages[replaced] = { ...packages[replaced]!, source };
+    else packages.splice(placement.index ?? packages.length, 0, { source, enabled: placement.enabled ?? true });
     this.write(packages);
-    return manifest;
   }
   setEnabled(index: number, enabled: boolean): void {
     const packages = this.read();

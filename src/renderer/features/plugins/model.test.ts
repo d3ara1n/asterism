@@ -57,7 +57,7 @@ describe("startup issues", () => {
 });
 
 describe("installer steps", () => {
-  const operation = (phase: NpmOperation["phase"], preview = false): NpmOperation => ({ id: crypto.randomUUID(), spec: "a@latest", targetSource: null, phase,
+  const operation = (phase: NpmOperation["phase"], preview = false): NpmOperation => ({ id: crypto.randomUUID(), name: "a", targetSource: null, phase,
     preview: preview ? { name: "a", version: "1.0.0", description: null, integrity: null } : null, output: "", blockedBuilds: [], error: null });
   // A failure before a resolved preview is a version-selection failure; after it, an installation failure.
   it("places failures at the step that failed", () => {

@@ -22,11 +22,13 @@ Open **Plugins** below **Usage** in the sidebar. **Marketplace** searches the ca
 
 Open a listing to inspect its README, metrics, repository links, declared peer requirements, and recent npm versions. Cards use cached metrics but may load remote icons. Download counts are public npm counts, not Asterism install counts. The catalog and previously opened package details are cached locally for offline browsing. Refresh the catalog for a new snapshot or refresh an individual package for its public npm details. Neither operation installs an update.
 
-**Install** or **Update** opens the npm preview for the chosen version. Review the actual package and exact version before confirming. Your configured registry can differ from public npm. If you already have a local copy, including a directory with the same plugin ID, open **Manage** to configure that copy instead.
+**Install**, **Update** and **Reinstall…** resolve the current release when you request it. Enter only a package name for a direct npm installation. A running stable build uses the publisher's `latest` tag. A running preview build uses `next` whenever present, even if its version number is lower, and `latest` otherwise. Changing which application updates you receive does not change the running build. Version history and peer ranges are informational, not a compatibility filter or version picker.
+
+Review the actual package and exact version before confirming. Your configured registry can differ from public npm. If you already have a local copy, including a directory with the same plugin ID, open **Manage** to configure that copy instead.
 
 **Local** works without the catalog and reuses cached version data to highlight available npm updates. Add a built directory or enter an npm package directly, manage enabled plugins, or inspect loading errors. Configuration pages supplied by plugins remain in **Settings**.
 
-Opening an npm package's details can send its name to the public npm registry and download statistics service, even for an unlisted package installed from a private registry. The README, versions and statistics describe the public package of that name. **Check updates…** and installation previews use your configured package manager instead.
+Opening an npm package's details can send its name to the public npm registry and download statistics service, even for an unlisted package installed from a private registry. The README, versions and statistics describe the public package of that name. Installation previews use your configured package manager instead.
 
 ## Separate selection from activation
 
@@ -40,7 +42,7 @@ For npm-managed packages, the application owns the downloaded installation and r
 
 Prebuilt JavaScript can still depend on native packages with installation scripts. Unreviewed dependency builds pause installation for an explicit decision. Those scripts run with the current user's permissions, not inside a plugin sandbox. Approval does not establish that a package supports the application's Electron runtime or the current operating system; missing tools and incompatible native binaries remain visible failures.
 
-A data recovery point retains managed package selections and dependency lockfiles, not every downloaded package. If an installation is missing, explicitly reinstall its recorded version. Reacquisition can reuse retained dependency choices, but it still depends on the registry or local package store having those files. Uninstalling managed code retains plugin data, credentials, session objects, and history.
+A data recovery point retains managed package selections and dependency lockfiles, not every downloaded package. If an installation is missing or broken, use **Reinstall…** in its local details. This installs the current channel release, not a historical version. If the same version is still current, the installer can reuse its saved dependency choices and approvals. If a required API is missing, check for updates to the application and the relevant plugins. Uninstalling managed code retains plugin data, credentials, session objects, and history.
 
 A plugin can depend on a public capability supplied by another enabled plugin. Installing an authoring API package or an ordinary npm dependency does not activate that provider. An unavailable provider can therefore make a consumer unavailable even when all its package files are present. This preserves shared contract identity instead of silently substituting a private copy.
 

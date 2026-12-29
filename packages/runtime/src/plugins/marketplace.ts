@@ -1,5 +1,5 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { gt, valid } from "semver";
+import { channelVersion, pluginChannel } from "./npm-channel.ts";
 import { z } from "zod";
 import {
   marketplaceIndex,
@@ -18,7 +18,7 @@ const detailTtlMs = 6 * 3_600_000;
 const maxReleases = 15;
 
 const cacheSchema = z.object({
-  version: z.literal(2),
+  version: z.literal(3), channel: z.literal(pluginChannel),
   plugins: marketplaceIndex.shape.plugins.nullable(),
   metricsUpdatedAt: z.iso.datetime().optional(),
   etag: z.string().nullable(),
@@ -28,7 +28,7 @@ const cacheSchema = z.object({
 type Cache = z.infer<typeof cacheSchema>;
 
 function emptyCache(): Cache {
-  return { version: 2, plugins: null, etag: null, checkedAt: null, details: {} };
+  return { version: 3, channel: pluginChannel, plugins: null, etag: null, checkedAt: null, details: {} };
 }
 
 function httpUrl(value: unknown): string | undefined {
@@ -111,7 +111,7 @@ export function parseNpmPackageDetail(
   const distTags = doc["dist-tags"] ?? {};
   const versions = doc.versions ?? {};
   const time = doc.time ?? {};
-  const latest = distTags.latest ?? null;
+  const latest = channelVersion(distTags);
   const latestMeta = latest ? versions[latest] ?? {} : {};
 
   const tagsByVersion = new Map<string, string[]>();
@@ -168,15 +168,20 @@ function newerSnapshot(cache: Cache, detail: PackageDetail) {
     && (!cache.metricsUpdatedAt || detail.fetchedAt < Date.parse(cache.metricsUpdatedAt));
 }
 
-/** A later registry read can legitimately move the latest tag back to a lower version. */
+/** The public catalog reports stable metadata only. A tag can move in either direction. */
 function catalogAhead(cache: Cache, entry: Listing, detail: PackageDetail): boolean {
-  if (!entry.version || !newerSnapshot(cache, detail)) return false;
-  return !detail.latest || !!(valid(entry.version) && valid(detail.latest) && gt(entry.version, detail.latest));
+  return pluginChannel === "latest" && !!entry.version && newerSnapshot(cache, detail) && entry.version !== detail.latest;
 }
 
 function mergedListing(cache: Cache, entry: Listing): Listing {
   const detail = cache.details[entry.name];
-  if (!detail || catalogAhead(cache, entry, detail)) return entry;
+  if (detail && catalogAhead(cache, entry, detail)) return entry;
+  // Never overlay a stable release's requirements or version on a preview.
+  if (pluginChannel === "next") {
+    const { version, publishedAt, peers, license, ...listing } = entry;
+    entry = listing;
+  }
+  if (!detail) return entry;
   const links = { ...entry.links, ...detail.links };
   const peers = Object.fromEntries(Object.entries(detail.peers).filter(([key]) =>
     key === "@asterism-app/sdk" || key === "@asterism-app/builtin-api" || key.startsWith("@asterism-plugins/")));
