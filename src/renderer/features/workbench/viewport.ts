@@ -4,10 +4,11 @@ import { minimumViewportZoom } from "@asterism-app/runtime/shared/workbench";
 // Fit a frame 12% larger than the target, distributing the extra room equally on both sides.
 const locatePadding = `${100 * 0.06 / 1.12}%` as const;
 export const defaultOverviewMinZoom = 0.05;
+export const cardDetailZoom = 0.35;
 
-/** Frame the complete target bounds, at no more than original size. */
-export function locateViewport(bounds: Rect, width: number, height: number) {
-  return getViewportForBounds(bounds, width, height, minimumViewportZoom, 1, locatePadding);
+/** A detail request favors readable content over fitting an oversized card in full. */
+export function locateViewport(bounds: Rect, width: number, height: number, mode: "fit" | "detail" = "fit") {
+  return getViewportForBounds(bounds, width, height, mode === "detail" ? cardDetailZoom : minimumViewportZoom, 1, locatePadding);
 }
 
 /** Ordinary overview stops at 5%; distant objects allow further zooming out with roughly 20% margin beyond the full graph. */

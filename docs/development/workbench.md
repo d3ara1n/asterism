@@ -68,6 +68,8 @@ Every object renders in the shared card shell and surface. Resource declarations
 
 The canvas owns one controlled React Flow graph. Session updates supply objects, links and saved layout; changesets carry selection, measurement and active gestures. A drag commits all moved positions together. Expanded nodes use their configured dimensions. Folded nodes keep their width and let React Flow measure the titlebar.
 
+Below the detail zoom threshold, a card shows its kind icon and title over the inert, still-mounted surface. The surface keeps its layout and local state. The overlay compensates for viewport scale inside the card bounds, so fitting labels never moves cards or link endpoints. Double-clicking an overview card or navigating to a single card's expanded content prioritizes detail zoom over fitting an oversized card in full. Framing the graph or a selection still fits the entire target.
+
 Each card places handles using its connections and neighboring nodes. Native paths connect the endpoints without routing around unrelated cards. Box selection selects cards and highlights their links. Only explicitly selected edges are deletion targets; the session projection determines when a link leaves the graph.
 
 Auxiliary panels respond to card width rather than window width or canvas zoom, and the host owns their title, close action, and containment.

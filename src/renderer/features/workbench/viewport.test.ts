@@ -2,6 +2,15 @@ import { describe, expect, it } from "vitest";
 import { locateViewport, overviewMinZoom } from "./viewport";
 
 describe("Canvas overview fitting", () => {
+  it("centers an oversized card at detail zoom while ordinary framing still fits it in full", () => {
+    const bounds = { x: -400, y: 120, width: 2400, height: 1600 };
+    const { x, y, zoom } = locateViewport(bounds, 720, 480, "detail");
+    expect(zoom).toBeGreaterThanOrEqual(0.35);
+    expect(x + 800 * zoom).toBeCloseTo(360);
+    expect(y + 920 * zoom).toBeCloseTo(240);
+    expect(locateViewport(bounds, 720, 480).zoom * bounds.width).toBeLessThanOrEqual(720);
+  });
+
   it("reserves proportional space on both sides when locating a wide target", () => {
     const bounds = { x: 0, y: 0, width: 2000, height: 200 };
     for (const width of [560, 1120]) {

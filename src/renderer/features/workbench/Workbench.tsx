@@ -22,7 +22,7 @@ import { useAppearance, useScheme } from "../appearance/state";
 import { dropCandidates, type DragKind, type DropStatus } from "../creation/routing";
 import { dragKinds, snapshotDrop } from "../creation/snapshot";
 import type { WorkbenchOperation } from "../session/controller";
-import { useWorkbenchCanvas, type WorkbenchCanvas } from "./canvas";
+import { useWorkbenchCanvas, type LocateOptions, type WorkbenchCanvas } from "./canvas";
 import { connectionEdges, edgeSelection, type WorkbenchEdge } from "./connections";
 import { handleSizeVariables, LinkConnectionLine, linkEdgeTypes } from "./LinkEdge";
 import { WorkbenchContext, useWorkbench, type WorkbenchEnvironment, type WorkbenchIslands, type WorkbenchStore, type WorkbenchView } from "./context";
@@ -32,6 +32,7 @@ import { workbenchNodes } from "./nodes";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { ObjectNode, type ObjectNodeType } from "./ObjectNode";
 import { WorkbenchBackground, WorkbenchFooter } from "./WorkbenchSurface";
+import { cardDetailZoom } from "./viewport";
 
 const nodeTypes = { object: ObjectNode };
 const zoomResetEase = cubicBezier(...easeOut);
@@ -55,7 +56,7 @@ type Props = WorkbenchEnvironment & DropHandlers & {
 type Run = (command: WorkbenchOperation) => Promise<boolean>;
 type PendingLocate =
   | { kind: "created"; objectId: string; resolve: () => void }
-  | { kind: "objects"; ids: readonly string[]; options?: { select?: boolean }; resolve: () => void };
+  | { kind: "objects"; ids: readonly string[]; options?: LocateOptions; resolve: () => void };
 
 /** Workbench root island: projects peer objects and relationships; agent conversation is only the agent object's card content. */
 export function Workbench({ ref, controller, session, ready, run, onHome, store, dropStatus, onDropItems, overview, active }: Props) {
@@ -203,7 +204,19 @@ function Canvas({ ref, session, run, writable, dropStatus, onDropItems, overview
   }, [dropping]);
   const scheme = useScheme();
   const { edgeStyle } = useAppearance();
-  const { selectionStore } = useReactFlowStoreApi();
+  const { selectionStore, viewportStore } = useReactFlowStoreApi();
+  // Follow React Flow's transform directly so zooming doesn't render every label on every frame.
+  useLayoutEffect(() => {
+    const element = viewportElement.current!;
+    const sync = () => {
+      const zoom = Math.min(viewportStore.getState().transform[2], cardDetailZoom);
+      element.style.setProperty("--overview-zoom", String(zoom));
+    };
+    sync();
+    return viewportStore.subscribe((next, previous) => {
+      if (next.transform[2] !== previous.transform[2]) sync();
+    });
+  }, [viewportStore]);
   const { id: sessionId, links, pendingLinks } = session;
   const [nodes, setNodes] = useState(() => workbenchNodes(session, [], registry));
   useEffect(() => {

@@ -13,6 +13,7 @@ import { workbenchMessages } from "../../messages/workbench";
 import { arrangeObjects } from "./arrange";
 
 export type ObjectPlacement = { sessionId: string; position: Point; selectedObjectIds: string[] };
+export type LocateOptions = { select?: boolean; expand?: boolean; detail?: boolean };
 
 /** Public workbench canvas entry; the canvas manages screen dimensions, measurement, animation, and saving. */
 export interface WorkbenchCanvas {
@@ -20,13 +21,13 @@ export interface WorkbenchCanvas {
   findPlacement: (options?: { kind?: string; size?: CardSize }) => ObjectPlacement | null;
   /** Frame the new card with the sole selected card, if any, without changing selection. */
   locateCreatedObject: (objectId: string) => Promise<void>;
-  /** Open hidden objects, wait for projection and measurement, then frame them together; empty lists or invalid objects do not move the viewport. */
-  locateObjects: (objectIds: readonly string[], options?: { select?: boolean; expand?: boolean }) => Promise<void>;
+  /** Reveal and frame the targets together. Detail keeps a single card readable without changing its fold state. */
+  locateObjects: (objectIds: readonly string[], options?: LocateOptions) => Promise<void>;
   /** Explicitly arrange currently visible cards, save all positions, then frame them together. */
   arrange: () => Promise<void>;
 }
 
-type LocateRequest = { objectIds: string[]; select: boolean; expand: boolean; token: number };
+type LocateRequest = LocateOptions & { objectIds: string[]; token: number };
 
 /** Downstream code consumes only WorkbenchCanvas; React Flow viewport operations and waits are centralized here. */
 export function useWorkbenchCanvas(setNodes: Dispatch<SetStateAction<ObjectNodeType[]>>, element: RefObject<HTMLDivElement | null>, active: boolean) {
@@ -103,7 +104,7 @@ export function useWorkbenchCanvas(setNodes: Dispatch<SetStateAction<ObjectNodeT
       }))) return;
     }
     // Acceptance is separate from node projection; the canvas waits for all targets to be measured instead of guessing that a particular frame has finished rendering.
-    if (valid()) setLocating({ objectIds, select: options?.select ?? false, expand: options?.expand ?? false, token });
+    if (valid()) setLocating({ ...options, objectIds, token });
   }, [controller]);
 
   const locateCreatedObject = useCallback<WorkbenchCanvas["locateCreatedObject"]>(objectId => {
@@ -160,7 +161,8 @@ export function useWorkbenchCanvas(setNodes: Dispatch<SetStateAction<ObjectNodeT
         setNodes(current => current.map(node => ids.has(node.id) === !!node.selected ? node : { ...node, selected: ids.has(node.id) }));
       }
       const bounds = flow.getNodesBounds(locating.objectIds);
-      const viewport = locateViewport(bounds, width, height);
+      const detail = locating.objectIds.length === 1 && (locating.detail || locating.expand);
+      const viewport = locateViewport(bounds, width, height, detail ? "detail" : "fit");
       animating = true;
       void flow.setViewport(viewport, { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 420 }).then(() => {
         animating = false;

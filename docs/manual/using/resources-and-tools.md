@@ -16,6 +16,10 @@ Card placement helps a person follow the work; links determine resource relation
 
 Relationships are directional. [Giving one Agent access to another](resources/agent-communication.md#direct-messages-and-replies) does not automatically give the second Agent a return route or the first Agent's resources. When planning collaboration, consider access to material, the route for assigning work, and the route for returning findings separately.
 
+## Find a card on a busy canvas
+
+Zoom out below 35% to see resource icons and names in place of card contents. If a name is cut off or only the icon fits, hover over the card to read the full name. Drag a card to move it, or double-click it to zoom in and center it. A folded card stays folded.
+
 ## Treat resources as current reality
 
 Working files, processes, and external services have lives beyond the conversation that mentions them. Recorded results describe what happened at a point in time; the resource may have changed since then. Returning to an earlier conversation position does not turn those external objects into their earlier versions. Timeline-backed resources such as Notes, Rooms, and Project Boards are the exception: their saved state follows the active history branch.
