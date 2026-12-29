@@ -1,4 +1,5 @@
 import { pathWithin } from "../storage/paths.ts";
+import { artifactUrlPath } from "../shared/artifact-url.ts";
 import { installationId, readManagedPluginId } from "./npm-records.ts";
 import { applicationStorage } from "../shared/application.ts";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
@@ -303,12 +304,12 @@ export async function buildPackages(list: PackageList, npmRoot: string, reserved
       if (!entry.enabled) continue;
       progress(id);
       Object.assign(item, captureArtifact(root, id));
-      item.artifactKey = randomUUID();
+      const artifactKey = item.artifactKey = randomUUID();
       const artifact = item.artifact!;
       item.runtime = artifact.runtime && artifactPath(item.artifactRoot!, artifact.runtime);
       item.storageEntry = artifact.storage && artifactPath(item.artifactRoot!, artifact.storage);
-      item.renderer = artifact.renderer && `${item.artifactKey}/${artifact.renderer}`;
-      item.stylesheets = artifact.stylesheets.map(path => `${item.artifactKey}/${path}`);
+      item.renderer = artifact.renderer && artifactUrlPath(artifactKey, artifact.renderer);
+      item.stylesheets = artifact.stylesheets.map(path => artifactUrlPath(artifactKey, path));
       item.manualSources = packageManuals(root, item.manifest, artifact, entry.source.kind === "bundled", realms);
       if (item.manifest.i18n) item.catalogs = loadCatalogs(root, id, item.manifest.i18n.catalogs);
     } catch (error) {

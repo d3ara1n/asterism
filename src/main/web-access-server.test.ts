@@ -8,6 +8,7 @@ import { WebSocket } from "ws";
 import { WebAccessServer, webHostExportsPath, webPluginPrefix, webSocketPath, type WebClientHandle } from "./web-access-server.ts";
 import { LoginRateLimiter, webAuthCookieName, WebAccessAuthManager } from "./web-access-auth.ts";
 import * as previews from "./web-preview.ts";
+import { artifactUrlPath, resolvePluginUrl } from "@asterism-app/runtime/shared/artifact-url.ts";
 import { webDownloadPrefix, webMediaPrefix } from "@asterism-app/runtime/shared/media.ts";
 import { webAuthPaths, webAuthRevokedCloseCode, webServerPasswordMaxLength } from "@asterism-app/runtime/shared/web-server.ts";
 import { decodeWireFrame, encodeWireFrame } from "@asterism-app/runtime/shared/wire-frame.ts";
@@ -72,10 +73,12 @@ async function mountPreview(ws: WebSocket, id: string, root: string) {
 describe("WebAccessServer", () => {
   it("serves web-rewritten HTML with pre-injected import map, host module facades, and plugin artifacts while blocking path traversal", async () => {
     const { rendererRoot, pluginRoot } = createFixtures();
+    const publicEntry = "entry#%2F.js";
+    writeFileSync(join(pluginRoot, publicEntry), "export default 'public';");
     const server = new WebAccessServer({
       rendererRoot,
       pluginRoot: key => (key === "demo" ? pluginRoot : null),
-      publicImports: () => ({ "@asterism-app/builtin-api": "asterism-plugin://demo/entry.js" }),
+      publicImports: () => ({ "@asterism-app/builtin-api": resolvePluginUrl(artifactUrlPath("demo", publicEntry), true) }),
       connectClient: () => null,
       heartbeatMs: 0,
     });
@@ -98,7 +101,8 @@ describe("WebAccessServer", () => {
     expect(html).toContain('"@asterism-app/sdk/renderer":"/_asterism/plugins/host/@asterism-app/sdk/renderer"');
     expect(html).toContain('"@asterism-app/sdk/ui":"/_asterism/plugins/host/@asterism-app/sdk/ui"');
     expect(html).not.toContain('"@asterism-app/ui/"');
-    expect(html).toContain('"@asterism-app/builtin-api":"/_asterism/plugins/demo/entry.js"');
+    const publicUrl = "/_asterism/plugins/demo/entry%23%252F.js";
+    expect(html).toContain(`"@asterism-app/builtin-api":"${publicUrl}"`);
 
     const registerResponse = await fetch(`${baseUrl}${webHostExportsPath}`, {
       method: "POST",
@@ -111,15 +115,18 @@ describe("WebAccessServer", () => {
     expect(registeredHostResponse.status).toBe(200);
     expect(await registeredHostResponse.text()).toContain('export { v0 as "useI18n" }');
 
-    const hostResponse = await fetch(`${baseUrl}${webPluginPrefix}host/${encodeURIComponent("react")}?exports=${encodeURIComponent(JSON.stringify(["useState"]))}`);
+    const facade = `host/${encodeURIComponent("react/jsx-runtime")}?exports=${encodeURIComponent(JSON.stringify(["jsx"]))}`;
+    const hostResponse = await fetch(`${baseUrl}${resolvePluginUrl(facade, false)}`);
     expect(hostResponse.status).toBe(200);
     expect(hostResponse.headers.get("content-type")).toContain("text/javascript");
-    expect(await hostResponse.text()).toContain('export { v0 as "useState" }');
+    const hostSource = await hostResponse.text();
+    expect(hostSource).toContain("react/jsx-runtime");
+    expect(hostSource).toContain('export { v0 as "jsx" }');
 
-    const pluginResponse = await fetch(`${baseUrl}${webPluginPrefix}demo/entry.js`);
+    const pluginResponse = await fetch(`${baseUrl}${publicUrl}`);
     expect(pluginResponse.status).toBe(200);
     expect(pluginResponse.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(await pluginResponse.text()).toContain("export default");
+    expect(await pluginResponse.text()).toBe("export default 'public';");
 
     const crossSitePlugin = await fetch(`${baseUrl}${webPluginPrefix}demo/entry.js`, {
       headers: { "Sec-Fetch-Site": "cross-site" },
@@ -131,8 +138,21 @@ describe("WebAccessServer", () => {
     });
     expect(crossSiteStatus.status).toBe(403);
 
-    const traversal = await fetch(`${baseUrl}${webPluginPrefix}demo/%2e%2e/renderer/index.html`);
+    // An encoded slash keeps URL normalization from removing the parent segment before the handler decodes it.
+    const traversal = await fetch(`${baseUrl}${webPluginPrefix}demo/%2e%2e%2Frenderer/index.html`);
     expect(traversal.status).toBe(404);
+  });
+
+  it("distinguishes missing app assets from other filesystem errors", async () => {
+    const { rendererRoot } = createFixtures();
+    const server = new WebAccessServer({ rendererRoot, pluginRoot: () => null, heartbeatMs: 0, connectClient: createClient });
+    servers.push(server);
+    const [baseUrl] = await server.start("127.0.0.1", 0);
+    expect((await fetch(`${baseUrl}/missing.js`)).status).toBe(404);
+    expect((await fetch(`${baseUrl}/index.html/child.js`)).status).toBe(404);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    // Node rejects a NUL in a file path before consulting the filesystem.
+    expect((await fetch(`${baseUrl}/%00.js`)).status).toBe(500);
   });
 
   it("bridges binary frames over WebSocket, reports active client counts, and cleans up on disconnect", async () => {

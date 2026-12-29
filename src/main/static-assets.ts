@@ -1,5 +1,4 @@
-import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { open, stat } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pathWithin } from "@asterism-app/runtime/storage/paths.ts";
@@ -33,6 +32,16 @@ function mimeType(filePath: string): string {
 
 /** Desktop and HTTP consume the same file bytes and media type, including deep pnpm store paths. */
 export async function staticAsset(file: string, headOnly: boolean): Promise<Response> {
+  try { return await fileResponse(file, headOnly); }
+  catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return new Response(null, { status: 404 });
+    console.error("Static asset lookup failed.", file, error);
+    return new Response(null, { status: 500 });
+  }
+}
+
+async function fileResponse(file: string, headOnly: boolean): Promise<Response> {
   const info = await stat(file);
   if (!info.isFile()) return new Response(null, { status: 404 });
   const type = mimeType(file);
@@ -43,7 +52,8 @@ export async function staticAsset(file: string, headOnly: boolean): Promise<Resp
   };
   if (type.startsWith("text/html")) headers["X-Frame-Options"] = "DENY";
   if (headOnly) return new Response(null, { headers });
-  const stream = createReadStream(file);
+  // Surface open failures before committing the response headers.
+  const stream = (await open(file, "r")).createReadStream();
   stream.on("error", error => { console.error("Static asset read failed.", file, error); });
   return new Response(Readable.toWeb(stream) as ReadableStream<Uint8Array>, { headers });
 }
@@ -56,10 +66,5 @@ export async function pluginAsset(root: string | null | undefined, subpath: stri
   const file = resolve(root, `./${decoded}`);
   const inside = pathWithin(root, file);
   if (!inside || inside.includes(":")) return new Response(null, { status: 404 });
-  try { return await staticAsset(file, headOnly); }
-  catch (error) {
-    console.error("Plugin asset lookup failed.", file, error);
-    const code = (error as NodeJS.ErrnoException).code;
-    return new Response(null, { status: code === "ENOENT" || code === "ENOTDIR" ? 404 : 500 });
-  }
+  return staticAsset(file, headOnly);
 }

@@ -2,6 +2,7 @@ import { registerHooks } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { BuiltPackage } from "./packages.ts";
 import { artifactPath } from "./artifact-resolver.ts";
+import { artifactUrlPath, desktopPluginPrefix } from "../shared/artifact-url.ts";
 import { pathWithin } from "../storage/paths.ts";
 
 let hooks: ReturnType<typeof registerHooks> | undefined;
@@ -38,6 +39,6 @@ export function artifactRoots(packages: readonly BuiltPackage[]): Record<string,
 }
 /** Browser public bindings use exact artifact URLs; host facades are added by the page before import. */
 export function rendererImportMap(packages: readonly BuiltPackage[]): Record<string, string> {
-  return Object.fromEntries(packages.flatMap(item => item.status === "ready" && item.artifact && item.artifactKey
-    ? Object.entries(item.artifact.public.renderer).map(([specifier, path]) => [specifier, `asterism-plugin://${item.artifactKey}/${path}`]) : []));
+  return Object.fromEntries(packages.flatMap(({ status, artifact, artifactKey }) => status === "ready" && artifact && artifactKey
+    ? Object.entries(artifact.public.renderer).map(([specifier, path]) => [specifier, `${desktopPluginPrefix}${artifactUrlPath(artifactKey, path)}`]) : []));
 }

@@ -7,57 +7,66 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pluginAsset } from "../../../../src/main/static-assets.ts";
-import { captureArtifact } from "./artifact-resolver.ts";
-import { NpmInstallations } from "./npm-installation.ts";
-import { createNpmProcess } from "./npm-process.ts";
-import { applicationStorage } from "../shared/application.ts";
+import { NpmInstallations } from "@asterism-app/runtime/plugins/npm-installation.ts";
+import { createNpmProcess } from "@asterism-app/runtime/plugins/npm-process.ts";
+import { artifactRoots, buildPackages, PackageList, rendererImportMap } from "@asterism-app/runtime/plugins/packages.ts";
+import { applicationStorage } from "@asterism-app/runtime/shared/application.ts";
+import { resolvePluginUrl } from "@asterism-app/runtime/shared/artifact-url.ts";
+import { pluginAsset } from "./static-assets.ts";
 
 /** Opt-in smoke test of the shipped process boundary, not the installer state machine. */
 test("bundled pnpm freezes the reviewed plan, gates scripts and serves installed assets without system Node or npm", async () => {
   const root = mkdtempSync(join(tmpdir(), "asterism-npm-registry-"));
   const archives = new Map<string, Buffer>();
+  const manifests = new Map<string, {
+    name: string; "dist-tags": Record<string, string>; versions: Record<string, unknown>; time: Record<string, string>;
+  }>();
   const server = createServer((request, response) => {
     const path = decodeURIComponent(new URL(request.url!, "http://localhost").pathname);
     if (archives.has(path)) { response.setHeader("content-type", "application/octet-stream"); response.end(archives.get(path)); return; }
-    const name = path.split("/")[1];
-    const manifest = manifests.get(name);
+    const [, name, version] = path.split("/");
+    const pkg = manifests.get(name);
+    const manifest = version ? pkg?.versions[version] : pkg;
     if (!manifest) { response.writeHead(404); response.end(JSON.stringify({ error: "not_found" })); return; }
     response.setHeader("content-type", "application/json");
-    const tags = name === "preview-only" ? { next: "1.0.0" } : { latest: "1.0.0" };
-    if (path.endsWith("/1.0.0")) response.end(JSON.stringify(manifest));
-    else response.end(JSON.stringify({ name, "dist-tags": tags, versions: { "1.0.0": manifest }, time: { "1.0.0": "2020-01-01T00:00:00.000Z" } }));
+    response.end(JSON.stringify(manifest));
   });
-  const manifests = new Map<string, Record<string, unknown>>();
-  const integrities = new Map<string, string>();
   let manager: NpmInstallations | undefined;
   try {
     server.listen(0, "127.0.0.1"); await once(server, "listening");
     const address = server.address(); if (!address || typeof address === "string") throw new Error("Expected local test registry port.");
     const registry = `http://127.0.0.1:${address.port}`;
-    function pack(name: string, metadata: Record<string, unknown>, files: Record<string, string>) {
-      const work = join(root, name); const directory = join(work, "package"); mkdirSync(directory, { recursive: true });
-      const manifest = { name, version: "1.0.0", ...metadata };
+    function pack(name: string, metadata: Record<string, unknown>, files: Record<string, string>, tag = "latest", version = "1.0.0") {
+      const work = join(root, name, version); const directory = join(work, "package"); mkdirSync(directory, { recursive: true });
+      const manifest = { name, version, ...metadata };
       writeFileSync(join(directory, "package.json"), JSON.stringify(manifest));
       for (const [path, value] of Object.entries(files)) { mkdirSync(join(directory, path, ".."), { recursive: true }); writeFileSync(join(directory, path), value); }
       const archive = join(work, "package.tgz");
       execFileSync("tar", ["-czf", archive, "-C", work, "package"]);
-      const bytes = readFileSync(archive); const route = `/files/${name}.tgz`; archives.set(route, bytes);
+      const bytes = readFileSync(archive); const route = `/files/${name}-${version}.tgz`; archives.set(route, bytes);
       const integrity = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
-      integrities.set(name, integrity);
-      manifests.set(name, { ...manifest, dist: { tarball: registry + route, integrity } });
+      if (!manifests.has(name)) manifests.set(name, { name, "dist-tags": {}, versions: {}, time: {} });
+      const pkg = manifests.get(name)!;
+      pkg["dist-tags"][tag] = version;
+      pkg.versions[version] = { ...manifest, dist: { tarball: registry + route, integrity } };
+      pkg.time[version] = "2020-01-01T00:00:00.000Z";
+      return integrity;
     }
-    pack("preview-only", {}, {});
-    pack("fixture-native", { scripts: { install: `node -e "require('node:fs').writeFileSync('script-built.txt', 'approved')"` } }, {});
-    const style = `renderer/assets/${"long-directory/".repeat(7)}插件 styles.css`;
-    pack("fixture-plugin", {
+    pack("preview-only", {}, {}, "next");
+    pack("both-channels", {}, {}, "latest", "2.0.0");
+    pack("both-channels", {}, {}, "next", "1.9.0");
+    const nativeIntegrity = pack("fixture-native", { scripts: { install: `node -e "require('node:fs').writeFileSync('script-built.txt', 'approved')"` } }, {});
+    const style = `renderer/assets#%/${"long-directory/".repeat(7)}插件 styles.css`;
+    const renderer = `renderer/entry#%23${process.platform === "win32" ? "" : "?"}.mjs`;
+    const pluginIntegrity = pack("fixture-plugin", {
       asterism: { id: "fixture.plugin", displayName: "Fixture" },
       dependencies: { "fixture-native": "1.0.0" },
       peerDependencies: { "@fixture/host-api": "^3.0.0" },
     }, {
-      "dist/artifact.json": JSON.stringify({ format: 2, id: "fixture.plugin", runtime: "runtime.mjs", public: { runtime: {}, renderer: {} }, imports: { runtime: [], renderer: [] }, stylesheets: [style], renderer: "renderer/entry.mjs" }),
+      "dist/artifact.json": JSON.stringify({ format: 2, id: "fixture.plugin", runtime: "runtime.mjs",
+        public: { runtime: {}, renderer: { "fixture-plugin": renderer } }, imports: { runtime: [], renderer: [] }, stylesheets: [style], renderer }),
       [`dist/${style}`]: ".test { color: red; }",
-      "dist/renderer/entry.mjs": "export default {};",
+      [`dist/${renderer}`]: "export default {};",
       "dist/runtime.mjs": "throw new Error('Installation must never import plugin code');\n",
     });
     const home = join(root, "home"), temp = join(root, "tmp"), systemBin = join(root, "system-bin");
@@ -78,15 +87,18 @@ test("bundled pnpm freezes the reviewed plan, gates scripts and serves installed
     let installation: string | undefined;
     const flags = [`--registry=${registry}`, `--store-dir=${join(root, "store")}`, "--config.fetch-retries=0", "--config.update-notifier=false"];
     const npmRoot = join(root, "managed");
+    const list = new PackageList(join(root, "plugins.json"));
     manager = new NpmInstallations({ npmRoot, channel: "next",
       process: { run(args, cwd, ...rest) {
         if (args[0] === "install") installation = cwd;
         return owned.run([...args, ...flags], cwd, ...rest);
       } },
-      publish() {},
+      publish(source, target, id) { list.selectValidated(source, id, npmRoot, target ? { replace: target.source } : {}); },
     });
     manager.preview("preview-only"); await manager.settled();
     expect(manager.snapshot(), JSON.stringify(manager.snapshot())).toMatchObject({ phase: "preview", preview: { name: "preview-only", version: "1.0.0" } });
+    manager.preview("both-channels"); await manager.settled();
+    expect(manager.snapshot(), JSON.stringify(manager.snapshot())).toMatchObject({ phase: "preview", preview: { name: "both-channels", version: "1.9.0" } });
     manager.preview("fixture-plugin"); await manager.settled();
     expect(manager.snapshot(), JSON.stringify(manager.snapshot())).toMatchObject({ phase: "preview", preview: { name: "fixture-plugin", version: "1.0.0" } });
     // Registry metadata can disappear after review. Only the selected tarballs remain available.
@@ -101,11 +113,16 @@ test("bundled pnpm freezes the reviewed plan, gates scripts and serves installed
     expect(manager.snapshot(), JSON.stringify(manager.snapshot())).toMatchObject({ phase: "succeeded" });
     expect(readFileSync(scriptMarker, "utf8")).toBe("approved");
 
-    const { artifactRoot } = captureArtifact(join(installation, "node_modules/fixture-plugin"), "fixture.plugin");
-    const css = await pluginAsset(artifactRoot, encodeURI(style), false);
+    const packages = await buildPackages(list, npmRoot);
+    const roots = artifactRoots(packages);
+    const [plugin] = packages;
+    const asset = (url: URL) => pluginAsset(roots[url.hostname], url.pathname.slice(1), false);
+    const css = await asset(new URL(resolvePluginUrl(plugin.stylesheets[0], true)));
     expect(css.headers.get("content-type")).toMatch(/^text\/css/);
     expect(await css.text()).toBe(".test { color: red; }");
-    const js = await pluginAsset(artifactRoot, "renderer/entry.mjs", false);
+    const entry = resolvePluginUrl(plugin.renderer!, true);
+    expect(rendererImportMap(packages)["fixture-plugin"]).toBe(entry);
+    const js = await asset(new URL(entry));
     expect(js.headers.get("content-type")).toMatch(/^text\/javascript/);
     expect(await js.text()).toBe("export default {};");
     for (const [key, value] of metadata) manifests.set(key, value);
@@ -116,7 +133,7 @@ test("bundled pnpm freezes the reviewed plan, gates scripts and serves installed
     mkdirSync(legacyRecord, { recursive: true });
     writeFileSync(join(legacyRecord, "asterism-installation.json"), JSON.stringify({
       installation: legacyId, pluginId: "fixture.plugin",
-      package: { name: "fixture-plugin", version: "1.0.0", description: null, integrity: integrities.get("fixture-plugin") },
+      package: { name: "fixture-plugin", version: "1.0.0", description: null, integrity: pluginIntegrity },
     }));
     writeFileSync(join(legacyRecord, "package.json"), JSON.stringify({ private: true, dependencies: { "fixture-plugin": "1.0.0" } }));
     writeFileSync(join(legacyRecord, "pnpm-workspace.yaml"), "allowBuilds:\n  fixture-native@1.0.0: true\nstrictDepBuilds: true\ndangerouslyAllowAllBuilds: false\n");
@@ -133,9 +150,9 @@ test("bundled pnpm freezes the reviewed plan, gates scripts and serves installed
       "        version: 1.0.0",
       "packages:",
       "  fixture-native@1.0.0:",
-      `    resolution: {integrity: ${integrities.get("fixture-native")}}`,
+      `    resolution: {integrity: ${nativeIntegrity}}`,
       "  fixture-plugin@1.0.0:",
-      `    resolution: {integrity: ${integrities.get("fixture-plugin")}}`,
+      `    resolution: {integrity: ${pluginIntegrity}}`,
       "snapshots:",
       "  fixture-native@1.0.0: {}",
       "  fixture-plugin@1.0.0:",

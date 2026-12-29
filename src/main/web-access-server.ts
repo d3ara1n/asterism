@@ -7,6 +7,7 @@ import { extname, resolve } from "node:path";
 import { Writable } from "node:stream";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
 import { z } from "zod";
+import { resolvePluginUrl, webPluginPrefix } from "@asterism-app/runtime/shared/artifact-url.ts";
 import type { ConnectionPort } from "@asterism-app/runtime/shared/connection.ts";
 import { hostModules } from "@asterism-app/runtime/shared/host-modules.ts";
 import { webPreviewCommandSchema, webPreviewHost, type WebPreviewCommand, type WebPreviewReply } from "@asterism-app/runtime/shared/html-preview.ts";
@@ -26,7 +27,7 @@ import {
 import { renderWebAccessLoginPage } from "./web-access-login-page.ts";
 import { mountWebPreview } from "./web-preview.ts";
 
-export const webPluginPrefix = "/_asterism/plugins/";
+export { webPluginPrefix };
 export const webHostExportsPath = `${webPluginPrefix}host-exports`;
 export const webSocketPath = "/_asterism/ws";
 const mediaIdSchema = z.uuid();
@@ -355,8 +356,7 @@ export class WebAccessServer {
   private buildImportMap(): Record<string, string> {
     const imports: Record<string, string> = {};
     for (const [specifier, target] of Object.entries(this.options.publicImports?.() ?? {})) {
-      const relative = target.startsWith("asterism-plugin://") ? target.slice("asterism-plugin://".length) : target;
-      imports[specifier] = `${webPluginPrefix}${relative}`;
+      imports[specifier] = resolvePluginUrl(target, false);
     }
     for (const specifier of hostModules.renderer) {
       imports[specifier] = `${webPluginPrefix}host/${specifier}`;
@@ -710,7 +710,7 @@ export class WebAccessServer {
       if (headOnly) res.end(); else res.end(html);
       return;
     }
-    await this.sendAsset(await staticAsset(file, headOnly).catch(() => new Response(null, { status: 404 })), res);
+    await this.sendAsset(await staticAsset(file, headOnly), res);
   }
 
   private async proxyDevelopmentAsset(url: URL, headOnly: boolean, res: ServerResponse, origin?: string): Promise<void> {
