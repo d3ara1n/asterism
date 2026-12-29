@@ -53,9 +53,8 @@ export function extractPopularKeywords(plugins: readonly Listing[], limit = 10):
 }
 
 function timestamp(iso: string | undefined): number {
-  if (!iso) return 0;
-  const parsed = Date.parse(iso);
-  return Number.isNaN(parsed) ? 0 : parsed;
+  const parsed = iso ? Date.parse(iso) : NaN;
+  return Number.isNaN(parsed) ? -Infinity : parsed;
 }
 
 export function filterCatalog(
@@ -93,7 +92,7 @@ export function filterCatalog(
         || compareTitle(a, b));
     case "updated":
       return results.sort((a, b) =>
-        timestamp(b.publishedAt ?? b.registeredAt) - timestamp(a.publishedAt ?? a.registeredAt)
+        timestamp(b.publishedAt) - timestamp(a.publishedAt)
         || compareTitle(a, b));
     case "newest":
       return results.sort((a, b) => timestamp(b.registeredAt) - timestamp(a.registeredAt) || compareTitle(a, b));

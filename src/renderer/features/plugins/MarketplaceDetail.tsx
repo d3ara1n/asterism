@@ -67,12 +67,10 @@ export function NpmPackageDocumentation({
 }) {
   const i18n = useI18n();
   const [tab, setTab] = useState<"overview" | "details">("overview");
-  const current = !listing || listing.version === detail?.latest ? detail : null;
+  const current = !listing || (listing.version ?? null) === detail?.latest ? detail : null;
   const links = listing?.links ?? current?.links ?? {};
-  const peers = current && Object.keys(current.peers).length ? current.peers : listing?.peers ?? {};
-  const license = listing?.license ?? current?.license;
-  const publishedAt = listing?.publishedAt ?? current?.publishedAt;
-  const peerEntries = Object.entries(peers);
+  const { peers, license, publishedAt } = current ?? listing ?? {};
+  const peerEntries = Object.entries(peers ?? {});
   const releases = detail?.releases ?? [];
 
   return <Tabs value={tab} onValueChange={value => setTab(value as "overview" | "details")} className="gap-4">

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { Marketplace, parseNpmPackageDetail } from "./marketplace.ts";
+import { Marketplace, mergedListing, parseNpmPackageDetail } from "./marketplace.ts";
 
 const tempDirs: string[] = [];
 function tempCacheFile() {
@@ -31,6 +31,11 @@ const sampleIndex = {
       weeklyDownloads: 100,
     },
   ],
+};
+
+const stableListing = {
+  ...sampleIndex.plugins[0]!, version: "0.2.0", license: "ISC", publishedAt: sampleIndex.metricsUpdatedAt,
+  peers: { "@asterism-app/sdk": "^15.0.0" },
 };
 
 const samplePackument = {
@@ -71,6 +76,32 @@ describe("Marketplace", () => {
     expect(detail.releases[0]?.tags).toEqual(["next"]);
     expect(detail.releases[0]?.deprecated).toBe("Use 0.1.2 instead");
     expect(detail.releases[1]?.tags).toEqual(["latest"]);
+  });
+
+  it("does not fill gaps in a new release from the stable catalog or package-level license", () => {
+    const { name } = stableListing;
+    const detail = parseNpmPackageDetail(name, {
+      "dist-tags": { latest: "0.3.0" },
+      license: "ISC",
+      versions: { "0.3.0": { peerDependencies: { react: "^19.3.0" } } },
+    }, null, 2);
+    const listing = mergedListing({ channel: "latest", checkedAt: 1, details: { [name]: detail } }, stableListing);
+    expect(listing).toEqual({ ...sampleIndex.plugins[0], version: "0.3.0" });
+  });
+
+  it("clears the catalog version when a later registry snapshot has no selected tag", () => {
+    const { name } = stableListing;
+    const detail = parseNpmPackageDetail(name, { "dist-tags": {} }, null, 2);
+    const listing = mergedListing({ channel: "latest", checkedAt: 1, details: { [name]: detail } }, stableListing);
+    expect(listing).toEqual({ ...sampleIndex.plugins[0], version: undefined });
+  });
+
+  it("never infers a preview target from the stable catalog, even after a catalog refresh", () => {
+    const { name } = stableListing;
+    const snapshot = { channel: "next", checkedAt: 2 } as const;
+    expect(mergedListing({ ...snapshot, details: {} }, stableListing)).toEqual({ ...sampleIndex.plugins[0], version: undefined });
+    const detail = parseNpmPackageDetail(name, { "dist-tags": { latest: "0.1.0" } }, null, 1);
+    expect(mergedListing({ ...snapshot, details: { [name]: detail } }, stableListing)).toEqual(sampleIndex.plugins[0]);
   });
 
   it("persists catalog and detail caches on disk and merges live detail metrics back into listings", async () => {
@@ -117,11 +148,8 @@ describe("Marketplace", () => {
   });
 
   it("preserves a newer catalog through offline detail reads but accepts a later npm latest rollback", async () => {
-    const name = sampleIndex.plugins[0]!.name;
-    const listing = {
-      ...sampleIndex.plugins[0]!, version: "0.2.0", license: "ISC", publishedAt: sampleIndex.metricsUpdatedAt,
-      peers: { "@asterism-app/sdk": "^15.0.0" },
-    };
+    const listing = stableListing;
+    const { name } = listing;
     const snapshot = Date.parse(sampleIndex.metricsUpdatedAt);
     let now = snapshot - 1;
     let online = true;

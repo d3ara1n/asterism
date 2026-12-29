@@ -102,7 +102,6 @@ export function parseNpmPackageDetail(
     versions: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
     time: z.record(z.string(), z.string()).optional(),
     readme: z.string().nullish(),
-    license: z.unknown().optional(),
     homepage: z.unknown().optional(),
     repository: z.unknown().optional(),
     bugs: z.unknown().optional(),
@@ -151,7 +150,7 @@ export function parseNpmPackageDetail(
     latest,
     publishedAt: latest && typeof time[latest] === "string" ? time[latest] : null,
     weeklyDownloads,
-    license: extractLicense(latestMeta) ?? extractLicense(doc as unknown as Record<string, unknown>),
+    license: extractLicense(latestMeta),
     links,
     peers: extractPeers(latestMeta),
     unpackedSize,
@@ -163,37 +162,38 @@ export function parseNpmPackageDetail(
   };
 }
 
-function newerSnapshot(cache: Cache, detail: PackageDetail) {
+type CatalogSnapshot = Pick<Cache, "channel" | "checkedAt" | "metricsUpdatedAt" | "details">;
+
+function newerSnapshot(cache: CatalogSnapshot, detail: PackageDetail) {
   return cache.checkedAt !== null && detail.fetchedAt < cache.checkedAt
     && (!cache.metricsUpdatedAt || detail.fetchedAt < Date.parse(cache.metricsUpdatedAt));
 }
 
 /** The public catalog reports stable metadata only. A tag can move in either direction. */
-function catalogAhead(cache: Cache, entry: Listing, detail: PackageDetail): boolean {
-  return pluginChannel === "latest" && !!entry.version && newerSnapshot(cache, detail) && entry.version !== detail.latest;
+function catalogOwnsRelease(cache: CatalogSnapshot, entry: Listing, detail: PackageDetail | undefined): boolean {
+  if (cache.channel === "next") return false;
+  return !detail || (!!entry.version && newerSnapshot(cache, detail) && entry.version !== detail.latest);
 }
 
-function mergedListing(cache: Cache, entry: Listing): Listing {
+export function mergedListing(cache: CatalogSnapshot, entry: Listing): Listing {
   const detail = cache.details[entry.name];
-  if (detail && catalogAhead(cache, entry, detail)) return entry;
-  // Never overlay a stable release's requirements or version on a preview.
-  if (pluginChannel === "next") {
-    const { version, publishedAt, peers, license, ...listing } = entry;
-    entry = listing;
-  }
-  if (!detail) return entry;
+  if (catalogOwnsRelease(cache, entry, detail)) return entry;
+
+  // Release fields belong to one snapshot, including fields absent from the selected release.
+  const { version, publishedAt, peers, license, ...listing } = entry;
+  if (!detail) return listing;
   const links = { ...entry.links, ...detail.links };
-  const peers = Object.fromEntries(Object.entries(detail.peers).filter(([key]) =>
+  const pluginPeers = Object.fromEntries(Object.entries(detail.peers).filter(([key]) =>
     key === "@asterism-app/sdk" || key === "@asterism-app/builtin-api" || key.startsWith("@asterism-plugins/")));
   return {
-    ...entry,
+    ...listing,
     ...(detail.latest ? { version: detail.latest } : {}),
     ...(detail.publishedAt ? { publishedAt: detail.publishedAt } : {}),
     ...(detail.weeklyDownloads !== null && (entry.weeklyDownloads === undefined || !newerSnapshot(cache, detail))
       ? { weeklyDownloads: detail.weeklyDownloads } : {}),
     ...(detail.license ? { license: detail.license } : {}),
     ...(Object.keys(links).length ? { links } : {}),
-    ...(Object.keys(peers).length ? { peers } : {}),
+    ...(Object.keys(pluginPeers).length ? { peers: pluginPeers } : {}),
   };
 }
 
@@ -298,7 +298,7 @@ export class Marketplace {
         }
       }
       const entry = cache.plugins?.find(item => item.name === name);
-      const fresh = !stale && this.now() - detail.fetchedAt < detailTtlMs && !(entry && catalogAhead(cache, entry, detail));
+      const fresh = !stale && this.now() - detail.fetchedAt < detailTtlMs && !(entry && catalogOwnsRelease(cache, entry, detail));
       return { ok: true, kind: "detail", detail, listing: entry ? mergedListing(cache, entry) : null, stale, fresh };
     }
 

@@ -18,7 +18,7 @@ Removing a plugin is not the same as undoing its work. Historical records and ex
 
 ## Find and manage plugins
 
-Open **Plugins** below **Usage** in the sidebar. **Marketplace** searches the catalog by name, author, description and keywords across languages, filters by **Official** or popular keywords, and sorts by popularity, stars, recent updates, listing date, or name. The **Official** badge identifies the npm scope `@asterism-plugins`, not a publisher-supplied keyword. A listing is not a security review. **Recently listed** refers to the date a plugin joined the catalog, while **Recently updated** reflects its latest npm release.
+Open **Plugins** below **Usage** in the sidebar. **Marketplace** searches the catalog by name, author, description and keywords across languages, filters by **Official** or popular keywords, and sorts by popularity, stars, recent updates, listing date, or name. The **Official** badge identifies the npm scope `@asterism-plugins`, not a publisher-supplied keyword. A listing is not a security review. **Recently listed** refers to the date a plugin joined the catalog, while **Recently updated** uses the release date for the running channel. Packages without a known release date appear last, in name order.
 
 Open a listing to inspect its README, metrics, repository links, declared peer requirements, and recent npm versions. Cards use cached metrics but may load remote icons. Download counts are public npm counts, not Asterism install counts. The catalog and previously opened package details are cached locally for offline browsing. Refresh the catalog for a new snapshot or refresh an individual package for its public npm details. Neither operation installs an update.
 

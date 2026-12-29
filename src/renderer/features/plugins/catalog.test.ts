@@ -50,6 +50,14 @@ it("sorts by downloads, stars, publish time, and registration date", () => {
   expect(filterCatalog([patch, other], { ...base, sort: "newest" }, "en")).toEqual([other, patch]);
 });
 
+it("sorts unknown publication dates last by title, regardless of registration date", () => {
+  const unknown = { ...patch, publishedAt: undefined };
+  const recentListing = { ...other, publishedAt: undefined };
+  const published = { ...other, name: "@example/tool", title: { en: "Tool" } };
+  expect(filterCatalog([recentListing, unknown, published], { ...base, sort: "updated" }, "en"))
+    .toEqual([published, unknown, recentListing]);
+});
+
 it("ranks popular catalog keywords by frequency then lexicographically", () => {
   expect(extractPopularKeywords([patch, other], 3)).toEqual(["diff", "official", "patch"]);
 });
