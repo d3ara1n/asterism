@@ -1,0 +1,96 @@
+{
+  "sourceSha": "e025e6f822b958215162933fa35cc7a561ed28d0",
+  "previousTag": "v3.1.0-prerelease.1",
+  "previousSha": "a57fbd715f59b0ade3e4f7b164fe76001db3d420",
+  "content": {
+    "channel": "prerelease",
+    "sections": [
+      {
+        "kind": "features",
+        "items": [
+          {
+            "highlight": true,
+            "title": { "en": "Reinstall a plugin", "zh-Hans": "重新安装插件" },
+            "description": {
+              "en": "If an npm plugin is missing files, reinstall it from Plugins → Local without losing its data.",
+              "zh-Hans": "npm 插件缺少文件时，可在「插件 → 本地」中重新安装，保留插件数据。"
+            }
+          },
+          {
+            "highlight": true,
+            "title": { "en": "Plugin release channels", "zh-Hans": "插件发布渠道" },
+            "description": {
+              "en": "When installing or updating npm plugins, preview builds use next if available. Otherwise, like stable builds, they use latest.",
+              "zh-Hans": "安装或更新 npm 插件时，预览版优先使用 next，没有 next 时才使用 latest。正式版始终使用 latest。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "improvements",
+        "items": [
+          {
+            "highlight": true,
+            "title": { "en": "Tool timing", "zh-Hans": "工具计时" },
+            "description": {
+              "en": "See elapsed time and timeouts in the headers of scripts, commands and waits without expanding them.",
+              "zh-Hans": "不用展开脚本、命令或等待操作，就能在标题栏看到耗时和超时提示。"
+            }
+          },
+          {
+            "description": {
+              "en": "Reinstalling uses the running app’s channel, not necessarily the version you had. Check the version before confirming: next can be older than latest. Restart to load the plugin.",
+              "zh-Hans": "重新安装时也会按当前运行的应用选择渠道，不一定装回原版本。next 可能比 latest 旧，请在确认前核对版本。重启应用后插件生效。"
+            }
+          },
+          {
+            "description": {
+              "en": "Closing the installer before you confirm discards the preview. After confirmation, installation continues in the background. Reopen it from Plugins to approve builds or cancel.",
+              "zh-Hans": "确认前关闭安装窗口会丢弃本次预览。确认后关闭窗口，安装会在后台继续。回到「插件」页可重新打开窗口，批准构建或取消安装。"
+            }
+          },
+          {
+            "description": {
+              "en": "If a plugin fails to load, open its local details to see suggested fixes and copy the technical details.",
+              "zh-Hans": "插件加载失败时，可在「本地」打开插件详情，查看处理建议并复制技术详情。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "fixes",
+        "items": [
+          {
+            "description": {
+              "en": "Browser waits now time out even when a page condition check is still running. The timeout ends the wait, not the work on the page.",
+              "zh-Hans": "即使页面条件检查尚未返回，浏览器也会按时结束等待。等待超时不会停止网页上的操作。"
+            }
+          },
+          {
+            "description": {
+              "en": "Live timers in conversations now use the host’s clock, so a different clock on a connected device no longer skews elapsed times.",
+              "zh-Hans": "对话中的实时计时现在以主机时间为准，不再因连接设备与主机的时钟有偏差而显示错误的耗时。"
+            }
+          },
+          {
+            "description": {
+              "en": "Plugin views and styles with special characters in their filenames now load correctly on desktop and web.",
+              "zh-Hans": "插件界面和样式文件的名称含有特殊字符时，桌面端和网页端现在都能正确加载。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "removals",
+        "items": [
+          {
+            "description": {
+              "en": "Direct npm installs now accept only a package name, without a version, range or tag. You can still browse version history, but can no longer install from it.",
+              "zh-Hans": "直接从 npm 安装时只接受包名，不能再指定版本号、版本范围或标签。仍可查看版本历史，但不能从中选装。"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
