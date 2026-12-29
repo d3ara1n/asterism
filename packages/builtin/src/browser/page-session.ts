@@ -32,6 +32,7 @@ import {
   evalUserScriptOnSurface,
   screenshotOnSurface,
   waitOnSurface,
+  withBrowserAbort,
   type NetworkIdleSnapshot,
 } from "./host-surface.ts";
 import { IME_BINDING, PAGE_INTERACTION_SCRIPT, type ImeAnchor } from "./page-interaction.ts";
@@ -472,7 +473,7 @@ export class BrowserPageSession {
       timeoutMs,
       signal,
       () => this.getNetworkIdleSnapshot(),
-      (predicate, ms, sig) => this.waitForNetworkRequest(predicate, ms, sig),
+      (predicate, sig) => this.waitForNetworkRequest(predicate, sig),
     );
     const url = await evalOnSurface<string>(surface, "location.href").catch(() => this._status.url);
     const title = await evalOnSurface<string>(surface, "document.title").catch(() => this._status.title);
@@ -527,7 +528,7 @@ export class BrowserPageSession {
     this.lastMainFrameStatus = null;
     this.patchStatus({ state: "navigating", error: null });
     try {
-      await this.withAbort(signal, async () => {
+      await withBrowserAbort(signal, async () => {
         if (action === "goto") {
           if (!args.url) throw new BrowserError("invalid_argument", "Provide args.url for goto navigation.");
           await surface.navigate(normalizeUrl(args.url), { waitUntil: surfaceWaitUntil, timeoutMs: 30_000 });
@@ -569,7 +570,7 @@ export class BrowserPageSession {
       this.nextDialog = { action: args.dialog, text: args.dialogText };
     }
     try {
-      await this.withAbort(signal, () => actOnSurface(surface, args, this._status.viewport, signal));
+      await withBrowserAbort(signal, () => actOnSurface(surface, args, this._status.viewport, signal));
       await new Promise(resolve => setTimeout(resolve, 120));
     } catch (error) {
       if (error instanceof BrowserError) throw error;
@@ -587,7 +588,7 @@ export class BrowserPageSession {
   async evaluate(expression: string, signal: AbortSignal): Promise<{ url: string; value: string; truncated: boolean }> {
     signal.throwIfAborted();
     const surface = await this.ensureSurface(signal);
-    const raw = await this.withAbort(signal, () => evalUserScriptOnSurface(surface, expression));
+    const raw = await withBrowserAbort(signal, () => evalUserScriptOnSurface(surface, expression));
     const clipped = clipText(raw, 16_000);
     const url = await evalOnSurface<string>(surface, "location.href").catch(() => this._status.url);
     return { url, value: clipped.content, truncated: clipped.truncated };
@@ -840,37 +841,21 @@ export class BrowserPageSession {
 
   private waitForNetworkRequest(
     predicate: (entry: { url: string; status: number | null; ok: boolean | null; error: string | null }) => boolean,
-    timeoutMs: number,
     signal: AbortSignal,
   ): Promise<{ url: string; status: number | null }> {
     return new Promise((resolve, reject) => {
-      let settled = false;
-      const cleanup = () => {
-        this.networkWaiters.delete(waiter);
-        clearTimeout(timer);
-        signal.removeEventListener("abort", onAbort);
-      };
       const waiter: NetworkWaiter = {
         predicate,
         resolve: hit => {
-          if (settled) return;
-          settled = true;
-          cleanup();
+          this.networkWaiters.delete(waiter);
+          signal.removeEventListener("abort", onAbort);
           resolve(hit);
         },
       };
       const onAbort = () => {
-        if (settled) return;
-        settled = true;
-        cleanup();
+        this.networkWaiters.delete(waiter);
         reject(new BrowserError("cancelled", "The browser operation was cancelled."));
       };
-      const timer = setTimeout(() => {
-        if (settled) return;
-        settled = true;
-        cleanup();
-        reject(new BrowserError("timeout", `Timed out after ${timeoutMs}ms waiting for matching network request.`));
-      }, timeoutMs);
 
       this.networkWaiters.add(waiter);
       signal.addEventListener("abort", onAbort, { once: true });
@@ -1358,22 +1343,6 @@ export class BrowserPageSession {
     if (!forceRestart && this.streamTarget === nextTarget) return;
     this.streamTarget = nextTarget;
     await this.surface.setStreaming(true, { target: nextTarget, frameRate: 60 }).catch(() => {});
-  }
-
-  private async withAbort<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
-    signal.throwIfAborted();
-    let onAbort: (() => void) | undefined;
-    try {
-      return await Promise.race([
-        run(),
-        new Promise<never>((_resolve, reject) => {
-          onAbort = () => reject(new BrowserError("cancelled", "The browser operation was cancelled."));
-          signal.addEventListener("abort", onAbort, { once: true });
-        }),
-      ]);
-    } finally {
-      if (onAbort) signal.removeEventListener("abort", onAbort);
-    }
   }
 
   private pushConsole(entry: ConsoleEntry): void {

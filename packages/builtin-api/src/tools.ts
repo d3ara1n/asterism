@@ -147,13 +147,12 @@ export const See = defineTool({
 export const Wait = defineTool({
   id: builtin.name("tool.wait"),
   name: "wait",
-  description: "Wait until a resource reaches its resting state, with an optional timeout.",
+  description: "Wait for a resource-specific condition, with an optional timeout.",
   guidelines: [
-    "The resource implementation defines its resting state. A resource already at rest returns immediately.",
-    "Normally omit timeout and wait for completion or cancellation. Specify it only when the task has an explicit time limit.",
-    "Timeout or cancellation ends only the wait; the resource continues its own work. The result reports the observed state.",
+    "The resource implementation defines the target condition and the result describing the observed state.",
+    "Timeout or cancellation ends the wait without stopping the resource's work.",
   ],
   argsSchema: z.strictObject({
-    timeout: z.number().positive().max(2147483).optional().describe("Optional maximum wait in seconds; omitted means no timeout."),
+    timeout: z.number().positive().max(2147483).optional().describe("Maximum wait in seconds. When omitted, the resource implementation's default applies."),
   }).describe("Wait with an optional time limit."),
 });

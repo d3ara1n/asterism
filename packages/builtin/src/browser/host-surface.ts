@@ -23,7 +23,22 @@ export interface NetworkIdleSnapshot {
 }
 
 export interface WaitRequestMatcher {
-  (predicate: (entry: { url: string; status: number | null; ok: boolean | null; error: string | null }) => boolean, timeoutMs: number, signal: AbortSignal): Promise<{ url: string; status: number | null }>;
+  (predicate: (entry: { url: string; status: number | null; ok: boolean | null; error: string | null }) => boolean, signal: AbortSignal): Promise<{ url: string; status: number | null }>;
+}
+
+/** Stop waiting on abort; a command already sent to the page may still complete. */
+export async function withBrowserAbort<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
+  signal.throwIfAborted();
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(new BrowserError("cancelled", "The browser operation was cancelled."));
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([run(), aborted]);
+  } finally {
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+  }
 }
 
 const TRANSIENT_CDP_ERRORS = [
@@ -293,19 +308,19 @@ export async function waitOnSurface(
   getNetworkIdle: () => NetworkIdleSnapshot,
   waitForRequest: WaitRequestMatcher,
 ): Promise<string> {
-  if (target?.requestUrl) {
-    const expectedUrl = target.requestUrl;
-    const expectedStatus = target.requestStatus;
-    const hit = await waitForRequest(
-      entry => entry.url.includes(expectedUrl) && (expectedStatus === undefined || entry.status === expectedStatus),
-      timeoutMs,
-      signal,
-    );
-    return `request:${expectedUrl}${hit.status !== null ? ` (${hit.status})` : ""}`;
-  }
-
-  const deadline = Date.now() + timeoutMs;
+  const deadline = performance.now() + timeoutMs;
+  const expiry = new AbortController();
+  const waiting = AbortSignal.any([signal, expiry.signal]);
   const check = async (): Promise<string | null> => {
+    if (target?.requestUrl) {
+      const expectedUrl = target.requestUrl;
+      const expectedStatus = target.requestStatus;
+      const hit = await waitForRequest(
+        entry => entry.url.includes(expectedUrl) && (expectedStatus === undefined || entry.status === expectedStatus),
+        waiting,
+      );
+      return `request:${expectedUrl}${hit.status !== null ? ` (${hit.status})` : ""}`;
+    }
     try {
       if (!target || (!target.selector && !target.text && !target.url && !target.expression)) {
         const loadState = target?.loadState ?? "networkidle";
@@ -375,15 +390,22 @@ export async function waitOnSurface(
     }
   };
 
-  while (true) {
-    signal.throwIfAborted();
-    const matched = await check();
-    if (matched) return matched;
-    if (Date.now() >= deadline) {
-      throw new BrowserError("timeout", `Timed out after ${timeoutMs}ms waiting for page condition.`);
+  const timer = setTimeout(() => expiry.abort(), timeoutMs);
+  try {
+    while (performance.now() < deadline) {
+      const matched = await withBrowserAbort(waiting, check);
+      waiting.throwIfAborted();
+      if (performance.now() >= deadline) break;
+      if (matched) return matched;
+      await sleepAbortable(100, waiting);
     }
-    await sleepAbortable(100, signal);
+  } catch (error) {
+    if (!expiry.signal.aborted) throw error;
+  } finally {
+    clearTimeout(timer);
   }
+  const condition = target?.requestUrl ? "matching network request" : "page condition";
+  throw new BrowserError("timeout", `Timed out after ${timeoutMs}ms waiting for ${condition}.`);
 }
 
 async function uploadFilesOnSurface(
