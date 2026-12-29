@@ -1,8 +1,7 @@
 import type { Json } from "@asterism-app/sdk/contracts";
 import { useI18n, type ToolRenderProps } from "@asterism-app/sdk/renderer";
-import { HeaderExcerpt, ToolHeader, useToolResourceSubject } from "@asterism-app/sdk/ui";
+import { HeaderExcerpt, ToolHeader, useToolResourceSubject, useVisibleClock } from "@asterism-app/sdk/ui";
 import { toolsMessages as messages } from "../messages/tools";
-import { useVisibleClock } from "./visible-clock";
 import shared from "./shared.module.css";
 
 type TimingProps = Pick<ToolRenderProps, "phase" | "invocation"> & {

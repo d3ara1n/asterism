@@ -1,7 +1,6 @@
-import { TooltipHint, cn } from "@asterism-app/sdk/ui";
+import { TooltipHint, cn, useVisibleClock } from "@asterism-app/sdk/ui";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { conversationMessages as messages } from "../../messages/conversation";
-import { useVisibleClock } from "../../shared/visible-clock";
 import { formatRelativeMessageTime } from "./message-time";
 import shared from "../../shared/shared.module.css";
 

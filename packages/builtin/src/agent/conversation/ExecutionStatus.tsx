@@ -1,7 +1,7 @@
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { Orb, type OrbState, cn } from "@asterism-app/sdk/ui";
+import { Orb, type OrbState, cn, useVisibleClock } from "@asterism-app/sdk/ui";
 import { AnimatePresence, motion, useReducedMotion, type MotionValue } from "motion/react";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { conversationMessages } from "../../messages/conversation";
 import type { AgentActivity, MaintenanceOperation } from "../feedback";
 import { formatElapsedTime } from "./elapsed-time";
@@ -25,8 +25,8 @@ export function ExecutionStatus({ activity, maintenance, workingLabel, startedAt
 }) {
   const i18n = useI18n();
   const row = useRef<HTMLDivElement>(null);
-  const [now, setNow] = useState(Date.now);
   const resumeAt = activity?.resumeAt ?? null;
+  const now = useVisibleClock(resumeAt === null ? 1000 : 250, startedAt !== null || resumeAt !== null);
   useEffect(() => {
     const element = row.current;
     const root = viewport.current;
@@ -38,11 +38,6 @@ export function ExecutionStatus({ activity, maintenance, workingLabel, startedAt
     observer.observe(element);
     return () => observer.disconnect();
   }, [viewport, visible]);
-  useEffect(() => {
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), resumeAt === null ? 1000 : 250);
-    return () => clearInterval(timer);
-  }, [resumeAt, startedAt]);
   const phase = executionPhase(activity, maintenance, now);
   const duration = formatElapsedTime(startedAt, now);
   const label = phase.kind === "pruning" ? i18n.text(conversationMessages.pruning)

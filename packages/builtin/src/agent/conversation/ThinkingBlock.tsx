@@ -1,8 +1,8 @@
 import { useI18n, useRendererConfig } from "@asterism-app/sdk/renderer";
 import { Brain } from "lucide-react";
-import { memo, useEffect, useState } from "react";
+import { memo } from "react";
 
-import { cn, Spinner, StreamingPreview, Markdown } from "@asterism-app/sdk/ui";
+import { cn, Spinner, StreamingPreview, Markdown, useVisibleClock } from "@asterism-app/sdk/ui";
 import { thinkingMessages } from "../../messages/thinking";
 import { BuiltinSettings } from "../../settings/contract";
 import { Disclosure } from "./Disclosure";
@@ -36,13 +36,7 @@ function ThinkingHeader({ streaming, startedAt, endedAt }: {
   streaming: boolean; startedAt: number | null; endedAt: number | null;
 }) {
   const i18n = useI18n();
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!streaming || startedAt === null) return;
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [streaming, startedAt]);
+  const now = useVisibleClock(1000, streaming && startedAt !== null && endedAt === null);
   // Only generating blocks use the current time for timing; formed blocks interrupted before completion do not infer elapsed time.
   const end = endedAt ?? (streaming ? now : null);
   const duration = end === null ? null : formatElapsedTime(startedAt, end);

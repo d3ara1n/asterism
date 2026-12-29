@@ -79,7 +79,7 @@ function Header(props: Props) {
   </>} />;
 }
 
-function GroupRow({ group, now }: { group: ScriptCallGroup; now: number }) {
+function GroupRow({ group, settled }: { group: ScriptCallGroup; settled: boolean }) {
   const i18n = useI18n();
   const tools = useRendererTools();
   const { call } = group;
@@ -90,7 +90,10 @@ function GroupRow({ group, now }: { group: ScriptCallGroup; now: number }) {
     : group.queued ? i18n.text(messages.toolScriptQueued) : group.worst && i18n.text(toolOutcomeLabels[group.worst]);
   const failed = Object.entries(group.settled).reduce((sum, [kind, count]) =>
     toolOutcomeTone(kind as keyof typeof group.settled) === "error" ? sum + count : sum, 0);
-  const elapsed = group.startedAt === undefined ? undefined : Math.max(0, (group.finishedAt ?? now) - group.startedAt) / 1000;
+  const live = !settled && group.running > 0;
+  const now = useVisibleClock(1000, live && group.startedAt !== undefined);
+  const end = live ? now : group.finishedAt;
+  const elapsed = group.startedAt === undefined || end === undefined ? undefined : Math.max(0, end - group.startedAt) / 1000;
   return <li className="space-y-1">
     <div className="flex min-w-0 items-center gap-2 type-caption">
       <span className="inline-flex shrink-0 [&_svg]:size-3.5" aria-hidden="true">{icon}</span>
@@ -102,7 +105,7 @@ function GroupRow({ group, now }: { group: ScriptCallGroup; now: number }) {
         {i18n.formatMessage(messages.toolScriptFailedCount, { count: failed })}
       </span>}
       {elapsed !== undefined && <span className="shrink-0 tabular-nums text-muted-foreground">
-        {i18n.formatMessage(messages.toolScriptElapsed, { seconds: group.finishedAt === undefined ? Math.floor(elapsed) : elapsed.toFixed(1) })}
+        {i18n.formatMessage(messages.toolScriptElapsed, { seconds: live ? Math.floor(elapsed) : elapsed.toFixed(1) })}
       </span>}
       {group.running ? <StatusIcon tone="progress" className="size-3 shrink-0" />
         : group.queued ? <Ellipsis aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
@@ -115,9 +118,8 @@ function GroupRow({ group, now }: { group: ScriptCallGroup; now: number }) {
 
 function CallList({ calls, settled }: { calls: readonly ScriptCall[]; settled: boolean }) {
   const groups = groupScriptCalls(calls);
-  const now = useVisibleClock(1000, groups.some(group => group.running > 0));
   if (!groups.length) return null;
-  const content = <ul className="space-y-1.5">{groups.map(group => <GroupRow key={group.key} group={group} now={now} />)}</ul>;
+  const content = <ul className="space-y-1.5">{groups.map(group => <GroupRow key={group.key} group={group} settled={settled} />)}</ul>;
   return settled ? <ToolScrollArea className="max-h-80">{content}</ToolScrollArea> : content;
 }
 

@@ -3,10 +3,9 @@ import { primaryQuota, quotaRemaining, usageItemLevel, usageLevel, type UsageIte
 import { formatUsageAmount, formatUsageQuantity, useI18n, usageItemLabel } from "@asterism-app/sdk/renderer";
 import { useProviderUsage } from "./use-usage";
 import { AgentToolbarItem, useAgentModelSelection } from "@asterism-app/builtin-api/renderer";
-import { QuotaBar, QuotaPaceText, formatQuotaCountdown, quotaPace, Spinner, usageLevelTones, UsageReadingStatus, cn } from "@asterism-app/sdk/ui";
+import { QuotaBar, QuotaPaceText, formatQuotaCountdown, quotaPace, Spinner, usageLevelTones, UsageReadingStatus, cn, useVisibleClock } from "@asterism-app/sdk/ui";
 import { MetricCard } from "../agent/conversation/MetricCard";
 import { usageMessages as messages } from "../messages/usage";
-import { useVisibleClock } from "../shared/visible-clock";
 import shared from "../shared/shared.module.css";
 import styles from "./usage.module.css";
 

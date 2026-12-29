@@ -35,7 +35,7 @@ export function Disclosure({ header, children, open, onOpenChange, expandable = 
       className={cn("surface-block", styles.disclosure, expandable && !tone && styles.disclosureInteractive)}>
       {line && <BlockStateLine state={line} />}
       {attention && <BlockStateLine state="attention" />}
-      <NoticeRipple at={noticeAt} />
+      {noticeAt !== undefined && <NoticeRipple key={noticeAt} at={noticeAt} />}
       {expandable ? <CollapsibleTrigger asChild>
         <Button variant="ghost" size="sm" className={styles.disclosureTrigger}>
           {header}

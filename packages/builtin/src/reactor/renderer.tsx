@@ -8,11 +8,10 @@ import { CardHeader, cardRenderer, creationEntry, recordRenderer, useI18n, useRe
   useRendererResources, useRendererTools, useSessionRead, type RendererModule, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount, Button, cn, commonMessages, EmptyState, IconButton, ListRow,
   NumberFlow, PanelList, Popover, PopoverContent, PopoverDescription, PopoverTrigger, Skeleton, StatusBadge,
-  type PanelListEntry } from "@asterism-app/sdk/ui";
+  useVisibleClock, type PanelListEntry } from "@asterism-app/sdk/ui";
 import { SkillReferences } from "../skills/references";
 import { agentCard } from "../shared/card-appearance";
 import { SlidePage } from "../shared/slide-page";
-import { useVisibleClock } from "../shared/visible-clock";
 import { RunTimeline } from "../agent/conversation/Conversation";
 import { MessageTimestamp } from "../agent/conversation/MessageTimestamp";
 import { conversationTransition } from "../agent/conversation/motion";
