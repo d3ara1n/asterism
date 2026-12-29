@@ -1,0 +1,98 @@
+{
+  "sourceSha": "a57fbd715f59b0ade3e4f7b164fe76001db3d420",
+  "previousTag": "v3.0.0-prerelease.5",
+  "previousSha": "28f4feae8bf8addde575d554d146966aabb595ab",
+  "content": {
+    "channel": "prerelease",
+    "sections": [
+      {
+        "kind": "features",
+        "items": [
+          {
+            "highlight": true,
+            "title": { "en": "Plugin marketplace", "zh-Hans": "插件市场" },
+            "description": {
+              "en": "Find, install and manage plugins from the sidebar.",
+              "zh-Hans": "在侧边栏打开「插件」，就能搜索、安装和管理插件。"
+            }
+          },
+          {
+            "highlight": true,
+            "title": { "en": "Canvas overview", "zh-Hans": "画布概览" },
+            "description": {
+              "en": "Below 35%, find cards by icon or name. Double-click to zoom in and center a card.",
+              "zh-Hans": "缩小到 35% 以下，按图标或名称找卡片。双击即可放大并居中。"
+            }
+          },
+          {
+            "highlight": true,
+            "title": { "en": "Images in replies", "zh-Hans": "回复中的图片" },
+            "description": {
+              "en": "Ask an Agent to show screenshots or uploaded images in a reply.",
+              "zh-Hans": "让 Agent 在回复中直接展示截图或你上传的图片。"
+            }
+          },
+          {
+            "description": {
+              "en": "In Settings → Conversation, preview and choose the indicator that shows when an Agent is still working as you scroll back.",
+              "zh-Hans": "在「设置 → 对话」中预览并选择执行指示器的样式。向上翻看消息时，指示器会提示你 Agent 是否仍在工作。"
+            }
+          },
+          {
+            "title": { "en": "Private npm packages", "zh-Hans": "私有 npm 包" },
+            "description": {
+              "en": "Opening plugin details can send the package name to the public npm registry and download statistics service, even for private packages. Update checks and installation previews use your configured package manager.",
+              "zh-Hans": "打开插件详情时，即使是私有包，包名也可能发送到公共 npm 仓库和下载统计服务。检查插件更新和预览安装时使用你配置的包管理器。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "improvements",
+        "items": [
+          {
+            "description": {
+              "en": "Each step update shows the active step in its header, so you can follow progress without expanding the list.",
+              "zh-Hans": "「更新步骤」的标题栏会显示当时正在执行的步骤，不用展开列表就能跟进进度。"
+            }
+          },
+          {
+            "description": {
+              "en": "Quota and budget charts now use distinct markers for even pace and projected usage.",
+              "zh-Hans": "额度和预算图表现在用不同的标记区分匀速基准和预计用量。"
+            }
+          },
+          {
+            "description": {
+              "en": "Plugin READMEs, skill instructions and fetched web pages now use standard Markdown without activating workbench references or components.",
+              "zh-Hans": "插件 README、技能说明和抓取的网页现在按标准 Markdown 显示，不会触发工作台引用或组件。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "fixes",
+        "items": [
+          {
+            "description": {
+              "en": "Update checks now read an index from raw.githubusercontent.com to avoid GitHub API rate limits. Your network needs to allow access to this domain.",
+              "zh-Hans": "为避免 GitHub API 限流导致检查更新失败，应用改从 raw.githubusercontent.com 读取更新索引。检查更新时需要能访问该域名。"
+            }
+          },
+          {
+            "description": {
+              "en": "Diagnostics stays visible while the session history refreshes.",
+              "zh-Hans": "会话历史刷新时，「诊断」中已有的内容不再短暂消失。"
+            }
+          },
+          {
+            "description": {
+              "en": "The retry indicator clears as soon as the model resumes responding.",
+              "zh-Hans": "模型恢复输出后，重试提示会立即消失。"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
