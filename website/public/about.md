@@ -1,6 +1,6 @@
 # Asterism: a desktop agent environment
 
-Updated 2026-12-21
+Updated 2026-12-29
 
 Asterism gives you and your agents a desktop environment to work in together. Each piece of work gets a session, with agents, folders, notes, terminals, and connected services side by side on a canvas. A link makes a resource visible to a particular agent, and what an agent sees it can use. Two agents can share a note while each keeps its own conversation and sees only the tools its own task needs. The session keeps a record of each turn, and you can branch from an earlier point without losing the original path.
 
@@ -130,7 +130,8 @@ API keys are stored in an owner-only local configuration file and OAuth tokens i
 - Sessions, history, usage records, and settings stay on the local machine. There is no Asterism account, cloud workspace, or server.
 - Model requests go straight from the application to the configured providers. Whatever an agent reads is sent to that provider as part of the request.
 - Web search, MCP servers, and chat platforms connect only when configured.
-- Checking for updates queries GitHub Releases; installers download on request.
+- The desktop app checks a static update index on GitHub and downloads available updates from GitHub Releases. You choose when to restart and install.
+- The Plugins view reads a public catalog. Opening npm package details can send the package name to public npm services, even if the package was installed from another registry.
 - Basic error reporting to Sentry is on by default for fresh installations and can be declined on first launch or turned off in Settings → About. Reports include the app version, generic error types, filtered app stacks, and known crash reasons. Sentry can see the connection's IP address. Native crash dumps are a separate opt-in and can contain sensitive memory contents such as conversations or API keys.
 
 ## Boundaries and what Asterism does not do
@@ -146,7 +147,7 @@ These limits are worth knowing before choosing it. Some are design choices that 
 - **Not an IDE.** Directories have file editing, search, diffs, and shell access, and Asterism works well for coding with agents, but it has no language server, debugger, or inline code completion.
 - **Desktop and CLI, no mobile app.** Installers exist for the platforms listed above, and a headless CLI runs against the same data directory and runtime; there is no mobile app.
 - **Unnotarized macOS builds.** macOS releases currently use a self-signed certificate instead of Apple notarization, so the first launch may require clearing the quarantine attribute.
-- **No plugin marketplace service.** Plugins currently install from npm or a local directory and activate after a restart.
+- **Plugin listings are not security reviews.** The built-in marketplace helps you discover plugins. They install from npm or a local directory and activate after a restart.
 
 ## Who it suits
 

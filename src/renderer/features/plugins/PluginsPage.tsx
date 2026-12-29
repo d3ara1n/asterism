@@ -7,7 +7,7 @@ import { useI18n } from "../../shared/i18n";
 import { usePluginSettingsRegistry } from "../../modules/settings";
 import { indicatorItem, SelectionIndicator } from "../../shared/selection-indicator";
 import { pluginsMessages as msg } from "../../messages/plugins";
-import { availableUpdate } from "./catalog";
+import { packageActions } from "./catalog";
 import { useMarketplace } from "./marketplace-context";
 import { pluginView } from "./model";
 import { LocalPlugins, PluginFeedback, usePluginManager } from "./PluginManagement";
@@ -28,9 +28,9 @@ export function PluginTabs({ tab, onSelect }: { tab: PluginsTab; onSelect(tab: P
     let updateCount = 0;
     for (const entry of manager.list) {
       if (pluginView(entry, renderers).issue) issueCount++;
-      if (entry.origin.kind === "npm" && availableUpdate(entry, marketplace.byName.get(entry.origin.name)?.version)) {
-        updateCount++;
-      }
+      if (entry.origin.kind !== "npm") continue;
+      const { name } = entry.origin;
+      if (packageActions(entry, name, marketplace.byName.get(name)?.version).updateVersion) updateCount++;
     }
     return { issues: issueCount, updates: updateCount };
   }, [manager.list, renderers, marketplace.byName]);
@@ -55,7 +55,7 @@ export function PluginTabs({ tab, onSelect }: { tab: PluginsTab; onSelect(tab: P
   </div>;
 }
 
-export function PluginsPage({ tab }: { tab: PluginsTab; active?: boolean }) {
+export function PluginsPage({ tab }: { tab: PluginsTab }) {
   return <div key={tab} className="h-full overflow-y-auto px-4 py-4 sm:px-6">
     <div className={cn("mx-auto flex w-full flex-col gap-4", tab === "local" ? "max-w-4xl" : "max-w-6xl")}>
       <PluginFeedback />

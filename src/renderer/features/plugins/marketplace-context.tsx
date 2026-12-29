@@ -8,11 +8,8 @@ export interface MarketplaceState {
   byId: ReadonlyMap<string, Listing>;
   pending: boolean;
   failed: boolean;
-  checkedAt: number | null;
-  metricsUpdatedAt: string | null;
   refresh(): void;
-  /** Reflect a freshly fetched package detail into the in-memory catalog immediately without waiting for a catalog reload. */
-  applyDetail(detail: PackageDetail): void;
+  applyListing(listing: Listing): void;
 }
 
 const MarketplaceContext = createContext<MarketplaceState | null>(null);
@@ -21,76 +18,40 @@ export function MarketplaceProvider({ active, children }: { active: boolean; chi
   const [plugins, setPlugins] = useState<Listing[] | null>(null);
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [checkedAt, setCheckedAt] = useState<number | null>(null);
-  const [metricsUpdatedAt, setMetricsUpdatedAt] = useState<string | null>(null);
-  const [refreshes, setRefreshes] = useState(0);
-  const loadedOnce = useRef(false);
+  const reload = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    if (!active && !loadedOnce.current) return;
     if (!active) return;
     let disposed = false;
-    async function load() {
+    async function load(force: boolean) {
       setPending(true);
       setFailed(false);
-      if (!refreshes) {
-        const cached = await runtime.marketplace({ type: "cached" });
-        if (disposed) return;
-        if (cached.ok && cached.kind === "catalog" && cached.plugins) {
-          loadedOnce.current = true;
-          setPlugins(cached.plugins);
-          setCheckedAt(cached.checkedAt);
-          setMetricsUpdatedAt(cached.metricsUpdatedAt);
-          if (cached.fresh) {
-            setPending(false);
-            return;
+      try {
+        if (!force) {
+          const cached = await runtime.marketplace({ type: "cached" });
+          if (disposed) return;
+          if (cached.ok && cached.kind === "catalog" && cached.plugins) {
+            setPlugins(cached.plugins);
+            if (cached.fresh) return;
           }
         }
+        const result = await runtime.marketplace({ type: "refresh" });
+        if (disposed) return;
+        if (result.ok && result.kind === "catalog") setPlugins(result.plugins);
+        else setFailed(true);
+      } catch {
+        if (!disposed) setFailed(true);
+      } finally {
+        if (!disposed) setPending(false);
       }
-      const result = await runtime.marketplace({ type: "refresh" });
-      if (disposed) return;
-      if (result.ok && result.kind === "catalog") {
-        loadedOnce.current = true;
-        setPlugins(result.plugins);
-        setCheckedAt(result.checkedAt);
-        setMetricsUpdatedAt(result.metricsUpdatedAt);
-      } else {
-        setFailed(true);
-      }
-      setPending(false);
     }
-    void load();
-    return () => { disposed = true; };
-  }, [active, refreshes]);
+    reload.current = () => { void load(true); };
+    void load(false);
+    return () => { disposed = true; reload.current = null; };
+  }, [active]);
 
-  const refresh = useCallback(() => {
-    setRefreshes(count => count + 1);
-  }, []);
-
-  const applyDetail = useCallback((detail: PackageDetail) => {
-    setPlugins(current => {
-      if (!current) return current;
-      let changed = false;
-      const next = current.map(item => {
-        if (item.name !== detail.name) return item;
-        changed = true;
-        const links = { ...item.links, ...detail.links };
-        const peers = Object.keys(detail.peers).length
-          ? Object.fromEntries(Object.entries(detail.peers).filter(([key]) =>
-              key === "@asterism-app/sdk" || key === "@asterism-app/builtin-api" || key.startsWith("@asterism-plugins/")))
-          : item.peers;
-        return {
-          ...item,
-          ...(detail.latest ? { version: detail.latest } : {}),
-          ...(detail.publishedAt ? { publishedAt: detail.publishedAt } : {}),
-          ...(detail.weeklyDownloads !== null ? { weeklyDownloads: detail.weeklyDownloads } : {}),
-          ...(detail.license ? { license: detail.license } : {}),
-          ...(Object.keys(links).length ? { links } : {}),
-          ...(peers && Object.keys(peers).length ? { peers } : {}),
-        };
-      });
-      return changed ? next : current;
-    });
+  const applyListing = useCallback((listing: Listing) => {
+    setPlugins(current => current?.map(item => item.name === listing.name ? listing : item) ?? null);
   }, []);
 
   const value = useMemo<MarketplaceState>(() => ({
@@ -99,11 +60,9 @@ export function MarketplaceProvider({ active, children }: { active: boolean; chi
     byId: new Map((plugins ?? []).map(item => [item.id, item])),
     pending,
     failed,
-    checkedAt,
-    metricsUpdatedAt,
-    refresh,
-    applyDetail,
-  }), [plugins, pending, failed, checkedAt, metricsUpdatedAt, refresh, applyDetail]);
+    refresh: () => reload.current?.(),
+    applyListing,
+  }), [plugins, pending, failed, applyListing]);
 
   return <MarketplaceContext.Provider value={value}>{children}</MarketplaceContext.Provider>;
 }
@@ -123,68 +82,59 @@ export interface PackageDetailState {
   refresh(): void;
 }
 
-/** Cache-first package detail reader with background revalidation when stale and manual refresh support. */
 export function usePackageDetail(name: string | null): PackageDetailState {
-  const { applyDetail } = useMarketplace();
+  const { applyListing } = useMarketplace();
   const [detail, setDetail] = useState<PackageDetail | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+  const [pending, setPending] = useState(false);
   const [stale, setStale] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const reload = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    if (!name) {
-      setDetail(null);
-      setLoading(false);
-      setRefreshing(false);
-      setStale(false);
-      setFailed(false);
-      return;
-    }
+    setDetail(null);
+    if (!name) return;
     const pkgName = name;
     let disposed = false;
 
-    async function load() {
-      setFailed(false);
-      setStale(false);
-      const force = attempt > 0;
-      if (!force) {
-        setLoading(true);
-        const cached = await runtime.marketplace({ type: "detail", name: pkgName });
-        if (disposed) return;
-        if (cached.ok && cached.kind === "detail") {
-          setDetail(cached.detail);
-          setStale(cached.stale);
-          applyDetail(cached.detail);
-          setLoading(false);
-          if (cached.fresh) return;
-          setRefreshing(true);
-        }
-      } else {
-        setRefreshing(true);
-      }
-
-      const fresh = await runtime.marketplace({ type: "detail", name: pkgName, refresh: true });
-      if (disposed) return;
-      if (fresh.ok && fresh.kind === "detail") {
-        setDetail(fresh.detail);
-        setStale(fresh.stale);
-        applyDetail(fresh.detail);
-      } else {
+    async function read(refresh: boolean) {
+      const result = await runtime.marketplace({ type: "detail", name: pkgName, refresh });
+      if (disposed) return false;
+      if (!result.ok || result.kind !== "detail") {
         setFailed(true);
+        return false;
       }
-      setLoading(false);
-      setRefreshing(false);
+      setDetail(result.detail);
+      setStale(result.stale);
+      if (result.listing) applyListing(result.listing);
+      return !result.fresh && !result.stale;
     }
 
-    void load();
-    return () => { disposed = true; };
-  }, [name, attempt, applyDetail]);
+    async function load(force: boolean) {
+      setPending(true);
+      setFailed(false);
+      setStale(false);
+      try {
+        const revalidate = await read(force);
+        if (!force && revalidate && !disposed) await read(true);
+      } catch {
+        if (!disposed) setFailed(true);
+      } finally {
+        if (!disposed) setPending(false);
+      }
+    }
 
-  const refresh = useCallback(() => {
-    setAttempt(count => count + 1);
-  }, []);
+    reload.current = () => { void load(true); };
+    void load(false);
+    return () => { disposed = true; reload.current = null; };
+  }, [name, applyListing]);
 
-  return { detail, loading, refreshing, stale, failed, refresh };
+  const current = detail?.name === name ? detail : null;
+  return {
+    detail: current,
+    loading: !!name && pending && !current,
+    refreshing: pending && !!current,
+    stale,
+    failed,
+    refresh: () => reload.current?.(),
+  };
 }

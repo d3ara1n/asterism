@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { pluginMarketplaceUrl } from "./application.ts";
+import { npmPackageName } from "./npm.ts";
 
-const packageName = z.string().regex(/^@[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/);
 const translations = z.record(z.string(), z.string().min(1)).refine(values => Object.keys(values).length > 0);
 const optionalHttpUrl = z.url({ protocol: /^https?$/ }).optional();
 
@@ -13,7 +13,7 @@ export const marketplaceLinksSchema = z.object({
 export type MarketplaceLinks = z.infer<typeof marketplaceLinksSchema>;
 
 export const marketplaceListingSchema = z.object({
-  name: packageName,
+  name: npmPackageName.startsWith("@"),
   id: z.string().min(1),
   title: translations,
   description: translations,
@@ -45,7 +45,7 @@ export const packageReleaseSchema = z.object({
 export type PackageRelease = z.infer<typeof packageReleaseSchema>;
 
 export const packageDetailSchema = z.object({
-  name: packageName,
+  name: npmPackageName,
   latest: z.string().nullable(),
   publishedAt: z.string().nullable(),
   weeklyDownloads: z.number().int().nonnegative().nullable(),
@@ -64,13 +64,13 @@ export type PackageDetail = z.infer<typeof packageDetailSchema>;
 export const marketplaceQuery = z.discriminatedUnion("type", [
   z.object({ type: z.literal("cached") }),
   z.object({ type: z.literal("refresh") }),
-  z.object({ type: z.literal("detail"), name: packageName, refresh: z.boolean().optional() }),
+  z.object({ type: z.literal("detail"), name: npmPackageName, refresh: z.boolean().optional() }),
 ]);
 export type MarketplaceQuery = z.infer<typeof marketplaceQuery>;
 
 export type MarketplaceResult =
-  | { ok: true; kind: "catalog"; plugins: Listing[] | null; fresh: boolean; checkedAt: number | null; metricsUpdatedAt: string | null }
-  | { ok: true; kind: "detail"; detail: PackageDetail; stale: boolean; fresh: boolean }
+  | { ok: true; kind: "catalog"; plugins: Listing[] | null; fresh: boolean }
+  | { ok: true; kind: "detail"; detail: PackageDetail; listing: Listing | null; stale: boolean; fresh: boolean }
   | { ok: false; error: { code: string; message: string } };
 
 /** Resolve a catalog icon reference (relative path on the marketplace host or absolute HTTP(S) URL). */

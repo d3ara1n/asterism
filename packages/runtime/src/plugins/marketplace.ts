@@ -23,7 +23,7 @@ const cacheSchema = z.object({
   metricsUpdatedAt: z.iso.datetime().optional(),
   etag: z.string().nullable(),
   checkedAt: z.number().nullable(),
-  details: z.record(z.string(), packageDetailSchema).default({}),
+  details: z.record(z.string(), packageDetailSchema),
 });
 type Cache = z.infer<typeof cacheSchema>;
 
@@ -163,26 +163,33 @@ export function parseNpmPackageDetail(
   };
 }
 
-/** Merge live detail snapshots into catalog listings without discarding catalog-only fields such as stars and translations. */
-export function mergeListingsWithDetails(plugins: readonly Listing[], details: Readonly<Record<string, PackageDetail>>): Listing[] {
-  return plugins.map(entry => {
-    const detail = details[entry.name];
-    if (!detail) return entry;
-    const links = { ...entry.links, ...detail.links };
-    const peers = Object.keys(detail.peers).length
-      ? Object.fromEntries(Object.entries(detail.peers).filter(([key]) =>
-          key === "@asterism-app/sdk" || key === "@asterism-app/builtin-api" || key.startsWith("@asterism-plugins/")))
-      : entry.peers;
-    return {
-      ...entry,
-      ...(detail.latest ? { version: detail.latest } : {}),
-      ...(detail.publishedAt ? { publishedAt: detail.publishedAt } : {}),
-      ...(detail.weeklyDownloads !== null ? { weeklyDownloads: detail.weeklyDownloads } : {}),
-      ...(detail.license ? { license: detail.license } : {}),
-      ...(Object.keys(links).length ? { links } : {}),
-      ...(peers && Object.keys(peers).length ? { peers } : {}),
-    };
-  });
+function newerSnapshot(cache: Cache, detail: PackageDetail) {
+  return cache.checkedAt !== null && detail.fetchedAt < cache.checkedAt
+    && (!cache.metricsUpdatedAt || detail.fetchedAt < Date.parse(cache.metricsUpdatedAt));
+}
+
+/** A later registry read can legitimately move the latest tag back to a lower version. */
+function catalogAhead(cache: Cache, entry: Listing, detail: PackageDetail): boolean {
+  if (!entry.version || !newerSnapshot(cache, detail)) return false;
+  return !detail.latest || !!(valid(entry.version) && valid(detail.latest) && gt(entry.version, detail.latest));
+}
+
+function mergedListing(cache: Cache, entry: Listing): Listing {
+  const detail = cache.details[entry.name];
+  if (!detail || catalogAhead(cache, entry, detail)) return entry;
+  const links = { ...entry.links, ...detail.links };
+  const peers = Object.fromEntries(Object.entries(detail.peers).filter(([key]) =>
+    key === "@asterism-app/sdk" || key === "@asterism-app/builtin-api" || key.startsWith("@asterism-plugins/")));
+  return {
+    ...entry,
+    ...(detail.latest ? { version: detail.latest } : {}),
+    ...(detail.publishedAt ? { publishedAt: detail.publishedAt } : {}),
+    ...(detail.weeklyDownloads !== null && (entry.weeklyDownloads === undefined || !newerSnapshot(cache, detail))
+      ? { weeklyDownloads: detail.weeklyDownloads } : {}),
+    ...(detail.license ? { license: detail.license } : {}),
+    ...(Object.keys(links).length ? { links } : {}),
+    ...(Object.keys(peers).length ? { peers } : {}),
+  };
 }
 
 async function fetchJson(fetchImpl: typeof fetch, url: string, signal: AbortSignal): Promise<unknown> {
@@ -205,7 +212,8 @@ export class Marketplace {
   private readonly url: string;
   private readonly lifetime = new AbortController();
   private cache?: Promise<Cache>;
-  private refreshing?: Promise<Cache>;
+  private refreshing?: Promise<void>;
+  private saving = Promise.resolve();
   private readonly detailRequests = new Map<string, Promise<PackageDetail>>();
 
   constructor(file: string, options: MarketplaceOptions = {}) {
@@ -227,39 +235,30 @@ export class Marketplace {
     return emptyCache();
   }
 
-  private async save(cache: Cache): Promise<void> {
-    this.cache = Promise.resolve(cache);
-    try { await writeFile(this.file, JSON.stringify(cache)); }
-    catch (error) { console.warn("Could not cache the marketplace index.", error); }
+  private save(cache: Cache): Promise<void> {
+    this.saving = this.saving.then(() => writeFile(this.file, JSON.stringify(cache)))
+      .catch(error => { console.warn("Could not cache the marketplace index.", error); });
+    return this.saving;
   }
 
-  private async refreshCatalog(previous: Cache): Promise<Cache> {
+  private async refreshCatalog(cache: Cache): Promise<void> {
     const response = await this.fetchImpl(this.url, {
       signal: this.lifetime.signal,
       redirect: "error",
-      headers: previous.etag && previous.plugins ? { "If-None-Match": previous.etag } : {},
+      headers: cache.etag && cache.plugins ? { "If-None-Match": cache.etag } : {},
     });
-    let next: Cache;
-    if (response.status === 304 && previous.plugins) {
-      next = { ...previous, checkedAt: this.now() };
-    } else {
+    if (response.status !== 304 || !cache.plugins) {
       if (!response.ok) throw new Error(`Marketplace: HTTP ${response.status}`);
       const parsed = marketplaceIndex.parse(await response.json());
-      // Drop cached details for packages no longer listed only if we already have an indexed catalog; keep recent details intact.
-      next = {
-        version: 2,
-        plugins: parsed.plugins,
-        metricsUpdatedAt: parsed.metricsUpdatedAt,
-        etag: response.headers.get("etag"),
-        checkedAt: this.now(),
-        details: previous.details,
-      };
+      cache.plugins = parsed.plugins;
+      cache.metricsUpdatedAt = parsed.metricsUpdatedAt;
+      cache.etag = response.headers.get("etag");
     }
-    await this.save(next);
-    return next;
+    cache.checkedAt = this.now();
+    await this.save(cache);
   }
 
-  private async fetchDetail(name: string): Promise<PackageDetail> {
+  private async fetchDetail(cache: Cache, name: string): Promise<PackageDetail> {
     const encoded = encodeURIComponent(name);
     const [packument, downloadsResult] = await Promise.all([
       fetchJson(this.fetchImpl, `https://registry.npmjs.org/${encoded}`, this.lifetime.signal),
@@ -267,63 +266,43 @@ export class Marketplace {
         .then(data => z.object({ downloads: z.number().int().nonnegative() }).parse(data).downloads)
         .catch(() => null),
     ]);
-    return parseNpmPackageDetail(name, packument, downloadsResult, this.now());
+    const detail = parseNpmPackageDetail(name, packument, downloadsResult, this.now());
+    cache.details[name] = detail;
+    await this.save(cache);
+    return detail;
   }
 
   async execute(input: unknown): Promise<MarketplaceResult> {
     const query = marketplaceQuery.parse(input);
-    let cache = await (this.cache ??= this.load());
+    const cache = await (this.cache ??= this.load());
 
     if (query.type === "detail") {
-      const cached = cache.details[query.name];
-      const listingVersion = cache.plugins?.find(item => item.name === query.name)?.version;
-      const listingAhead = !!(listingVersion && cached?.latest && valid(listingVersion) && valid(cached.latest) && gt(listingVersion, cached.latest));
-      const isFresh = !!cached && !listingAhead && this.now() - cached.fetchedAt < detailTtlMs;
-
-      if (!query.refresh && cached && isFresh) {
-        return { ok: true, kind: "detail", detail: cached, stale: false, fresh: true };
-      }
-
-      if (!query.refresh && cached) {
-        // Return cached detail immediately when caller didn't force refresh, let caller decide whether to revalidate.
-        return { ok: true, kind: "detail", detail: cached, stale: false, fresh: false };
-      }
-
-      try {
-        let pending = this.detailRequests.get(query.name);
+      const { name } = query;
+      let detail = Object.hasOwn(cache.details, name) ? cache.details[name] : undefined;
+      let stale = false;
+      if (query.refresh || !detail) {
+        let pending = this.detailRequests.get(name);
         if (!pending) {
-          pending = this.fetchDetail(query.name).finally(() => { this.detailRequests.delete(query.name); });
-          this.detailRequests.set(query.name, pending);
+          pending = this.fetchDetail(cache, name).finally(() => { this.detailRequests.delete(name); });
+          this.detailRequests.set(name, pending);
         }
-        const detail = await pending;
-        const latestCache = await (this.cache ??= this.load());
-        const updated: Cache = {
-          ...latestCache,
-          details: { ...latestCache.details, [query.name]: detail },
-        };
-        await this.save(updated);
-        return { ok: true, kind: "detail", detail, stale: false, fresh: true };
-      } catch (error) {
-        if (cached) {
-          return { ok: true, kind: "detail", detail: cached, stale: true, fresh: false };
+        try { detail = await pending; }
+        catch (error) {
+          if (!detail) throw error;
+          stale = true;
         }
-        throw error;
       }
+      const entry = cache.plugins?.find(item => item.name === name);
+      const fresh = !stale && this.now() - detail.fetchedAt < detailTtlMs && !(entry && catalogAhead(cache, entry, detail));
+      return { ok: true, kind: "detail", detail, listing: entry ? mergedListing(cache, entry) : null, stale, fresh };
     }
 
     if (query.type === "refresh") {
-      cache = await (this.refreshing ??= this.refreshCatalog(cache).finally(() => { this.refreshing = undefined; }));
+      await (this.refreshing ??= this.refreshCatalog(cache).finally(() => { this.refreshing = undefined; }));
     }
 
-    const plugins = cache.plugins ? mergeListingsWithDetails(cache.plugins, cache.details) : null;
+    const plugins = cache.plugins?.map(entry => mergedListing(cache, entry)) ?? null;
     const fresh = !!cache.plugins && cache.checkedAt !== null && this.now() - cache.checkedAt < catalogTtlMs;
-    return {
-      ok: true,
-      kind: "catalog",
-      plugins,
-      fresh,
-      checkedAt: cache.checkedAt,
-      metricsUpdatedAt: cache.metricsUpdatedAt ?? null,
-    };
+    return { ok: true, kind: "catalog", plugins, fresh };
   }
 }

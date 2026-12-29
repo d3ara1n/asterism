@@ -34,8 +34,8 @@ function fixture(install: NpmProcess["run"], target?: { source: string; name: st
 test("resolved preview requires the exact dependency written by pnpm and its integrity", () => {
   expect(resolvedPreview(JSON.stringify({ dependencies: { "@team/plugin": "1.10.0" } }), "packages:\n  '@team/plugin@1.10.0':\n    resolution:\n      integrity: sha512-expected\n", "@team/plugin")).toEqual({ name: "@team/plugin", version: "1.10.0", description: null, integrity: "sha512-expected" });
   expect(() => resolvedPreview(JSON.stringify({ dependencies: { "test-plugin": "^1.0.0" } }), "packages: {}", "test-plugin")).toThrow();
-  expect(registrySpec(" @team/plugin@^1.2.0 ")).toBe("@team/plugin@^1.2.0");
-  expect(registrySpec("test-plugin@>=1.0.0 <2.0.0")).toBe("test-plugin@>=1.0.0 <2.0.0");
+  expect(registrySpec(" @team/plugin@^1.2.0 ")).toEqual({ name: "@team/plugin", spec: "@team/plugin@^1.2.0" });
+  expect(registrySpec("test-plugin@>=1.0.0 <2.0.0")).toEqual({ name: "test-plugin", spec: "test-plugin@>=1.0.0 <2.0.0" });
   for (const spec of ["--registry=private", "./plugin", "file:plugin", "https://host/pkg.tgz", "test-plugin@npm:other", "test-plugin@a\nignored"]) expect(() => registrySpec(spec)).toThrow();
 });
 

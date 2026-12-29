@@ -14,17 +14,19 @@ export function localized(values: Record<string, string>, locale: string): strin
 }
 
 export function localPackage(listing: Listing, plugins: readonly PluginEntry[]): PluginEntry | undefined {
-  // A directory copy can already occupy this plugin ID. Never offer it an npm upgrade.
   return plugins.find(entry => entry.origin.kind === "npm" && entry.origin.name === listing.name)
     ?? plugins.find(entry => entry.id === listing.id);
 }
 
-/** Return the available newer version when an installed npm plugin lags behind the known latest version. */
-export function availableUpdate(entry: PluginEntry, latest: string | null | undefined): string | null {
-  if (entry.origin.kind !== "npm" || !entry.selection || !latest) return null;
+/** An ID match opens management; only a selected copy of the same npm package can change versions. */
+export function packageActions(entry: PluginEntry | undefined, name: string | null, latest?: string | null) {
+  if (!entry) return { canInstallVersion: true, updateVersion: null };
+  if (!entry.selection || entry.origin.kind !== "npm" || entry.origin.name !== name) {
+    return { canInstallVersion: false, updateVersion: null };
+  }
   const current = entry.origin.version;
-  if (!valid(current) || !valid(latest)) return null;
-  return gt(latest, current) ? latest : null;
+  const updateVersion = latest && valid(current) && valid(latest) && gt(latest, current) ? latest : null;
+  return { canInstallVersion: true, updateVersion };
 }
 
 // A publisher keyword, even "official", cannot stand in for the verified scope.

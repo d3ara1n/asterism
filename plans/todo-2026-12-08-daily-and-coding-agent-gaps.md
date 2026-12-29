@@ -40,4 +40,4 @@ Asterism already provides ripgrep search, hashline edits, `DirectoryDelete`/`Mov
 ## 7. Model protocols and plugin distribution (P2)
 
 - **Native Google Gemini protocol (P2)**: add native Gemini protocol support alongside OpenAI Responses, OpenAI Chat Completions, and Anthropic Messages to unlock native multimodal/video inputs, context caching, and thinking controls.
-- **Streamlined plugin installation (P2)**: support installing and updating plugins directly from Git repositories, release tarballs, or npm packages (building on `plans/ref-2026-11-19-plugin-discovery.md`) instead of manual clone-build-load steps.
+- **Streamlined plugin installation (P2)**: consider direct installation and updates from Git repositories or release tarballs alongside the existing npm and local directory options. See [plugin discovery research](archived/ref-2026-11-19-plugin-discovery.md).

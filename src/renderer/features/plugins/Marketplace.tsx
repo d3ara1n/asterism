@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
-import { ArrowUpCircle, ArrowUpDown, BadgeCheck, Download, RefreshCw, Search, Star, Store, X } from "lucide-react";
+import { ArrowUpCircle, ArrowUpDown, BadgeCheck, Download, History, RefreshCw, Scale, Search, Star, Store, X } from "lucide-react";
+import { formatFileSize } from "@asterism-app/ui/format-file-size";
+import { StatusBadge } from "@asterism-app/ui/ui/status";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
 import { Badge } from "@asterism-app/ui/ui/badge";
@@ -13,15 +15,17 @@ import { cn } from "@asterism-app/ui/utils";
 import { resolveListingIconUrl, type Listing } from "@asterism-app/runtime/shared/marketplace";
 import { pluginsMessages as msg } from "../../messages/plugins";
 import { useI18n } from "../../shared/i18n";
-import { toast } from "../../shared/toast";
-import { useIsland, useIslandOpen } from "../../shared/weave/Weave";
+import { usePluginSettingsRegistry } from "../../modules/settings";
+import { IslandPanel } from "../../shared/weave/IslandPanel";
+import { useIsland, useIslandCancel, useIslandOpen } from "../../shared/weave/Weave";
 import {
-  availableUpdate, extractPopularKeywords, filterCatalog, localized, localPackage, official, officialTag,
+  extractPopularKeywords, filterCatalog, localized, localPackage, official, officialTag, packageActions,
   type CatalogFilter, type CatalogSort, type CatalogTag,
 } from "./catalog";
-import { useMarketplace } from "./marketplace-context";
-import { ListingDetail, marketplaceDetailWidth } from "./MarketplaceDetail";
-import { formatRelativeDate, PluginArtwork } from "./parts";
+import { useMarketplace, usePackageDetail } from "./marketplace-context";
+import { marketplaceDetailWidth, NpmPackageDocumentation } from "./MarketplaceDetail";
+import { pluginView } from "./model";
+import { CopyPackageButton, formatRelativeDate, MetricCell, PluginArtwork, conditions, selectedVersion } from "./parts";
 import { usePluginIslands, usePluginManager } from "./PluginManagement";
 
 const pageSize = 24;
@@ -172,31 +176,25 @@ export default function Marketplace() {
   </div>;
 }
 
-function CardAction({ plugin }: { plugin: Listing }) {
+function useListingActions(plugin: Listing) {
   const manager = usePluginManager();
   const islands = usePluginIslands();
-  const i18n = useI18n();
   const local = localPackage(plugin, manager.list);
-  const updateVersion = local ? availableUpdate(local, plugin.version) : null;
+  const { canInstallVersion, updateVersion } = packageActions(local, plugin.name, plugin.version);
   const canAct = manager.loaded && !manager.busy && !manager.npmPending;
-
-  const startInstall = async (spec: string, origin: HTMLElement, targetSource?: string) => {
-    const opened = await islands.installer(
-      targetSource ? { source: targetSource, name: plugin.name, spec } : { name: plugin.name, spec },
-      origin,
-    );
-    if (!opened) return;
-    const error = await manager.run({
-      type: "plugin.npm.preview",
-      spec,
-      ...(targetSource ? { targetSource } : {}),
-    });
-    if (error) toast.error(i18n.text(error));
+  const install = (version: string, origin: HTMLElement) => {
+    if (canInstallVersion) void islands.preview(plugin.name, version, origin, local?.source);
   };
+  return { local, updateVersion, canAct, canInstallVersion, install, islands };
+}
+
+function CardAction({ plugin }: { plugin: Listing }) {
+  const i18n = useI18n();
+  const { local, updateVersion, canAct, install, islands } = useListingActions(plugin);
 
   if (local && updateVersion) {
     return <Button size="xs" disabled={!canAct}
-      onClick={event => void startInstall(`${plugin.name}@${updateVersion}`, event.currentTarget, local.source)}>
+      onClick={event => install(updateVersion, event.currentTarget)}>
       <ArrowUpCircle data-icon="inline-start" />{i18n.text(msg.updateShort)}
     </Button>;
   }
@@ -206,7 +204,7 @@ function CardAction({ plugin }: { plugin: Listing }) {
     </Button>;
   }
   return <Button size="xs" variant="outline" disabled={!canAct}
-    onClick={event => void startInstall(`${plugin.name}@${plugin.version ?? "latest"}`, event.currentTarget)}>
+    onClick={event => install(plugin.version ?? "latest", event.currentTarget)}>
     {i18n.text(msg.installShort)}
   </Button>;
 }
@@ -293,4 +291,132 @@ function ListingCard({
       {updatedLabel && <span className="ml-auto truncate">{updatedLabel}</span>}
     </div>
   </article>;
+}
+
+/** Wide Marketplace plugin detail island: rich hero header, metric strip, tabbed README & versions/metadata. */
+function ListingDetail({
+  plugin: initial,
+  onSelectTag,
+}: {
+  plugin: Listing;
+  onSelectTag?: (tag: CatalogTag) => void;
+}) {
+  const i18n = useI18n();
+  const island = useIsland();
+  const plugin = useMarketplace().byName.get(initial.name) ?? initial;
+  const { local, updateVersion, canAct, canInstallVersion, install, islands } = useListingActions(plugin);
+  const { renderers } = usePluginSettingsRegistry();
+  useIslandCancel(async () => { await island.close(); });
+
+  const { detail, loading, refreshing, stale, failed, refresh } = usePackageDetail(plugin.name);
+  const title = localized(plugin.title, i18n.locale);
+  const description = localized(plugin.description, i18n.locale);
+  const iconUrl = resolveListingIconUrl(plugin.icon);
+
+  const localView = local ? pluginView(local, renderers) : null;
+  const installedVersion = local ? selectedVersion(local) : null;
+  const { version: latestVersion, weeklyDownloads, publishedAt, license, stars } = plugin;
+  const isOfficial = official(plugin.name);
+
+  const titlebarAction = <div className="flex items-center gap-1.5">
+    <IconButton size="icon-sm" label={i18n.text(msg.refreshDetails)} disabled={loading || refreshing} onClick={refresh}>
+      {refreshing ? <Spinner /> : <RefreshCw />}
+    </IconButton>
+    {local && updateVersion ? <>
+      <Button size="sm" variant="outline" onClick={event => void islands.detail(local, event.currentTarget)}>
+        {i18n.text(msg.manage)}
+      </Button>
+      <Button size="sm" disabled={!canAct}
+        onClick={event => install(updateVersion, event.currentTarget)}>
+        <ArrowUpCircle data-icon="inline-start" />
+        {i18n.formatMessage(msg.updateTo, { version: updateVersion })}
+      </Button>
+    </> : local ? <Button size="sm" variant="outline" onClick={event => void islands.detail(local, event.currentTarget)}>
+      {i18n.text(msg.manage)}
+    </Button> : <Button size="sm" disabled={!canAct}
+      onClick={event => install(latestVersion ?? "latest", event.currentTarget)}>
+      {latestVersion ? i18n.formatMessage(msg.installExact, { version: latestVersion }) : i18n.text(msg.install)}
+    </Button>}
+  </div>;
+
+  return <IslandPanel title={title} description={latestVersion ? `v${latestVersion}` : plugin.name} action={titlebarAction}>
+    <div className="flex flex-col gap-5">
+      {/* Hero section */}
+      <section className="flex items-start gap-4">
+        <PluginArtwork src={iconUrl} name={title} seed={plugin.id} size="lg" className="size-14 rounded-xl text-xl" />
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="type-page min-w-0 truncate">{title}</h1>
+            {isOfficial && <Badge variant="secondary" className="gap-1 font-normal text-primary-text">
+              <BadgeCheck className="size-3.5" aria-hidden="true" />{i18n.text(msg.official)}
+            </Badge>}
+            {localView && <StatusBadge tone={conditions[localView.condition].tone}>
+              {i18n.text(conditions[localView.condition].label)}
+              {installedVersion && ` · v${installedVersion}`}
+            </StatusBadge>}
+          </div>
+          <p className="type-body text-pretty select-text text-muted-foreground">{description}</p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5">
+            {plugin.author && <span className="type-caption text-foreground">{plugin.author}</span>}
+            {plugin.author && <span aria-hidden="true" className="type-caption">·</span>}
+            <CopyPackageButton name={plugin.name} />
+          </div>
+        </div>
+      </section>
+
+      {/* Update callout when installed and behind */}
+      {local && updateVersion && <div role="status" className="surface-group flex items-center gap-3 px-4 py-2.5">
+        <ArrowUpCircle className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
+        <p className="type-body min-w-0 flex-1">
+          {i18n.formatMessage(msg.updateAvailableBanner, { current: installedVersion ?? "?", latest: updateVersion })}
+        </p>
+        <Button size="sm" disabled={!canAct}
+          onClick={event => install(updateVersion, event.currentTarget)}>
+          {i18n.text(msg.updateNow)}
+        </Button>
+      </div>}
+
+      {/* Metric strip */}
+      <div className="surface-group grid grid-cols-2 divide-y sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+        <MetricCell
+          label={i18n.text(msg.metricVersion)}
+          icon={<History />}
+          value={latestVersion ? <span translate="no">v{latestVersion}</span> : "—"}
+          detail={formatRelativeDate(i18n, publishedAt) ?? undefined}
+        />
+        <MetricCell
+          label={i18n.text(msg.metricDownloads)}
+          icon={<Download />}
+          value={weeklyDownloads != null ? i18n.formatNumber(weeklyDownloads, { notation: "compact" }) : "—"}
+          detail={weeklyDownloads != null ? i18n.text(msg.perWeek) : undefined}
+        />
+        <MetricCell
+          label={i18n.text(msg.metricStars)}
+          icon={<Star />}
+          value={stars != null ? i18n.formatNumber(stars, { notation: "compact" }) : "—"}
+          detail={plugin.links?.repository ? "GitHub" : undefined}
+        />
+        <MetricCell
+          label={i18n.text(msg.license)}
+          icon={<Scale />}
+          value={license ? <span translate="no">{license}</span> : "—"}
+          detail={detail?.latest === latestVersion && detail?.unpackedSize != null ? formatFileSize(i18n, detail.unpackedSize) : undefined}
+        />
+      </div>
+
+      {/* Tabbed documentation, metadata & versions */}
+      <NpmPackageDocumentation
+        name={plugin.name}
+        detail={detail}
+        loading={loading}
+        stale={stale}
+        failed={failed}
+        onRetry={refresh}
+        listing={plugin}
+        onSelectTag={onSelectTag}
+        installDisabled={!canAct}
+        onInstallVersion={canInstallVersion ? install : undefined}
+      />
+    </div>
+  </IslandPanel>;
 }

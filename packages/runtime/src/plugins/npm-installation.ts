@@ -5,24 +5,28 @@ import { valid } from "semver";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
 import { applicationStorage } from "../shared/application.ts";
+import { npmPackageName } from "../shared/npm.ts";
 import { saveManagedRecord, restoreManagedRecord } from "./npm-records.ts";
 import type { NpmOperation, NpmPreview } from "../shared/contracts.ts";
 import { readManifest, type PackageEntry } from "./packages.ts";
 import { captureArtifact } from "./artifact-resolver.ts";
 import { createNpmProcess, redactNpmOutput, type NpmProcess } from "./npm-process.ts";
 
-const namePattern = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/u;
-const identity = z.object({ name: z.string().regex(namePattern), version: z.string().refine(value => valid(value) !== null) });
+const identity = z.object({ name: npmPackageName, version: z.string().refine(value => valid(value) !== null) });
 const installationFile = "asterism-installation.json";
 const installationId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 export type ManagedNpmSource = Extract<PackageEntry["source"], { kind: "npm" }> & { installation: string };
 
 /** Registry-only specs exclude local paths, aliases, tarball URLs, and package-manager options. */
-export function registrySpec(value: string): string {
+export function registrySpec(value: string) {
   const spec = value.trim();
-  const match = /^((?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*)(?:@(.+))?$/u.exec(spec);
-  if (!match || (match[2] && /[\x00-\x1f\x7f/:\\]/u.test(match[2]))) throw new Error("Enter an npm package name with an optional tag, version, or range.");
-  return spec;
+  const separator = spec.indexOf("@", 1);
+  const name = separator < 0 ? spec : spec.slice(0, separator);
+  const suffix = spec.slice(name.length);
+  if (!npmPackageName.safeParse(name).success || suffix === "@" || /[\x00-\x1f\x7f/:\\\u2028\u2029]/u.test(suffix)) {
+    throw new Error("Enter an npm package name with an optional tag, version, or range.");
+  }
+  return { spec, name };
 }
 
 /** The package manager resolves tags/ranges without scripts; its written exact dependency is the preview. */
@@ -69,14 +73,13 @@ export class NpmInstallations {
     });
   }
   snapshot(): NpmOperation | null { return this.operation ? structuredClone(this.operation) : null; }
-  preview(spec: string, target: NpmTarget | null = null): void {
+  preview(value: string, target: NpmTarget | null = null): void {
     if (this.work || this.operation?.phase === "awaiting-approval") throw new Error("An npm operation is already pending.");
-    spec = registrySpec(spec);
+    const { spec, name } = registrySpec(value);
     this.target = target;
     this.directory = null; this.installation = null; this.approvals = {};
     this.operation = { id: randomUUID(), spec, targetSource: target?.source ?? null, phase: "inspecting", preview: null, output: "", blockedBuilds: [], error: null };
     this.start(async signal => {
-      const name = /^((?:@[^/]+\/)?[^@]+)/u.exec(spec)![1]!;
       if (target && name !== target.name) throw new Error("Updates must retain the selected npm package name.");
       this.installation = randomUUID();
       this.directory = join(this.options.npmRoot, applicationStorage.pluginInstallationsDirectory, this.installation);

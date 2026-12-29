@@ -28,6 +28,7 @@ import { readCollapsedGroups, readSidebarView, writeCollapsedGroups, writeSideba
 import { HomePage } from "../features/home/HomePage";
 import { PluginMainViewContent, type RegisteredMainView } from "../features/plugins/PluginMainView";
 import { PluginsProvider } from "../features/plugins/PluginManagement";
+import { MarketplaceProvider } from "../features/plugins/marketplace-context";
 import { PluginsPage, PluginTabs, type PluginsTab } from "../features/plugins/PluginsPage";
 import { pluginsMessages } from "../messages/plugins";
 import { PluginIssuesNotice } from "../features/plugins/PluginIssuesNotice";
@@ -532,7 +533,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
           : view.kind === "plugins"
             ? <motion.div key="plugins" className="h-full" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.96 }} transition={islandTransition}>
-              <PluginsPage tab={view.tab} active={!inSettings} />
+              <PluginsPage tab={view.tab} />
             </motion.div>
           : view.kind === "plugin"
             ? <motion.div key={view.entry.key} className="h-full" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}
@@ -565,6 +566,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
   } }}>
     <SessionReferences snapshot={snapshot} onOpen={openSession}>
     <PluginsProvider active={inSettings || view.kind === "plugins"}>
+    <MarketplaceProvider active={!inSettings && view.kind === "plugins"}>
     <Window skipTarget={`page-${page}`} titlebar={<Titlebar navigation={titleNavigation} center={titleCenter} actions={actions} actionsHidden={inSettings} />}>
       <Space active={page} pages={[
         { id: "settings", label: i18n.formatMessage(settingsMessages.settings), content:
@@ -580,6 +582,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
           </div> },
       ]} />
     </Window>
+    </MarketplaceProvider>
     </PluginsProvider>
     </SessionReferences>
     <Toaster position="bottom-center" containerAriaLabel={i18n.formatMessage(commonMessages.notifications)}

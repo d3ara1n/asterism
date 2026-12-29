@@ -116,6 +116,66 @@ describe("Marketplace", () => {
     expect(cachedDetail.ok && cachedDetail.kind === "detail" && cachedDetail.fresh).toBe(true);
   });
 
+  it("preserves a newer catalog through offline detail reads but accepts a later npm latest rollback", async () => {
+    const name = sampleIndex.plugins[0]!.name;
+    const listing = {
+      ...sampleIndex.plugins[0]!, version: "0.2.0", license: "ISC", publishedAt: sampleIndex.metricsUpdatedAt,
+      peers: { "@asterism-app/sdk": "^15.0.0" },
+    };
+    const snapshot = Date.parse(sampleIndex.metricsUpdatedAt);
+    let now = snapshot - 1;
+    let online = true;
+    let latest = "0.1.2";
+    const market = new Marketplace(tempCacheFile(), {
+      now: () => now,
+      fetch: async input => {
+        if (!online) throw new Error("offline");
+        const url = String(input);
+        if (url.includes("registry.npmjs.org/")) return Response.json({ ...samplePackument, "dist-tags": { latest } });
+        if (url.includes("api.npmjs.org/")) return Response.json({ downloads: 80 });
+        return Response.json({ ...sampleIndex, plugins: [listing] });
+      },
+    });
+
+    const query = { type: "detail", name };
+    await market.execute(query);
+    now = snapshot + 1;
+    expect(await market.execute({ type: "refresh" })).toMatchObject({ plugins: [listing] });
+    expect(await market.execute(query)).toMatchObject({ fresh: false, listing });
+    online = false;
+    expect(await market.execute({ ...query, refresh: true })).toMatchObject({
+      stale: true, listing, detail: { readme: samplePackument.readme },
+    });
+
+    online = true;
+    latest = "0.1.0";
+    now++;
+    expect(await market.execute({ ...query, refresh: true })).toMatchObject({ fresh: true, listing: { version: "0.1.0" } });
+    now++;
+    expect(await market.execute({ type: "refresh" })).toMatchObject({ plugins: [{ version: "0.1.0" }] });
+    expect(await market.execute(query)).toMatchObject({ fresh: true });
+  });
+
+  it("retains an unscoped npm detail completed during catalog refresh, including after reopening", async () => {
+    const file = tempCacheFile();
+    const query = { type: "detail", name: "constructor" };
+    const market = new Marketplace(file, {
+      fetch: async input => {
+        const url = String(input);
+        if (url.endsWith("/constructor")) {
+          return Response.json(url.includes("registry.npmjs.org/") ? samplePackument : { downloads: 20 });
+        }
+        await market.execute(query);
+        return Response.json(sampleIndex);
+      },
+    });
+    await market.execute({ type: "refresh" });
+    const reopened = new Marketplace(file, { fetch: async () => { throw new Error("offline"); } });
+    expect(await reopened.execute(query)).toMatchObject({
+      fresh: true, listing: null, detail: { name: query.name, weeklyDownloads: 20, latest: "0.1.2" },
+    });
+  });
+
   it("falls back to stale cached detail when forced refresh fails offline", async () => {
     const file = tempCacheFile();
     let online = true;

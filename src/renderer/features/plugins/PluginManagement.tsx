@@ -42,8 +42,8 @@ import { IslandPanel, panelIslandWidth } from "../../shared/weave/IslandPanel";
 import { useIsland, useIslandCancel } from "../../shared/weave/Weave";
 import { Row, Section } from "@asterism-app/ui/settings-layout";
 import { SurfacePanel } from "@asterism-app/ui/surface-panel";
-import { availableUpdate } from "./catalog";
-import { MarketplaceProvider, useMarketplace, usePackageDetail } from "./marketplace-context";
+import { packageActions } from "./catalog";
+import { useMarketplace, usePackageDetail } from "./marketplace-context";
 import { marketplaceDetailWidth, NpmPackageDocumentation } from "./MarketplaceDetail";
 import { filterCounts, installSteps, matchesFilter, matchesQuery, pluginView, type InstallStep, type PluginFilter, type PluginView, type StepState } from "./model";
 import { changes, conditions, CopyPackageButton, originLabels, PluginArtwork, pluginDiagnostics, PluginIcon, selectedVersion, useRestart } from "./parts";
@@ -121,13 +121,11 @@ function usePlugins(active: boolean) {
 }
 export type PluginManager = ReturnType<typeof usePlugins>;
 
-/** One manager and marketplace cache supply the main page, its islands and Settings. */
+/** Settings and Plugins share one manager, independently of catalog discovery. */
 const PluginsContext = createContext<PluginManager | null>(null);
 export function PluginsProvider({ active, children }: { active: boolean; children: ReactNode }) {
   const manager = usePlugins(active);
-  return <PluginsContext.Provider value={manager}>
-    <MarketplaceProvider active={active}>{children}</MarketplaceProvider>
-  </PluginsContext.Provider>;
+  return <PluginsContext.Provider value={manager}>{children}</PluginsContext.Provider>;
 }
 export function usePluginManager(): PluginManager {
   const value = useContext(PluginsContext);
@@ -140,9 +138,20 @@ const entryIdentity = (entry: PluginEntry) => entry.id ?? entry.source;
 const detailKey = (identity: string) => `plugins:detail:${identity}`;
 interface InstallTarget { source?: string; name?: string; spec?: string }
 const installerKey = (target: InstallTarget) => `plugins:install:${target.source ?? "new"}`;
+const previewCommand = (spec: string, targetSource?: string): Command =>
+  ({ type: "plugin.npm.preview", spec, ...(targetSource ? { targetSource } : {}) });
 
 export function usePluginIslands() {
   const island = useIsland();
+  const manager = usePluginManager();
+  const i18n = useI18n();
+  const installer = (target: InstallTarget, origin: HTMLElement | null) => island.open({
+    key: installerKey(target),
+    label: target.source ? messages.updateNpm : messages.installNpm,
+    width: panelIslandWidth,
+    origin,
+    render: () => <NpmInstallerPanel target={target} />,
+  });
   return {
     island,
     detail: (entry: PluginEntry, origin?: HTMLElement | null) => {
@@ -156,13 +165,14 @@ export function usePluginIslands() {
         render: () => <PluginDetailPanel identity={identity} />,
       });
     },
-    installer: (target: InstallTarget, origin?: HTMLElement | null) => island.open({
-      key: installerKey(target),
-      label: target.source ? messages.updateNpm : messages.installNpm,
-      width: panelIslandWidth,
-      origin,
-      render: () => <NpmInstallerPanel target={target} />,
-    }),
+    installer,
+    preview: async (name: string, version: string, origin: HTMLElement, source?: string, onResult?: (error: UiText | null) => void) => {
+      const spec = `${name}@${version}`;
+      if (!await installer({ source, name, spec }, origin)) return;
+      const error = await manager.run(previewCommand(spec, source));
+      if (onResult) onResult(error);
+      else if (error) toast.error(i18n.text(error));
+    },
   };
 }
 
@@ -221,23 +231,16 @@ export function LocalPlugins() {
     { value: "issues", label: messages.filterIssues, count: counts.issues },
   ];
 
-  const startUpdate = async (entry: PluginEntry, version: string, origin: HTMLElement) => {
-    if (entry.origin.kind !== "npm") return;
-    const spec = `${entry.origin.name}@${version}`;
-    if (!await islands.installer({ source: entry.source, name: entry.origin.name, spec }, origin)) return;
-    await act({ type: "plugin.npm.preview", spec, targetSource: entry.source });
-  };
-
   const row = (view: PluginView) => {
-    const latest = view.entry.origin.kind === "npm" ? marketplace.byName.get(view.entry.origin.name)?.version : undefined;
-    const updateVersion = availableUpdate(view.entry, latest);
+    const name = view.entry.origin.kind === "npm" ? view.entry.origin.name : null;
+    const { updateVersion } = packageActions(view.entry, name, name ? marketplace.byName.get(name)?.version : null);
     return <PluginRow
       key={view.entry.source}
       view={view}
       updateVersion={updateVersion}
       selected={islands.island.has(detailKey(entryIdentity(view.entry)))}
       onOpen={origin => { void islands.detail(view.entry, origin); }}
-      onUpdate={updateVersion ? origin => { void startUpdate(view.entry, updateVersion, origin); } : undefined}
+      onUpdate={name && updateVersion ? origin => { void islands.preview(name, updateVersion, origin, view.entry.source, setError); } : undefined}
       onAct={act}
       onToggle={toggle}
     />;
@@ -386,17 +389,14 @@ function PluginDetailPanel({ identity }: { identity: string }) {
   const ownPages = entry.id ? [...pages].filter(([, page]) => page.pluginId === entry.id) : [];
   const version = selectedVersion(entry);
   const running = entry.startup?.status === "loaded" && entry.startup.version !== version ? entry.startup.version : null;
-  const latestVersion = npmDetail.detail?.latest ?? catalogListing?.version ?? null;
-  const updateVersion = availableUpdate(entry, latestVersion);
+  const latestVersion = catalogListing?.version ?? npmDetail.detail?.latest;
+  const { updateVersion, canInstallVersion } = packageActions(entry, npmName, latestVersion);
   const { npmPending } = manager;
   const act = async (command: Command) => setError(await manager.run(command));
   const toggle = async (enabled: boolean) => setError(await manager.commit({ type: "plugin.enable", source: entry.source, enabled }));
 
-  const openUpdate = (origin: HTMLElement, targetVersion = "latest") => {
-    if (entry.origin.kind !== "npm") return;
-    const spec = `${entry.origin.name}@${targetVersion}`;
-    void islands.installer({ source: entry.source, name: entry.origin.name, spec }, origin);
-    void act({ type: "plugin.npm.preview", spec, targetSource: entry.source });
+  const openUpdate = (origin: HTMLElement, targetVersion: string) => {
+    if (npmName && canInstallVersion) void islands.preview(npmName, targetVersion, origin, entry.source, setError);
   };
   const reveal = (path: string) => host.showLocalFile(path, true)
     .then(failure => { if (failure) toast.error(failure); }, () => { toast.error(i18n.text(messages.operationFailed)); });
@@ -409,7 +409,7 @@ function PluginDetailPanel({ identity }: { identity: string }) {
       onClick={npmDetail.refresh}>
       {npmDetail.refreshing ? <Spinner /> : <RefreshCw />}
     </IconButton>}
-    {entry.selection && updateVersion && <Button size="sm" disabled={manager.busy || npmPending}
+    {updateVersion && <Button size="sm" disabled={manager.busy || npmPending}
       onClick={event => openUpdate(event.currentTarget, updateVersion)}>
       <ArrowUpCircle data-icon="inline-start" />{i18n.formatMessage(messages.updateTo, { version: updateVersion })}
     </Button>}
@@ -443,7 +443,7 @@ function PluginDetailPanel({ identity }: { identity: string }) {
         </div>
       </section>
 
-      {updateVersion && entry.selection && <div role="status" className="surface-group flex items-center gap-3 px-4 py-2.5">
+      {updateVersion && <div role="status" className="surface-group flex items-center gap-3 px-4 py-2.5">
         <ArrowUpCircle className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
         <p className="type-body min-w-0 flex-1">
           {i18n.formatMessage(messages.updateAvailableBanner, { current: version ?? "?", latest: updateVersion })}
@@ -479,7 +479,7 @@ function PluginDetailPanel({ identity }: { identity: string }) {
         </Fragment>)}</ItemGroup>
       </Section>}
 
-      <Section title={i18n.text(messages.package)} action={entry.selection && entry.origin.kind === "npm" && <Button variant="outline" size="sm"
+      <Section title={i18n.text(messages.package)} action={canInstallVersion && <Button variant="outline" size="sm"
         disabled={manager.busy || npmPending} onClick={event => openUpdate(event.currentTarget, "latest")}><RefreshCw data-icon="inline-start" />{i18n.text(messages.checkUpdates)}</Button>}>
         <dl className="surface-group grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-6 gap-y-2.5 px-4 py-3.5">
           <dt className="type-label">{i18n.text(messages.source)}</dt>
@@ -506,8 +506,8 @@ function PluginDetailPanel({ identity }: { identity: string }) {
         failed={npmDetail.failed}
         onRetry={npmDetail.refresh}
         listing={catalogListing}
-        canInstallVersion={!!entry.selection && !manager.busy && !npmPending}
-        onInstallVersion={entry.selection ? (ver, origin) => openUpdate(origin, ver) : undefined}
+        installDisabled={manager.busy || npmPending}
+        onInstallVersion={canInstallVersion ? (ver, origin) => openUpdate(origin, ver) : undefined}
       />}
 
       {error && <Alert variant="destructive"><AlertDescription className="select-text wrap-anywhere">{i18n.text(error)}</AlertDescription></Alert>}
@@ -577,7 +577,7 @@ function InstallerForm({ target, matching }: { target: InstallTarget; matching: 
   const listing = preview ? marketplace.byName.get(preview.name) : target.name ? marketplace.byName.get(target.name) : undefined;
   const run = async (command: Command) => setError(await manager.run(command));
   const inspect = () => {
-    void run({ type: "plugin.npm.preview", spec, ...(target.source ? { targetSource: target.source } : {}) });
+    void run(previewCommand(spec, target.source));
   };
 
   // Cancellation acts on the whole operation, so it sits in the title bar.

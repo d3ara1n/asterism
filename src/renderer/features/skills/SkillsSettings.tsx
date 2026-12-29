@@ -15,7 +15,7 @@ import { SearchInput } from "@asterism-app/ui/ui/search-input";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
 import { StatefulIconButton } from "@asterism-app/ui/ui/stateful-button";
-import { Markdown } from "@asterism-app/ui/markdown";
+import { StandardMarkdown } from "@asterism-app/ui/markdown";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { failureDisplay } from "@asterism-app/ui/error-display";
 import { useLifetimeSignal } from "@asterism-app/ui/use-lifetime";
@@ -262,7 +262,7 @@ function SkillDetailPanel({ source, name, names }: { source: string; name: strin
       <div className="border-t pt-5">
         {!activeInstructions ? <p className="type-caption flex items-center gap-2" role="status"><Spinner />{i18n.text(commonMessages.loading)}</p>
           : "error" in activeInstructions ? <Alert variant="destructive"><AlertDescription>{i18n.text(activeInstructions.error)}</AlertDescription></Alert>
-          : <div className="select-text"><Markdown>{activeInstructions.text}</Markdown></div>}
+          : <div className="select-text"><StandardMarkdown>{activeInstructions.text}</StandardMarkdown></div>}
       </div>
     </div>)}
   </IslandPanel>;

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import type { Listing } from "@asterism-app/runtime/shared/marketplace";
 import type { PluginEntry } from "@asterism-app/runtime/shared/contracts";
-import { availableUpdate, extractPopularKeywords, filterCatalog, localized, localPackage, officialTag, type CatalogFilter } from "./catalog";
+import { extractPopularKeywords, filterCatalog, localized, localPackage, officialTag, packageActions, type CatalogFilter } from "./catalog";
 
 const patch: Listing = {
   name: "@asterism-plugins/apply-patch",
@@ -54,7 +54,7 @@ it("ranks popular catalog keywords by frequency then lexicographically", () => {
   expect(extractPopularKeywords([patch, other], 3)).toEqual(["diff", "official", "patch"]);
 });
 
-it("recognizes local copies and flags available npm updates only for selected npm plugins", () => {
+it("keeps ID-only matches and removed packages manageable without offering updates or historical versions", () => {
   const directory: PluginEntry = {
     id: patch.id, source: "directory", origin: { kind: "path", path: "/plugins/patch" },
     metadata: {}, metadataError: null, selection: { enabled: false }, startup: null, pending: false,
@@ -66,13 +66,16 @@ it("recognizes local copies and flags available npm updates only for selected np
   const broken: PluginEntry = {
     ...directory, id: null, origin: { kind: "npm", name: patch.name, version: "0.1.0" }, metadataError: "Missing",
   };
+  const renamed: PluginEntry = { ...npmInstalled, origin: { kind: "npm", name: other.name, version: "0.1.0" } };
 
-  expect(localPackage(patch, [directory])).toBe(directory);
-  expect(localPackage(patch, [broken])).toBe(broken);
-  expect(localPackage(other, [directory, broken])).toBeUndefined();
-
-  expect(availableUpdate(directory, "0.2.0")).toBeNull();
-  expect(availableUpdate(npmInstalled, "0.2.0")).toBe("0.2.0");
-  expect(availableUpdate(npmInstalled, "0.1.0")).toBeNull();
-  expect(availableUpdate({ ...npmInstalled, selection: null }, "0.2.0")).toBeNull();
+  for (const entry of [directory, renamed, { ...npmInstalled, selection: null, pending: true }]) {
+    const local = localPackage(patch, [entry]);
+    expect(local).toBe(entry);
+    expect(packageActions(local, patch.name, patch.version)).toEqual({ canInstallVersion: false, updateVersion: null });
+  }
+  expect(localPackage(patch, [renamed, broken])).toBe(broken);
+  expect(packageActions(npmInstalled, patch.name, patch.version)).toEqual({ canInstallVersion: true, updateVersion: "0.2.0" });
+  expect(packageActions(npmInstalled, patch.name, "0.1.0")).toEqual({ canInstallVersion: true, updateVersion: null });
+  expect(packageActions(localPackage(other, [directory, broken]), other.name, other.version))
+    .toEqual({ canInstallVersion: true, updateVersion: null });
 });

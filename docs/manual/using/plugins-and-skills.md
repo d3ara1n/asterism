@@ -20,11 +20,13 @@ Removing a plugin is not the same as undoing its work. Historical records and ex
 
 Open **Plugins** below **Usage** in the sidebar. **Marketplace** searches the catalog by name, author, description and keywords across languages, filters by **Official** or popular keywords, and sorts by popularity, stars, recent updates, listing date, or name. The **Official** badge identifies the npm scope `@asterism-plugins`, not a publisher-supplied keyword. A listing is not a security review. **Recently listed** refers to the date a plugin joined the catalog, while **Recently updated** reflects its latest npm release.
 
-Open a listing to inspect its README, metrics, repository links, declared peer requirements, and recent npm versions in a detail island. Cards show cached version, weekly download, and GitHub star snapshots without per-card network chatter; download counts are public npm counts rather than Asterism install counts. Both the catalog and opened package details are cached locally for offline browsing. Refreshing updates catalog and package metadata, not installed plugins.
+Open a listing to inspect its README, metrics, repository links, declared peer requirements, and recent npm versions. Cards use cached metrics but may load remote icons. Download counts are public npm counts, not Asterism install counts. The catalog and previously opened package details are cached locally for offline browsing. Refresh the catalog for a new snapshot or refresh an individual package for its public npm details. Neither operation installs an update.
 
 **Install** or **Update** opens the npm preview for the chosen version. Review the actual package and exact version before confirming. Your configured registry can differ from public npm. If you already have a local copy, including a directory with the same plugin ID, open **Manage** to configure that copy instead.
 
-**Local** works independently of the marketplace while reusing cached version data to highlight available npm updates. Add a built directory or enter an npm package directly, manage enabled plugins, or open a package to inspect loading errors, check updates, and read npm documentation. Configuration pages supplied by plugins remain in **Settings**.
+**Local** works without the catalog and reuses cached version data to highlight available npm updates. Add a built directory or enter an npm package directly, manage enabled plugins, or inspect loading errors. Configuration pages supplied by plugins remain in **Settings**.
+
+Opening an npm package's details can send its name to the public npm registry and download statistics service, even for an unlisted package installed from a private registry. The README, versions and statistics describe the public package of that name. **Check updates…** and installation previews use your configured package manager instead.
 
 ## Separate selection from activation
 

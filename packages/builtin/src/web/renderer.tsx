@@ -1,4 +1,4 @@
-import { TooltipHint, ToolHeader, ToolScrollArea, useToolResourceSubject, Markdown, cn } from "@asterism-app/sdk/ui";
+import { TooltipHint, ToolHeader, ToolScrollArea, useToolResourceSubject, StandardMarkdown, cn } from "@asterism-app/sdk/ui";
 import type { ReactNode } from "react";
 import { Globe, Search, Download } from "lucide-react";
 import { cardRenderer, creationEntry, toolRenderer, useI18n, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
@@ -58,7 +58,7 @@ function FetchBody({ result }: ToolRenderProps) {
           className={cn("type-label", styles.fetchLink)}>{document.title || document.url}</a></TooltipHint>
         <p className={cn("type-caption", sharedStyles.truncate)}>{sourceLine(document)}</p>
         {part && <ToolScrollArea className={styles.fetchBodyScroll} contentClassName={styles.fetchBodyContent}>
-          {part.format === "markdown" ? <Markdown>{part.text}</Markdown> : <p className={cn("type-body", sharedStyles.preWrap)}>{part.text}</p>}
+          {part.format === "markdown" ? <StandardMarkdown>{part.text}</StandardMarkdown> : <p className={cn("type-body", sharedStyles.preWrap)}>{part.text}</p>}
         </ToolScrollArea>}
         {part?.truncated && <p className="type-caption">{i18n.text(messages.truncated)}</p>}
       </article>;
