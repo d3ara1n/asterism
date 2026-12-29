@@ -138,6 +138,27 @@ test('renderer CommonJS dependencies consume host and provider ESM values withou
   } finally { hooks.deregister(); }
 });
 
+test('a bundled private helper works without devDependencies and still imports the shared peer', async t => {
+  const root = await fixture(t);
+  const config = { runtime: 'entry.ts', bundleRuntime: ['helper'] };
+  const metadata = { devDependencies: { helper: '*' }, peerDependencies: { '@fixture/api': '*' } };
+  await manifest(root, 'fixture.bundle', config, metadata);
+  await put(root, 'entry.ts', 'export { token } from "helper";');
+  await put(root, 'node_modules/helper/package.json', JSON.stringify({ name: 'helper', type: 'module', main: 'index.js' }));
+  await put(root, 'node_modules/helper/index.js', 'export { token } from "@fixture/api";');
+  const result = await buildPlugin({ root });
+  await rm(join(root, 'node_modules'), { recursive: true });
+  await put(root, 'shared.mjs', 'export const token = {};');
+  const shared = pathToFileURL(await realpath(join(root, 'shared.mjs'))).href;
+  const hooks = hooksFor({ '@fixture/api': shared });
+  try {
+    assert.deepEqual(result.artifact.imports.runtime, ['@fixture/api']);
+    assert.equal((await load(result, result.artifact.runtime)).token, (await import(shared)).token);
+  } finally { hooks.deregister(); }
+  await manifest(root, 'fixture.bundle', { ...config, bundleRuntime: ['@fixture/api'] }, metadata);
+  await assert.rejects(buildPlugin({ root }), /Only private build-time packages/);
+});
+
 test('backend output keeps installed packages as bare imports that resolve from a relocated package with their own conditions', async t => {
   const root = await fixture(t);
   const original = join(root, 'original');

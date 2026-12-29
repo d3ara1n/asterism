@@ -21,6 +21,12 @@ Style plugin-owned layout and custom surfaces with CSS Modules (`*.module.css`) 
 
 If a component library imports `radix-ui`, declare `radix-ui` as a peer of your plugin even if your own code never imports it. The builder then leaves the library's `radix-ui` import external, so its popovers use the application's layer stack and its tooltips use the application's tooltip provider. Without that peer, the builder can bundle a private Radix instance instead. The peer only matches `radix-ui`: it does not redirect imports from `@radix-ui/react-*` or replace Radix code already bundled into a library.
 
+## Private dependencies
+
+Use `devDependencies` for private libraries bundled into the browser output. Backend imports normally stay external: put packages that Node must resolve at runtime in `dependencies`. This preserves native binaries, package-relative files and conditional exports.
+
+For self-contained JavaScript helpers, list their package names in `asterism.build.bundleRuntime` and declare them in `devDependencies`. The list applies to all backend entries, including storage and public modules. It is explicit, not recursive: imports of unlisted packages remain external and require a runtime or peer declaration. Keep shared peers, public packages, native modules, dynamic file lookups and code relying on package-local resolution out of this list. Verify the packed output without the authoring workspace.
+
 ## Deliver and verify the same package
 
 Build from a clean checkout and inspect what is actually packed. Ship the completed artifact and any metadata and resources that it references; users should not need the authoring toolchain. Check styles, lazy code, workers, and assets when the plugin depends on them, not just the entry that loads first.

@@ -63,6 +63,13 @@ export async function buildPlugin({ root: requestedRoot }: BuildPluginOptions): 
     if (peers.has(name)) throw new Error(`Public package ${name} cannot also be a peer dependency`);
     if (hostPackageNames.has(name)) throw new Error(`Public package ${name} is owned by the application`);
   }
+  const bundled = new Set(config.bundleRuntime);
+  for (const name of bundled) {
+    if (hostPackageNames.has(name) || ownedPackages.has(name) || installed.has(name) || isBuiltin(name))
+      throw new Error(`Only private build-time packages can be bundled: ${name}`);
+    if (!Object.hasOwn(pkg.devDependencies ?? {}, name))
+      throw new Error(`Declare bundled backend package ${name} in devDependencies`);
+  }
   const assertBoundary = (realm: Realm, request: string, owned: ReadonlyMap<string, string>) => {
     if (matchesPackage(request, ownedPackages) && !owned.has(request))
       throw new Error(`${request} belongs to a public package of this plugin; declare it in build.public.${realm}`);
@@ -86,13 +93,18 @@ export async function buildPlugin({ root: requestedRoot }: BuildPluginOptions): 
       const result = await esbuild({
         absWorkingDir: root, entryPoints: runtimeInput, outdir: join(temporary, "backend"),
         // Installed packages stay external: Node resolves them from this package, with their own conditions and files.
-        bundle: true, splitting: true, packages: "external", format: "esm", platform: "node", target: "node22",
+        bundle: true, splitting: true, packages: bundled.size ? "bundle" : "external", format: "esm", platform: "node", target: "node22",
         outExtension: { ".js": ".mjs" }, entryNames: "[name]", chunkNames: "chunks/[name]-[hash]",
         metafile: true, sourcemap: false, logLevel: "silent", jsx: "automatic",
-        plugins: [{ name: "asterism-owned-public", setup(build) {
-          if (!owned.size) return;
-          // esbuild filters use Go regular expression syntax without JavaScript flags.
-          build.onResolve({ filter: new RegExp(`^(?:${[...owned.keys()].map(escape).join("|")})$`) }, args => ({ path: owned.get(args.path)! }));
+        plugins: [{ name: "asterism-runtime-packages", setup(build) {
+          if (owned.size) {
+            // esbuild filters use Go regular expression syntax without JavaScript flags.
+            build.onResolve({ filter: new RegExp(`^(?:${[...owned.keys()].map(escape).join("|")})$`) }, args => ({ path: owned.get(args.path)! }));
+          }
+          // The allowlist applies throughout the graph, including imports made by bundled helpers.
+          if (bundled.size) build.onResolve({ filter: /^[^./]/ }, args => {
+            if (isBareRequest(args.path) && !matchesPackage(args.path, bundled)) return { path: args.path, external: true };
+          });
         } }],
       });
       const external = Object.values(result.metafile.outputs).flatMap(output => output.imports.filter(item => item.external).map(item => item.path));
