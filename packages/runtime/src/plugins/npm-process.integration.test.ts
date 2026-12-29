@@ -26,3 +26,13 @@ test("cancelling an owned installer settles its process before returning", async
     rmSync(directory, { recursive: true, force: true });
   }
 }, 10_000);
+
+test("a registry JSON response survives the diagnostic tail limit", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "asterism-registry-response-"));
+  try {
+    const script = `process.stdout.write(JSON.stringify({ version: '1.0.0', peerDependencies: { helper: '1'.repeat(70000) } }))`;
+    const child = createNpmProcess(() => ({ command: process.execPath, args: ["-e", script] }));
+    const result = await child.run([], directory, new AbortController().signal, "json");
+    expect(JSON.parse(result.stdout).version).toBe("1.0.0");
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+});

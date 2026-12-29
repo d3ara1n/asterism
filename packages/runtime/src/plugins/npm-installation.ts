@@ -92,7 +92,7 @@ export class NpmInstallations {
         writeFileSync(join(directory, "pnpm-workspace.yaml"), stringify({
           allowBuilds: {}, strictDepBuilds: true, dangerouslyAllowAllBuilds: false,
           sideEffectsCache: { key: { env: ["ASTERISM_NODE_ABI", "ASTERISM_ELECTRON_VERSION"] } },
-          ...(peers.length ? { packageExtensions: { [name]: { peerDependenciesMeta } } } : {}),
+          ...(peers.length ? { packageExtensions: { [`${name}@${version}`]: { peerDependenciesMeta } } } : {}),
         }));
         const plan = await this.process.run(["install", "--lockfile-only", "--ignore-scripts", "--ignore-pnpmfile", "--no-frozen-lockfile", "--prod", "--reporter=append-only"],
           directory, signal, (_stream, text) => this.output(text));
@@ -107,18 +107,16 @@ export class NpmInstallations {
   }
   private async release(name: string, directory: string, signal: AbortSignal) {
     const channel = this.options.channel ?? pluginChannel;
-    const view = async (tag: string) => {
+    const view = async (tag: "latest" | "next"): Promise<z.infer<typeof releaseSchema>> => {
       const result = await this.process.run(["view", `${name}@${tag}`, "version", "peerDependencies", "dist.integrity",
-        "--json", "--ignore-workspace", "--ignore-pnpmfile"], directory, signal, () => {});
+        "--json", "--ignore-workspace", "--ignore-pnpmfile"], directory, signal, "json");
       signal.throwIfAborted();
       if (result.code === 0) return releaseSchema.parse(JSON.parse(result.stdout));
       const error = result.stdout.trim().startsWith("{") ? JSON.parse(result.stdout).error : null;
-      if (tag === "next" && error?.code === "ERR_PNPM_PACKAGE_NOT_FOUND") return null;
+      if (tag === "next" && error?.code === "ERR_PNPM_PACKAGE_NOT_FOUND") return view("latest");
       throw new Error(error?.message || result.stderr || result.stdout || `pnpm exited with code ${result.code}.`);
     };
-    const release = await view(channel) ?? await view("latest");
-    if (!release) throw new Error(`No release found for ${name}.`);
-    return release;
+    return view(channel);
   }
   private readPlan(name: string): NpmPreview {
     return resolvedPreview(readFileSync(join(this.directory!, "package.json"), "utf8"),
@@ -185,7 +183,7 @@ export class NpmInstallations {
         this.operation!.blockedBuilds = blocked; this.operation!.phase = "awaiting-approval";
         return;
       }
-      throw new Error(redactNpmOutput(result.stderr || result.stdout || `pnpm exited with code ${result.code}.`));
+      throw new Error(result.stderr || result.stdout || `pnpm exited with code ${result.code}.`);
     }
     if (blocked.length) throw new Error(`Dependency builds remain unreviewed: ${blocked.join(", ")}`);
     const preview = this.operation!.preview!;

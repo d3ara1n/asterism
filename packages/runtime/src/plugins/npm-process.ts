@@ -8,7 +8,7 @@ import { startShellProcess } from "../shell/process.ts";
 export interface NpmProcessResult { code: number | null; stdout: string; stderr: string }
 export interface NpmCommand { readonly command: string; readonly args?: readonly string[] }
 export interface NpmProcess {
-  run(args: string[], cwd: string, signal: AbortSignal, output: (stream: "stdout" | "stderr", text: string) => void): Promise<NpmProcessResult>;
+  run(args: string[], cwd: string, signal: AbortSignal, output: "json" | ((stream: "stdout" | "stderr", text: string) => void)): Promise<NpmProcessResult>;
 }
 
 /** Native binary resolution works in development and in the packaged application's unpacked dependencies. */
@@ -56,7 +56,7 @@ export function createNpmProcess(
       const decoder = { stdout: new TextDecoder(), stderr: new TextDecoder() };
       let stdout = "", stderr = "";
       const lines = { stdout: "", stderr: "" };
-      // Process output is a bounded diagnostic tail, not a credential/configuration log.
+      // JSON stdout is a protocol response. Only diagnostic streams are truncated.
       const limit = 64 * 1024;
       const child = startShellProcess(resolved.command, [...(resolved.args ?? []), ...args], {
         cwd,
@@ -68,8 +68,9 @@ export function createNpmProcess(
         },
         async onData(stream, bytes) {
           const chunk = decoder[stream].decode(bytes, { stream: true });
-          if (stream === "stdout") { stdout += chunk; if (stdout.length > limit) { stdout = stdout.slice(-limit); } }
-          else stderr = (stderr + chunk).slice(-64 * 1024);
+          if (stream === "stdout") stdout = output === "json" ? stdout + chunk : (stdout + chunk).slice(-limit);
+          else stderr = (stderr + chunk).slice(-limit);
+          if (output === "json") return;
           // Publish complete lines so credentials split across pipe chunks are redacted together.
           lines[stream] += chunk;
           const end = lines[stream].lastIndexOf("\n");
@@ -87,7 +88,7 @@ export function createNpmProcess(
         for (const stream of ["stdout", "stderr"] as const) {
           const tail = decoder[stream].decode();
           if (stream === "stdout") stdout += tail; else stderr += tail;
-          if (lines[stream] || tail) output(stream, lines[stream] + tail);
+          if (output !== "json" && (lines[stream] || tail)) output(stream, lines[stream] + tail);
         }
         if (result.error) throw new Error(result.error);
         return { code: result.exitCode, stdout, stderr };
