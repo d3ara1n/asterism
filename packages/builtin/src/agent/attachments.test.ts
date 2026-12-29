@@ -1,9 +1,10 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ModelFilePart, ModelItem } from "@asterism-app/sdk/contracts";
 import { createAttachmentProjection } from "./attachments.ts";
+import { escapeAttribute } from "./input-message.ts";
 
 function projectMessages(...args: Parameters<typeof createAttachmentProjection>) {
   const project = createAttachmentProjection(...args);
@@ -19,12 +20,22 @@ async function temporaryDirectory() {
   directories.push(root);
   return root;
 }
+
+async function readAdvertisedCopy(root: string, envelope: string) {
+  const entries = await readdir(root, { recursive: true, withFileTypes: true });
+  const path = entries.filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name))
+    .find(path => envelope.includes(` path="${escapeAttribute(path)}"`));
+  if (!path) throw new Error("No cached file matches the advertised path");
+  return readFile(path);
+}
+
 const file = (number: number, mediaType: string, filename: string): ModelFilePart => ({
   kind: "file", file: { "$asterism.content": `00000000-0000-4000-8000-${String(number).padStart(12, "0")}` }, mediaType, filename,
 });
 
 it("streams unsupported and oversized uploads to stable local paths while keeping enabled PDF media inline", async () => {
-  const project = projectMessages(await temporaryDirectory()), signal = new AbortController().signal;
+  const root = await temporaryDirectory();
+  const project = projectMessages(root), signal = new AbortController().signal;
   const pdf = file(1, "application/pdf", "small.pdf");
   const xlsx = file(2, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "sheet.xlsx");
   const large = file(3, "application/pdf", "large.pdf");
@@ -41,10 +52,13 @@ it("streams unsupported and oversized uploads to stable local paths while keepin
   expect(item.parts[0]).toEqual(pdf);
   for (const [index, part] of item.parts.slice(1).entries()) {
     if (part.kind !== "text") throw new Error("Expected local path, not binary attachment");
-    const envelope = JSON.parse(part.text.slice("<attachment>".length, -"</attachment>".length));
-    expect(envelope.reason).toMatch(index === 0 ? /media type/ : /8 MiB/);
-    const bytes = await readFile(envelope.path);
-    expect({ filename: envelope.filename, size: bytes.length, firstByte: bytes[0] }).toEqual({ filename: ["sheet.xlsx", "large.pdf"][index], size: sizes[index + 1], firstByte: 42 });
+    expect(part.text).toContain(`filename="${[xlsx, large][index]!.filename}"`);
+    expect(part.text).toContain(`size="${sizes[index + 1]}"`);
+    const reason = /^<attachment [^>]+>([^<]+)<\/attachment>$/.exec(part.text)?.[1];
+    expect(reason).toMatch(index === 0 ? /media type/ : /8 MiB/);
+    const bytes = await readAdvertisedCopy(root, part.text);
+    expect(bytes.length).toBe(sizes[index + 1]);
+    expect(bytes[0]).toBe(42);
   }
   expect(await project(original, "s1", { read, size, open }, ["document"], signal)).toEqual([item]);
   expect(open).toHaveBeenCalledTimes(2);
@@ -70,8 +84,9 @@ it("keeps a saved see result available to a vision model but does not export or 
 });
 
 it("replaces a PNG in place when image input is disabled and reuses the same original when it is enabled", async () => {
-  const project = projectMessages(await temporaryDirectory()), signal = new AbortController().signal;
-  const image = file(1, "image/png", "screenshot.png"), bytes = Buffer.from([10, 20, 30]);
+  const root = await temporaryDirectory();
+  const project = projectMessages(root), signal = new AbortController().signal;
+  const image = file(1, "image/png", "A&B.png"), bytes = Buffer.from([10, 20, 30]);
   const before = { kind: "text", text: "Figure A:" } as const, after = { kind: "text", text: "End of figure." } as const;
   const original = [{ kind: "input", parts: [before, image, after] }] satisfies ModelItem[];
   const content = { size: () => bytes.length, read: async () => bytes, async *open() { yield bytes; } };
@@ -79,9 +94,11 @@ it("replaces a PNG in place when image input is disabled and reuses the same ori
   if (item?.kind !== "input" || item.parts[1]?.kind !== "text") throw new Error("Expected a text attachment envelope");
   expect(item.parts[0]).toEqual(before);
   expect(item.parts[2]).toEqual(after);
-  const envelope = JSON.parse(item.parts[1].text.slice("<attachment>".length, -"</attachment>".length));
-  expect(envelope.reason).toMatch(/not configured for image input/);
-  expect(await readFile(envelope.path)).toEqual(bytes);
+  const envelope = item.parts[1].text;
+  expect(envelope).toContain('filename="A&amp;B.png"');
+  expect(envelope).toMatch(/ path="[^"]*A&amp;B\.png"/);
+  expect(envelope).toMatch(/not configured for image input/);
+  expect(await readAdvertisedCopy(root, envelope)).toEqual(bytes);
   expect(await project(original, "s1", content, ["image"], signal)).toEqual([{ kind: "input", parts: [before, image, after] }]);
 });
 
@@ -97,11 +114,12 @@ it("keeps the message and reports an unavailable local copy without advertising 
   const [item] = await project([{ kind: "input", parts: [message, image] }], "s1", content, [], signal);
   if (item?.kind !== "input" || item.parts[1]?.kind !== "text") throw new Error("Expected a text attachment envelope");
   expect(item.parts[0]).toEqual(message);
-  const envelope = JSON.parse(item.parts[1].text.slice("<attachment>".length, -"</attachment>".length));
-  expect(envelope).toMatchObject({ filename: "screenshot.png", size: bytes.length,
-    reason: expect.stringMatching(/not configured for image input/), error: expect.stringMatching(/local copy/) });
-  expect(envelope).not.toHaveProperty("path");
-  expect(item.parts[1].text).not.toContain(blockedRoot);
+  const envelope = item.parts[1].text;
+  expect(envelope).toContain('filename="screenshot.png"');
+  expect(envelope).toContain(`size="${bytes.length}"`);
+  expect(envelope).toMatch(/not configured for image input[^<]*local copy/);
+  expect(envelope).not.toContain(" path=");
+  expect(envelope).not.toContain(blockedRoot);
   expect(log.error).toHaveBeenCalledWith(expect.stringMatching(/local copy/), expect.any(Error));
 });
 
@@ -122,8 +140,8 @@ it("counts repeated files at each position and evicts a prefix across input and 
       model: [image, file(4, "video/mp4", "unsupported.mp4")] } }, positions: [{ record: 8, part: 1 }, { record: 8, part: 2 }] },
   ], "s1", content, ["document", "audio", "image"], true, new AbortController().signal);
   expect(messages).toMatchObject([
-    { parts: [{ text: expect.stringContaining('record="5" part="1"') }, text, { text: expect.stringContaining('filename="a&amp;&quot;b.pdf"') },
-      { text: expect.stringContaining('record="5" part="4"') }, image] },
+    { parts: [{ text: expect.stringContaining('<removed-attachment record="5" part="1"') }, text, { text: expect.stringContaining('filename="a&amp;&quot;b.pdf"') },
+      { text: expect.stringMatching(/^<attachment record="5" part="4" [^>]*\/>$/) }, image] },
     { outcome: { model: [{ text: expect.stringContaining('record="8" part="1"') }, image, { text: expect.stringContaining("not configured") }] } },
   ]);
   expect(removed).toEqual(expect.arrayContaining([{ record: 5, part: 1, attachment: small }, { record: 5, part: 3, attachment: pdf }]));

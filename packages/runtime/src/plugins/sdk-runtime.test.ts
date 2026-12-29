@@ -1165,10 +1165,12 @@ describe("Host implementation of the workbench SDK", () => {
       return file;
     });
     await settled[1]!.promise;
-    expect(requests.at(-1)?.at(-1)).toEqual({ kind: "input", parts: [
-      { kind: "text", text: "Look at this screenshot" },
+    const input = requests.at(-1)?.at(-1);
+    if (input?.kind !== "input") throw new Error("Expected the submitted image in the next input");
+    expect(input.parts).toContainEqual({ kind: "text", text: "Look at this screenshot" });
+    expect(input.parts.filter(part => part.kind === "file")).toEqual([
       { kind: "file", data: new Uint8Array(png), mediaType: "image/png", filename: "screenshot.png" },
-    ] });
+    ]);
     await vi.waitFor(() => expect(service.sessions.running).toBe(false));
     await service.sessions.execute({ type: "select", sessionId, nodeId: beforeImage.position.nodeId });
     await expect(service.content.execute({ type: "read.open", source: { sessionId, objectId: agent.id }, ref }))

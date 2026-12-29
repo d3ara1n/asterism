@@ -14,18 +14,23 @@ const budgetReason = "The cumulative attachment size exceeded the 8 MiB model in
 
 const key = (value: string) => createHash("sha256").update(value).digest("hex");
 const safeName = (name: string) => name.split(/[\\/]/u).at(-1)?.replace(/[<>:"|?*\x00-\x1f]/gu, "_").replace(/^[. ]+|[. ]+$/gu, "").slice(-60) || "attachment";
-function attributes(position?: AttachmentPosition) {
-  return position ? ` record="${position.record}" part="${position.part}"` : "";
+
+function attachmentEnvelope(file: ModelFilePart, position: AttachmentPosition | undefined,
+  description?: { reason: string; size?: number; path?: string; removed?: boolean }) {
+  const tag = description?.removed ? "removed-attachment" : "attachment";
+  let attrs = position ? ` record="${position.record}" part="${position.part}"` : "";
+  attrs += ` filename="${escapeAttribute(file.filename ?? "attachment")}" media-type="${escapeAttribute(file.mediaType)}"`;
+  if (description?.size !== undefined) attrs += ` size="${description.size}"`;
+  if (description?.path !== undefined) attrs += ` path="${escapeAttribute(description.path)}"`;
+  const text = description ? `<${tag}${attrs}>${escapeText(description.reason)}</${tag}>` : `<${tag}${attrs}/>`;
+  return { kind: "text" as const, text };
 }
-const attachmentText = (metadata: object, attrs: string) =>
-  ({ kind: "text" as const, text: `<attachment${attrs}>${escapeText(JSON.stringify(metadata))}</attachment>` });
 
 /** Compaction has no tools to consume a local copy. Keep the attachment's position without opening its contents. */
 export function describeAttachments(items: readonly WorkItem[]): ModelItem[] {
   return items.map(({ item, positions }) => {
     const describe = (part: ModelInputPart, index: number) => part.kind === "file"
-      ? attachmentText({ filename: part.filename ?? "attachment", mediaType: part.mediaType, size: part.size,
-        reason: "Context compaction uses attachment descriptions." }, attributes(positions?.[index]))
+      ? attachmentEnvelope(part, positions?.[index], { size: part.size, reason: "Context compaction uses attachment descriptions." })
       : part;
     if (item.kind === "output") return item;
     if (item.kind === "result") return { ...item, outcome: { ...item.outcome, model: item.outcome.model.map(describe) } };
@@ -59,32 +64,29 @@ export function createAttachmentProjection(root: string, log?: Pick<PluginContex
     let remaining = ATTACHMENT_BUDGET;
     const projectFile = async (part: ModelFilePart, toolResult: boolean, position?: AttachmentPosition): Promise<ModelInputPart> => {
       signal.throwIfAborted();
-      const attrs = attributes(position);
-      const filename = part.filename ?? "attachment";
-      const mediaType = part.mediaType;
-      const modality = modelMediaModality(mediaType, toolResult);
+      const modality = modelMediaModality(part.mediaType, toolResult);
       let reason = modality === undefined ? "This media type is not sent as native input by the Agent."
         : !modalities.includes(modality) ? `The current model is not configured for ${modality} input.` : undefined;
       let size = part.size;
       let phase: "size" | "copy" = "size";
-      if (toolResult && reason) return attachmentText({ filename, mediaType, size, reason }, attrs);
+      if (toolResult && reason) return attachmentEnvelope(part, position, { size, reason });
       try {
         const measured = await sizeOf(part);
         if (!reason && measured <= MAX_INLINE_FILE_BYTES) {
           // Count each occurrence, even when identical bytes share a content ID. Keep a contiguous newest suffix.
           remaining -= measured;
           if (remaining >= 0) return part;
-          if (!canRecall || !position) return attachmentText({ filename, mediaType, size: measured, reason: budgetReason }, attrs);
-          removed.push({ ...position, attachment: part });
-          return { kind: "text", text: `<removed-attachment${attrs} filename="${escapeAttribute(filename)}" media-type="${escapeAttribute(mediaType)}" size="${measured}">${budgetReason}</removed-attachment>` };
+          const recallable = canRecall && position !== undefined;
+          if (recallable) removed.push({ ...position, attachment: part });
+          return attachmentEnvelope(part, position, { size: measured, reason: budgetReason, removed: recallable });
         }
         reason ??= "The file exceeds the 8 MiB native input limit.";
         // A streaming size probe can stop at the limit rather than report the full length.
         if (content.size || measured <= MAX_INLINE_FILE_BYTES) size = measured;
-        if (toolResult) return attachmentText({ filename, mediaType, size, reason }, attrs);
+        if (toolResult) return attachmentEnvelope(part, position, { size, reason });
         phase = "copy";
         const id = part.file["$asterism.content"];
-        const path = join(sessionRoot, key(id), `file-${safeName(filename)}`);
+        const path = join(sessionRoot, key(id), `file-${safeName(part.filename ?? "attachment")}`);
         const existing = await stat(path).catch(error => {
           if (error.code !== "ENOENT") throw error;
           return null;
@@ -94,7 +96,7 @@ export function createAttachmentProjection(root: string, log?: Pick<PluginContex
           size = await saveFileContent(path, content.open(part.file), signal);
           sizes.set(id, size);
         }
-        return attachmentText({ filename, mediaType, size, reason, path }, attrs);
+        return attachmentEnvelope(part, position, { size, reason, path });
       } catch (error) {
         signal.throwIfAborted();
         const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
@@ -102,7 +104,7 @@ export function createAttachmentProjection(root: string, log?: Pick<PluginContex
           : code === "ENOSPC" ? "There is not enough disk space to prepare a local copy of the attachment."
           : "A local copy of the attachment could not be prepared.";
         log?.error(message, error);
-        return attachmentText({ filename, mediaType, size, reason, error: message }, attrs);
+        return attachmentEnvelope(part, position, { size, reason: reason ? `${reason}\n${message}` : message });
       }
     };
     const messages = new Array<ModelItem>(items.length);
@@ -116,10 +118,7 @@ export function createAttachmentProjection(root: string, log?: Pick<PluginContex
         if (part.kind !== "file") continue;
         const position = positions?.[j];
         parts[j] = await projectFile(part, toolResult, position);
-        if (parts[j].kind === "file" && position) {
-          const details = ` filename="${escapeAttribute(part.filename ?? "attachment")}" media-type="${escapeAttribute(part.mediaType)}"`;
-          parts.splice(j, 0, { kind: "text", text: `<attachment${attributes(position)}${details}/>` });
-        }
+        if (parts[j].kind === "file" && position) parts.splice(j, 0, attachmentEnvelope(part, position));
       }
       messages[i] = toolResult ? { ...item, outcome: { ...item.outcome, model: parts } } : { ...item, parts };
     }
