@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useSyncExternalStore, type ReactNode } from "react";
-import { AnimatePresence, motion } from "motion/react";
 import type { UiMessage } from "@asterism-app/sdk/contracts";
 import { Button } from "@asterism-app/ui/ui/button";
 import { PageState } from "@asterism-app/ui/ui/page-state";
@@ -8,7 +7,7 @@ import { commonMessages } from "@asterism-app/ui/messages/common";
 import type { TelemetryGroup } from "@asterism-app/runtime/shared/telemetry";
 import { runtime } from "../../runtime";
 import { useI18n } from "../../shared/i18n";
-import { exitTransition, fadeTransition } from "../../shared/weave/motion";
+import { PageTransition } from "../../shared/PageTransition";
 import { useIsland, useIslandStrip } from "../../shared/weave/Weave";
 import { dashboardMessages as msg } from "../../messages/dashboard";
 import { DetailIsland, detailKey, detailPrefix, detailWidth, type DetailSubject } from "./DetailIsland";
@@ -73,16 +72,14 @@ export function DashboardPage({ model, active, onOpenSession }: { model: Dashboa
   const status = (kind: "error" | "empty", title: UiMessage, body?: UiMessage, action?: ReactNode) =>
     <PageState kind={kind} title={i18n.text(title)} body={body && i18n.text(body)} action={action} className="min-h-80" />;
   return <div className="dashboard-page">
-    <div className="flex w-full flex-col gap-3">
+    <div className="relative flex w-full flex-col gap-3">
       {facets.error && !facets.data ? status("error", msg.loadFailed, undefined,
         <Button variant="outline" size="sm" onClick={() => model.refresh()}>{i18n.text(commonMessages.retry)}</Button>)
         : !facets.data ? <div className="flex min-h-80 items-center justify-center"><Spinner /></div>
         : empty ? status("empty", msg.emptyTitle, msg.emptyBody)
-        : <AnimatePresence mode="popLayout" initial={false}>
-          <motion.div key={state.view} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6, transition: exitTransition }} transition={fadeTransition}>
-            <View model={model} state={state} page={page} openGroup={openGroup} openDay={openDay} openSkill={openSkill} openKey={openKey} />
-          </motion.div>
-        </AnimatePresence>}
+        : <PageTransition view={state.view}>
+          <View model={model} state={state} page={page} openGroup={openGroup} openDay={openDay} openSkill={openSkill} openKey={openKey} />
+        </PageTransition>}
       {state.facets?.firstEventAt != null && <p className="type-caption text-center">
         {i18n.formatMessage(msg.recordingSince, { date: i18n.formatDate(state.facets.firstEventAt, { dateStyle: "medium" }) })}</p>}
     </div>

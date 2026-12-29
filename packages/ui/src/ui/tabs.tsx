@@ -91,6 +91,7 @@ function TabsTrigger({
   )
 }
 
+// Local change: Radix suppresses the initial activation and owns unmounting. A force-mounted panel owns its own motion.
 function TabsContent({
   className,
   ...props
@@ -98,7 +99,7 @@ function TabsContent({
   return (
     <TabsPrimitive.Content
       data-slot="tabs-content"
-      className={cn("flex-1 outline-none", className)}
+      className={cn("flex-1 outline-none", !props.forceMount && "tab-content-motion", className)}
       {...props}
     />
   )

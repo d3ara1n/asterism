@@ -241,7 +241,7 @@
   @media (prefers-reduced-motion: reduce) { &[data-state] { animation: none; } }
 }
 @utility command-scrim-motion {
-  &[data-state="open"] { animation: command-fade-in var(--command-enter-duration) var(--command-ease); }
+  &[data-state="open"] { animation: content-fade-in var(--command-enter-duration) var(--command-ease); }
   &[data-state="closed"] { animation: command-fade-out var(--command-exit-duration) var(--command-exit-ease); }
   @media (prefers-reduced-motion: reduce) { &[data-state] { animation: none; } }
 }
@@ -253,10 +253,12 @@
   from { opacity: 1; transform: translate(0, 0) scale(1); }
   to { opacity: 0; transform: translate(var(--command-exit-x), var(--command-exit-y)) scale(var(--command-exit-scale)); }
 }
-@keyframes command-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes content-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes command-fade-out { from { opacity: 1; } to { opacity: 0; } }
 
 @layer components {
+  /* Entry only: a hidden Radix panel must not wait for an exit animation or keep its old height. */
+  .tab-content-motion[data-state="active"] { animation: content-fade-in var(--motion-fast) var(--ease-out); }
   .surface { @apply rounded-lg border bg-card text-card-foreground; }
   .surface-floating { @apply rounded-lg border bg-popover text-popover-foreground shadow-md; }
   [data-slot="dialog-content"][data-dialog-size="compact"] { --dialog-width: 24rem; }

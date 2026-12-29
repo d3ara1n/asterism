@@ -198,6 +198,8 @@ function Overview({ data, scope }: { data: ReturnType<typeof useDiagnostics>; sc
   </>;
 }
 
+const scopes = ["timeline", "session"] as const;
+
 export function Diagnostics() {
   const i18n = useI18n();
   const [scope, setScope] = useState<DiagnosticScope>("timeline");
@@ -247,12 +249,14 @@ export function Diagnostics() {
         {data.status === "error" && <Button variant="ghost" size="xs" onClick={data.retry}>{i18n.text(commonMessages.retry)}</Button>}
       </AlertDescription></Alert>}
       <TabsList className={styles.scopeTabsList} aria-label={i18n.text(messages.scope)}>
-        <TabsTrigger value="timeline">{i18n.text(messages.currentPath)}</TabsTrigger><TabsTrigger value="session">{i18n.text(messages.allBranches)}</TabsTrigger>
+        {scopes.map(value => <TabsTrigger key={value} value={value}>
+          {i18n.text(value === "timeline" ? messages.currentPath : messages.allBranches)}
+        </TabsTrigger>)}
       </TabsList>
     </div>
-    <TabsContent key={`${scope}:${selection ?? ""}`} value={scope} className={shared.fillColumn}>
-      <PanelBody>{data.hasData ? body
-        : data.status === "loading" ? <p className="type-caption" role="status">{i18n.text(commonMessages.loading)}</p> : null}</PanelBody>
-    </TabsContent>
+    {scopes.map(value => <TabsContent key={value} value={value} className={shared.fillColumn}>
+      {value === scope && <PanelBody key={selection ?? ""}>{data.hasData ? body
+        : data.status === "loading" ? <p className="type-caption" role="status">{i18n.text(commonMessages.loading)}</p> : null}</PanelBody>}
+    </TabsContent>)}
   </Tabs>;
 }

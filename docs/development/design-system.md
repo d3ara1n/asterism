@@ -144,6 +144,10 @@ Motion uses the shared Motion library for presence, layout, and shared elements,
 | View loading | Navigation or the new view's frame acknowledges the change. A placeholder explains a longer wait for the content. |
 | Control busy and completion | An asynchronous control stays still for fast operations, holds a spinner for a minimum duration once shown, and cross-fades to a brief drawn check on in-place saves |
 
+A view switch moves the content, not the surrounding navigation. Use `PageTransition` for peer pages in a positioned container. Ordered horizontal views follow their selector; a short lift suits a report without a spatial relationship. The incoming view is available immediately, and the outgoing one leaves layout and interaction together. Key the exchange by view identity, not filters, data, or locale. The first view relies on its enclosing surface's entrance.
+
+Inside a panel, the travelling tab indicator already shows direction. Standard tab content fades in without moving the scroll origin or animating between document heights. Keep a stable panel per tab value and reset nested content at its own boundary. A virtual list can change branches as a unit without animating individual rows. Force-mounted panels own their visibility and motion.
+
 Command and searchable-choice surfaces share one motion definition across application and Agent palettes, command popovers, and reference suggestions: a short fade with restrained scale and translation, entering from the trigger-facing edge. One container owns sizing in these surfaces, and nested pages preserve the focus and state ownership of their control instead of remounting it.
 
 Hover cards and tooltips take the same motion. They open a few pixels from their trigger, so their travel stays inside that gap and the surface never passes under the pointer that opened it.

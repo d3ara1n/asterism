@@ -4,6 +4,7 @@ import { Button } from "@asterism-app/ui/ui/button";
 import { CountBadge } from "@asterism-app/ui/ui/count-badge";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { cn } from "@asterism-app/ui/utils";
+import { PageTransition } from "../../shared/PageTransition";
 import { useI18n } from "../../shared/i18n";
 import { usePluginSettingsRegistry } from "../../modules/settings";
 import { indicatorItem, SelectionIndicator } from "../../shared/selection-indicator";
@@ -15,7 +16,8 @@ import { LocalPlugins, PluginFeedback, usePluginManager } from "./PluginManageme
 
 const Marketplace = lazy(() => import("./Marketplace"));
 const tabs = { market: { icon: Store, label: msg.market }, local: { icon: Package, label: msg.local } };
-export type PluginsTab = keyof typeof tabs;
+const tabOrder = ["market", "local"] as const;
+export type PluginsTab = typeof tabOrder[number];
 
 export function PluginTabs({ tab, onSelect }: { tab: PluginsTab; onSelect(tab: PluginsTab): void }) {
   const i18n = useI18n();
@@ -37,7 +39,7 @@ export function PluginTabs({ tab, onSelect }: { tab: PluginsTab; onSelect(tab: P
   }, [manager.list, renderers, marketplace.byName]);
 
   return <div role="group" aria-label={i18n.text(msg.plugins)} className="flex items-center gap-0.5">
-    {(["market", "local"] as const).map(key => {
+    {tabOrder.map(key => {
       const { icon: Icon, label } = tabs[key];
       return <span key={key} className="relative">
         {tab === key && <SelectionIndicator layoutId={indicator} />}
@@ -55,14 +57,16 @@ export function PluginTabs({ tab, onSelect }: { tab: PluginsTab; onSelect(tab: P
 }
 
 export function PluginsPage({ tab }: { tab: PluginsTab }) {
-  return <div key={tab} className="h-full overflow-y-auto px-4 py-4 sm:px-6">
-    <div className={cn("mx-auto flex w-full flex-col gap-4", tab === "local" ? "max-w-4xl" : "max-w-6xl")}>
-      <PluginFeedback />
-      {tab === "local"
-        ? <LocalPlugins />
-        : <Suspense fallback={<div className="flex min-h-72 items-center justify-center"><Spinner /></div>}>
-            <Marketplace />
-          </Suspense>}
-    </div>
+  return <div className="relative h-full overflow-clip">
+    <PageTransition view={tab} order={tabOrder} className="h-full overflow-y-auto px-4 py-4 sm:px-6">
+      <div className={cn("mx-auto flex w-full flex-col gap-4", tab === "local" ? "max-w-4xl" : "max-w-6xl")}>
+        <PluginFeedback />
+        {tab === "local"
+          ? <LocalPlugins />
+          : <Suspense fallback={<div className="flex min-h-72 items-center justify-center"><Spinner /></div>}>
+              <Marketplace />
+            </Suspense>}
+      </div>
+    </PageTransition>
   </div>;
 }
