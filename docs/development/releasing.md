@@ -96,6 +96,8 @@ Public packages follow standard Conventional Commits SemVer semantics for their 
 
 Published, non-draft release tags on the selected history establish baselines. An unpublished tag does not. The first target is fixed regardless of earlier development breaking changes.
 
+Repository version tags reserve their versions independently of publication. When withdrawing a release, keep its tag: clients may already have installed its code and migrated their data. A new preview advances past retained preview numbers for the same target. A retained stable tag prevents publishing that version again. Removing both the release and the tag erases this evidence.
+
 Any qualifying commit matching `app` or a public package makes a prerelease run eligible to publish. After the application baseline, accumulate only commits matching `app` and apply their highest impact once (defaulting to a patch target when only public packages changed), preserving any already published higher prerelease target in the current cycle. Repeated candidates for one target increment the prerelease ordinal; a new target starts its ordinal again. Already published commits do not become new merely because an older candidate is later promoted.
 
 Prerelease notes cover new commits since the latest applicable published release. Stable notes cover the whole range since the previous stable release through the promoted commit. Deduplicate by commit SHA.
@@ -106,7 +108,7 @@ Each category displays its latest 20 commits at most. Categories with additional
 
 Prepare and commit the stable edition for a tested prerelease tag, then run Promote Release with that tag. The workflow builds that exact commit and removes its prerelease suffix.
 
-The resulting stable version must exceed existing stable releases. For one target version, select its latest candidate so a newer prerelease installation does not receive older code as stable.
+The resulting stable version must exceed existing stable releases. A higher preview tag for the same target blocks promotion even if its release was withdrawn. Publish and test a newer candidate instead. After a successful promotion, the website and desktop update index publish independently; repair a failed publication without repeating the promotion.
 
 Promotion reads stable materials from main without including later main changes in the application. A failed build creates no release. If publication cleanup cannot reach GitHub or the runner is terminated before cleanup, inspect any remaining draft before retrying; manual remote cleanup requires explicit authorization.
 

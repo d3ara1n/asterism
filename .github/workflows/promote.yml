@@ -20,8 +20,16 @@ jobs:
       source_tag: ${{ inputs.source_tag }}
     secrets: inherit
 
+  update-index:
+    needs: promote
+    if: needs.promote.outputs.published_stable == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/updates.yml
+
   website:
     needs: promote
+    if: needs.promote.outputs.published_stable == 'true'
     permissions:
       contents: read
       pages: write

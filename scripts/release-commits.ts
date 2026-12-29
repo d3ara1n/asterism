@@ -21,6 +21,8 @@ export interface ReleaseInput {
   repository: string;
   sourceSha: string;
   sourceTag: string | null;
+  /** Repository tags reserve versions independently of publication and commit history. */
+  tags: string[];
   releases: PublishedRelease[];
   /** First-parent chain of the target commit, ordered newest first. */
   commits: ReleaseCommit[];

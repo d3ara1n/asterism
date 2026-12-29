@@ -4,6 +4,7 @@ import { assembleWhatsNew, editorialRange } from "./release-materials.ts";
 
 const preview: ReleaseInput = {
   mode: "prerelease", sourceSha: "head", sourceTag: null, repository: "example/app",
+  tags: ["v1.0.0-prerelease.2", "v1.0.0"],
   commits: [parseCommit("head", "feat(app): add search"), parseCommit("base", "fix(app): restore tabs")],
   releases: [
     { tag: "v1.0.0-prerelease.2", prerelease: true, sha: "base", publishedAt: "2026-01-01" },

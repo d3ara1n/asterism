@@ -8,7 +8,7 @@ const released = (tag: string, sha: string, publishedAt = "2026-10-25T00:00:00Z"
 const root = commit("root", "feat(app): 初始功能");
 const input = (patch: Partial<ReleaseInput> = {}): ReleaseInput => ({
   mode: "prerelease", repository: "example/app", sourceSha: "head", sourceTag: null,
-  releases: [], commits: [root], ...patch,
+  releases: [], tags: [], commits: [root], ...patch,
 });
 
 // Expectations follow release rules: a fixed initial version, then cumulative changes along main's first-parent chain and release boundaries.
@@ -22,7 +22,14 @@ describe("Release versions driven by main commits", () => {
       expect(plan?.notes).toContain(message);
     }
   });
-  it("counts only commits after the first tag so old breaking changes cannot make the second package jump to major", () => {
+  it("reserves preview ordinals numerically without treating tag-only versions as published baselines", () => {
+    const plan = planRelease(input({
+      tags: ["v0.1.0-prerelease.10", "v0.1.0-prerelease.9", "v0.1.0-test-prerelease.12", "v2.0.0", "v3.0.0-prerelease.20", "vendor"],
+    }));
+    expect(plan?.version).toBe("0.1.0-prerelease.11");
+    expect(plan?.notes).toContain("feat(app): 初始功能");
+  });
+  it("counts only commits after the first published release so old breaking changes cannot make the second package jump to major", () => {
     const initial = commit("initial", "refactor(app)!: 开发期重构");
     const releases = [released("v0.1.0-prerelease.1", initial.sha)];
     expect(planRelease(input({ releases, commits: [initial] }))).toBeNull();
@@ -131,6 +138,15 @@ describe("Release versions driven by main commits", () => {
     const older = released("v1.1.0-prerelease.1", root.sha);
     expect(() => planRelease(input({ mode: "release", sourceTag: older.tag, sourceSha: older.sha,
       releases: [older, released("v1.1.0-prerelease.2", "later")] }))).toThrow("newest prerelease for this target");
+  });
+  it("blocks promotion past a withdrawn newer preview of the same target or into a reserved stable tag", () => {
+    const preview = released("v1.1.0-prerelease.9", root.sha);
+    const candidate = input({ mode: "release", sourceTag: preview.tag, sourceSha: preview.sha, releases: [preview],
+      tags: [preview.tag, "v2.0.0-prerelease.10"] });
+    expect(planRelease(candidate)?.version).toBe("1.1.0");
+    expect(() => planRelease({ ...candidate, tags: [...candidate.tags, "v1.1.0-prerelease.10"] }))
+      .toThrow("newest prerelease for this target");
+    expect(() => planRelease({ ...candidate, tags: [...candidate.tags, "v1.1.0"] })).toThrow("v1.1.0 is already reserved");
   });
 });
 

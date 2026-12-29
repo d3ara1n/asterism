@@ -8,6 +8,10 @@ on:
         description: Published prerelease tag to promote
         type: string
         default: ""
+    outputs:
+      published_stable:
+        description: A stable release was published successfully
+        value: ${{ jobs.publish.result == 'success' && jobs.prepare.outputs.prerelease == 'false' }}
     secrets:
       MAC_SIGNING_P12:
         required: true
@@ -37,7 +41,7 @@ jobs:
         with:
           fetch-depth: 0
       - uses: ./.github/actions/setup-node
-      - name: Collect main commits and published tags
+      - name: Collect main commits, published releases and repository tags
         id: collect
         env:
           GH_TOKEN: ${{ github.token }}
@@ -264,8 +268,10 @@ jobs:
           gh release upload "$tag" artifacts/*
           gh api --method PATCH "repos/$GH_REPO/releases/$release_id" -F draft=false > /dev/null
 
+  # Promotion runs both follow-up workflows in the caller, which also has the Pages job.
   update-index:
-    needs: publish
+    needs: [prepare, publish]
+    if: needs.prepare.outputs.prerelease == 'true'
     permissions:
       contents: write
     uses: ./.github/workflows/updates.yml

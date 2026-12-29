@@ -13,6 +13,7 @@ const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8",
 const gh = (...args: string[]) => JSON.parse(execFileSync("gh", args, { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }));
 const releasePages = gh("api", `repos/${repository}/releases?per_page=100`, "--paginate", "--slurp") as
   { tag_name: string; draft: boolean; prerelease: boolean; published_at: string }[][];
+const tagPages = gh("api", `repos/${repository}/tags?per_page=100`, "--paginate", "--slurp") as { name: string }[][];
 const releases = releasePages.flat().filter(release => !release.draft && /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(release.tag_name));
 const sourceRelease = mode === "release" ? releases.find(release => release.tag_name === sourceTag && release.prerelease) : null;
 if (mode === "release" && !sourceRelease) throw new Error("Select an existing published prerelease tag.");
@@ -45,6 +46,7 @@ const packages: PackageInput[] = await Promise.all(manifests.map(async ({ direct
 }));
 const input: ReleaseInput & { packages: PackageInput[] } = {
   mode, repository, sourceSha, sourceTag: sourceRelease?.tag_name ?? null, releases: published,
+  tags: tagPages.flat().map(tag => tag.name),
   commits: parseGitLog(git("log", "--first-parent", "-z", "--format=%H%x00%B", sourceSha)),
   packageScopes: manifests.map(item => packageScope(item.directory)),
   packages,
