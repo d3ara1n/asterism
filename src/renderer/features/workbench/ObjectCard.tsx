@@ -47,7 +47,7 @@ export const ObjectCard = memo(function ObjectCard({ icon, kind, title, header, 
   const expand = useCallback(() => onView({ collapsed: false }), [onView]);
   const toggleLabel = collapsed ? i18n.text(commonMessages.expand) : i18n.text(commonMessages.collapse);
   const transition = reducedMotion ? { duration: 0 } : fadeTransition;
-  return <Card ref={root} className={cn("relative isolate w-full gap-0 overflow-hidden py-0 shadow-none", !collapsed && "h-full", selected && "border-ring ring-1 ring-ring", retiring && "border-dashed")}>
+  return <Card ref={root} className={cn("relative isolate w-full gap-0 overflow-hidden py-0 shadow-none", !collapsed && "h-full", selected && "border-ring ring-1 ring-ring", retiring && "border-dashed", overview && "border-transparent bg-transparent ring-0")}>
     {/* The live surface owns layout even in overview, including the measured height of a folded card. */}
     <motion.div inert={overview} className={cn(!collapsed && "h-full")} initial={false} animate={{ opacity: overview ? 0 : 1 }} transition={transition}>
       <ObjectSurface icon={icon} kind={kind} title={title} header={header} panels={panels} collapsed={collapsed} onExpand={expand}
@@ -60,12 +60,14 @@ export const ObjectCard = memo(function ObjectCard({ icon, kind, title, header, 
       </ObjectSurface>
     </motion.div>
     <AnimatePresence initial={false}>
-      {overview && <CardOverview icon={icon} kind={kind} title={title} />}
+      {overview && <CardOverview icon={icon} kind={kind} title={title} collapsed={collapsed} selected={selected} retiring={retiring} />}
     </AnimatePresence>
   </Card>;
 });
 
-function CardOverview({ icon, kind, title }: { icon: ReactNode; kind: string; title: string }) {
+function CardOverview({ icon, kind, title, collapsed, selected, retiring }: {
+  icon: ReactNode; kind: string; title: string; collapsed: boolean; selected: boolean; retiring?: boolean;
+}) {
   const id = useNodeId();
   const { canvas } = useWorkbench();
   const i18n = useI18n();
@@ -75,14 +77,24 @@ function CardOverview({ icon, kind, title }: { icon: ReactNode; kind: string; ti
   const label = i18n.formatMessage(objectsMessages.locateObject, { title });
   return <TooltipHint content={label}>
     <motion.button type="button" aria-label={`${kind}: ${label}`} inert={!present}
-      className="card-drag-handle absolute inset-0 flex size-full cursor-grab items-center justify-center overflow-hidden bg-card-shell select-none active:cursor-grabbing"
+      data-collapsed={collapsed ? "" : undefined}
+      data-selected={selected ? "" : undefined}
+      data-retiring={retiring ? "" : undefined}
+      className="card-drag-handle card-overview absolute inset-0 flex size-full cursor-grab items-center justify-center overflow-hidden select-none active:cursor-grabbing"
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={reducedMotion ? { duration: 0 } : fadeTransition}
       onDoubleClick={locate}
       onKeyDown={event => { if (event.key === "Enter" || event.key === " ") event.stopPropagation(); }}
       onClick={event => { if (event.detail === 0) locate(); }}>
-      <span className="card-overview-label">
-        <span className="card-overview-icon" aria-hidden="true">{icon}</span>
-        <span className="card-overview-title type-section truncate">{title}</span>
+      <span className="card-overview-stage">
+        <span className="card-overview-frame">
+          <span className="card-overview-sheet">
+            <span className="card-overview-mark">
+              <span className="card-overview-icon" aria-hidden="true">{icon}</span>
+            </span>
+            <span className="card-overview-title">{title}</span>
+            <span className="card-overview-kind">{kind}</span>
+          </span>
+        </span>
       </span>
     </motion.button>
   </TooltipHint>;
