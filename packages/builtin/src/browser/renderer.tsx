@@ -23,6 +23,7 @@ import {
 } from "@asterism-app/sdk/ui";
 import type { z } from "zod";
 import { ScreenshotPreview } from "../shared/attachments";
+import { WaitHeader, type WaitProps } from "../shared/ToolTiming";
 import { browserMessages } from "../messages/browser.ts";
 import {
   BrowserAct,
@@ -176,7 +177,6 @@ function WaitBody({ result }: ToolRenderProps<z.infer<typeof BrowserWait.schema>
   return (
     <div className={cn("type-caption", styles.toolMeta)}>
       <span>{data.matched}</span>
-      <span className={styles.tabular}>{(data.elapsedMs / 1000).toFixed(1)}s</span>
       <span className="type-code">{data.url}</span>
     </div>
   );
@@ -255,7 +255,7 @@ const seeHeader = makeToolHeader(browserMessages.toolSee, ({ target }) => {
   return rec.fullPage === true ? "full page" : "viewport";
 });
 
-const waitHeader = makeToolHeader(browserMessages.toolWait, ({ target }) => {
+function waitSummary(target: WaitProps["target"]) {
   if (!target || typeof target !== "object" || Array.isArray(target)) return "networkidle";
   const rec = target as Record<string, unknown>;
   if (typeof rec.requestUrl === "string") return `request ${rec.requestUrl}`;
@@ -265,7 +265,12 @@ const waitHeader = makeToolHeader(browserMessages.toolWait, ({ target }) => {
   if (typeof rec.expression === "string") return rec.expression;
   if (typeof rec.loadState === "string") return rec.loadState;
   return "networkidle";
-});
+}
+
+function BrowserWaitHeader(props: WaitProps) {
+  return <WaitHeader call={props} label={useI18n().text(browserMessages.toolWait)} timeoutCode="timeout"
+    summary={waitSummary(props.target)} />;
+}
 
 export default {
   resources: [
@@ -324,9 +329,9 @@ export default {
     toolRenderer(BrowserWait, {
       label: browserMessages.toolWait,
       icon: <Clock size={14} />,
-      input: { headerRenderer: waitHeader },
-      execution: { headerRenderer: waitHeader },
-      result: { headerRenderer: waitHeader, bodyRenderer: WaitBody },
+      input: { headerRenderer: BrowserWaitHeader },
+      execution: { headerRenderer: BrowserWaitHeader },
+      result: { headerRenderer: BrowserWaitHeader, bodyRenderer: WaitBody },
     }),
     toolRenderer(BrowserNavigate, {
       label: browserMessages.toolNavigate,

@@ -1,41 +1,33 @@
 import { TooltipHint, HeaderExcerpt, StreamingScrollArea, Button, ToolHeader, ToolScrollArea, useToolResourceSubject, StreamingPreview, shellMessages as messages, cn } from "@asterism-app/sdk/ui";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Terminal, FileText } from "lucide-react";
 import { toolRenderer, useI18n, useRendererApplication, type FreeformToolRenderProps } from "@asterism-app/sdk/renderer";
 import { DirectoryExec } from "./exec-contract";
 import { parseTimedSource, type ExecResult } from "@asterism-app/sdk/contracts";
 import { toolTextTail } from "../shared/tool-preview";
+import { ToolTiming } from "../shared/ToolTiming";
 import shared from "../shared/shared.module.css";
 import styles from "./filesystem.module.css";
 
-function commandText(text: string | null) {
+function commandInput(text: string | null) {
   const source = parseTimedSource(text ?? "");
-  return "body" in source ? source.body : undefined;
+  return "body" in source ? source : undefined;
 }
 
 function Header({ text, phase, invocation, result }: FreeformToolRenderProps<ExecResult>) {
   const i18n = useI18n(), data = result?.data;
-  const command = commandText(text);
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (phase !== "executing") return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [phase]);
-  const durationMs = phase === "executing" && invocation.startedAt !== undefined
-    ? Math.max(0, now - invocation.startedAt) : data?.durationMs;
-  const seconds = durationMs === undefined ? "" : (durationMs / 1000).toFixed(1);
+  const input = commandInput(text);
   return <ToolHeader label={i18n.text(messages.exec)} subject={useToolResourceSubject(invocation.resource)}
-    summary={command && <HeaderExcerpt text={command} font="mono" />}
-    meta={durationMs !== undefined && i18n.formatMessage(messages.elapsed, { seconds })} />;
+    summary={input?.body && <HeaderExcerpt text={input.body} font="mono" />}
+    meta={<ToolTiming phase={phase} invocation={invocation} elapsedMs={data?.durationMs}
+      timeout={input?.timeout} timedOut={data?.termination === "timeout"} />} />;
 }
 
 function Body({ text, phase, result }: FreeformToolRenderProps<ExecResult>) {
   const i18n = useI18n(), services = useRendererApplication();
   const [opening, setOpening] = useState(false), [error, setError] = useState(false);
   const data = result?.data;
-  const settled = phase === "settled", command = commandText(text);
+  const settled = phase === "settled", command = commandInput(text)?.body;
   if (phase === "input") return command ? <StreamingPreview>
     <pre className={cn("type-code", styles.execPre)}>{toolTextTail(command)}</pre>
   </StreamingPreview> : null;
@@ -73,7 +65,7 @@ function Body({ text, phase, result }: FreeformToolRenderProps<ExecResult>) {
 }
 export const execToolRenderer = toolRenderer(DirectoryExec, {
   label: messages.exec, icon: <Terminal size={14} />,
-  input: { headerRenderer: Header, bodyRenderer: Body, streaming: ({ text }) => !!commandText(text) },
+  input: { headerRenderer: Header, bodyRenderer: Body, streaming: ({ text }) => !!commandInput(text)?.body },
   execution: { headerRenderer: Header, bodyRenderer: Body, streaming: ({ result }) => !!result?.data?.output },
   result: { headerRenderer: Header, bodyRenderer: Body },
 });

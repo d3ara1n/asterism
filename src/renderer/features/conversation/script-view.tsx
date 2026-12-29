@@ -15,6 +15,7 @@ import { StatusIcon } from "@asterism-app/ui/ui/status";
 import { ResourceScript, ResourceScriptResult, type ScriptCall } from "@asterism-app/runtime/tools/core";
 import { toolsMessages as messages } from "../../messages/tools";
 import { useI18n } from "../../shared/i18n";
+import { useVisibleClock } from "../../shared/visible-clock";
 import { groupScriptCalls, scriptCallTotals, type ScriptCallGroup } from "./script-calls";
 import { ScriptFiles } from "./script-files";
 
@@ -32,16 +33,25 @@ function scriptFiles(props: Props) {
   return props.phase === "settled" ? (props.result.data?.files ?? []) : [];
 }
 
-/** Current time while any call runs; settled groups use their recorded finish. */
-function useNow(active: boolean): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [active]);
-  return now;
+function ScriptTiming({ call, separator }: { call: Props; separator: boolean }) {
+  const i18n = useI18n();
+  const { startedAt, finishedAt } = call.invocation;
+  const live = call.phase === "executing";
+  const now = useVisibleClock(1000, live && startedAt !== undefined);
+  const end = live ? now : finishedAt;
+  if (startedAt === undefined || end === undefined) return null;
+  const elapsed = Math.max(0, end - startedAt) / 1000;
+  const timedOut = call.result?.kind === "failed" && call.result.error.code === "script_timeout";
+  const source = live || timedOut ? parseTimedSource(call.text ?? "") : null;
+  const limit = source && "body" in source ? source.timeout : undefined;
+  return <>
+    {separator && " · "}
+    <span className={limit !== undefined ? "text-foreground" : undefined}>
+      {i18n.formatMessage(messages.toolScriptElapsed, { seconds: live ? Math.floor(elapsed) : elapsed.toFixed(1) })}
+    </span>
+    {limit !== undefined && ` / ${i18n.formatMessage(messages.toolScriptElapsed, { seconds: limit })}`}
+    {timedOut && ` · ${i18n.text(messages.toolScriptTimedOut)}`}
+  </>;
 }
 
 /** Live progress counts settled calls against submitted calls; settled scripts show the total. Failures inside a successful script stay visible. */
@@ -61,11 +71,12 @@ function Header(props: Props) {
   });
   const live = props.phase === "ready" || props.phase === "executing";
   const count = live ? `${totals.settled}/${totals.total}` : totals.total ? i18n.formatMessage(messages.toolScriptCalls, { count: totals.total }) : null;
-  return <ToolHeader label={i18n.text(messages.toolResourceScript)} summary={items.length ? <IconSummary items={items} /> : undefined} meta={(count || totals.failed || totals.partial) ? <>
+  return <ToolHeader label={i18n.text(messages.toolResourceScript)} summary={items.length ? <IconSummary items={items} /> : undefined} meta={<>
     {count}
     {totals.failed > 0 && <span className="text-destructive"> · {i18n.formatMessage(messages.toolScriptFailedCount, { count: totals.failed })}</span>}
     {totals.partial > 0 && <> · {i18n.formatMessage(messages.toolScriptPartialCount, { count: totals.partial })}</>}
-  </> : undefined} />;
+    <ScriptTiming call={props} separator={count !== null} />
+  </>} />;
 }
 
 function GroupRow({ group, now }: { group: ScriptCallGroup; now: number }) {
@@ -104,7 +115,7 @@ function GroupRow({ group, now }: { group: ScriptCallGroup; now: number }) {
 
 function CallList({ calls, settled }: { calls: readonly ScriptCall[]; settled: boolean }) {
   const groups = groupScriptCalls(calls);
-  const now = useNow(groups.some(group => group.running > 0));
+  const now = useVisibleClock(1000, groups.some(group => group.running > 0));
   if (!groups.length) return null;
   const content = <ul className="space-y-1.5">{groups.map(group => <GroupRow key={group.key} group={group} now={now} />)}</ul>;
   return settled ? <ToolScrollArea className="max-h-80">{content}</ToolScrollArea> : content;

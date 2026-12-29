@@ -783,6 +783,7 @@
   "tools.script.queued": "等待执行",
   "tools.script.running": "执行中",
   "tools.script.elapsed": "{seconds} 秒",
+  "tools.script.timedOut": "超时",
   "tools.script.calls": "{count} 次调用",
   "tools.script.failedCount": "{count} 失败",
   "tools.script.partialCount": "{count} 部分完成",

@@ -1,5 +1,5 @@
 import { terminalCard as appearance } from "../shared/card-appearance.ts";
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { TerminalSquare, Eye, Keyboard, Clock, BookOpen } from "lucide-react";
 import { cardRenderer, creationEntry, toolRenderer, useI18n, useRendererCatalogs, type CreationInputProps, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import { Input, Button, Field, FieldLabel, Select, SelectTrigger, SelectValue, SelectContent, SelectItem, ToolHeader, ToolScrollArea, useToolResourceSubject, StreamingPreview, CreationForm, cn } from "@asterism-app/sdk/ui";
@@ -13,6 +13,7 @@ import { ShellProfilesCatalog, type TerminalStatus } from "@asterism-app/sdk/con
 import type { z } from "zod";
 import { useRendererObject, useRendererApplication } from "@asterism-app/sdk/renderer";
 import { ScreenshotPreview } from "../shared/attachments";
+import { WaitHeader, type WaitProps } from "../shared/ToolTiming";
 import { inputField, inputText, toolTextTail } from "../shared/tool-preview";
 import shared from "../shared/shared.module.css";
 import styles from "./terminal.module.css";
@@ -68,14 +69,13 @@ function ImageBody({ result }: ToolRenderProps<z.infer<typeof TerminalSee.schema
   </div>;
 }
 /** Terminal status row: state · cwd (with integration) · latest exit code (with integration) · error message */
-function StatusRow({ data, children }: { data: TerminalStatus; children?: ReactNode }) {
+function StatusRow({ data }: { data: TerminalStatus }) {
   const i18n = useI18n();
   return <div className={cn("type-caption", styles.statusRow)}>
     <span>{i18n.formatMessage(terminalMessages.state, { state: data.state })}</span>
     {data.integration && data.cwd && <span className={styles.statusPath}>{data.cwd}</span>}
     {data.integration && data.lastExitCode !== null && <span>{i18n.formatMessage(terminalMessages.lastExit, { code: data.lastExitCode })}</span>}
     {data.error && <span className={styles.statusError}>{data.error}</span>}
-    {children}
   </div>;
 }
 /** Input preview: text → [key] → ↵, concatenated in send order */
@@ -98,19 +98,18 @@ function InputBody({ args, result, phase }: ToolRenderProps<z.infer<typeof Termi
     {data && <StatusRow data={data} />}
   </div>;
 }
+function ShellWaitHeader(props: WaitProps) {
+  return <WaitHeader call={props} label={useI18n().text(terminalMessages.wait)} timeoutCode="terminal_timeout" />;
+}
 function WaitBody({ result }: ToolRenderProps<z.infer<typeof TerminalWait.schema>>) {
-  const i18n = useI18n(), data = result?.data;
-  if (!data) return null;
-  return <StatusRow data={data}>
-    <span>{i18n.formatMessage(terminalMessages.elapsed, { seconds: (data.elapsedMs / 1000).toFixed(1) })}</span>
-  </StatusRow>;
+  return result?.data ? <StatusRow data={result.data} /> : null;
 }
 const header = (label: typeof terminalMessages.input) => function Header({ invocation }: ToolRenderProps) {
   const i18n = useI18n(); return <ToolHeader label={i18n.formatMessage(label)} subject={useToolResourceSubject(invocation.resource)} />;
 };
 const inputBody = { headerRenderer: header(terminalMessages.input), bodyRenderer: InputBody };
-const waitHeader = { headerRenderer: header(terminalMessages.wait) };
-const waitResult = { headerRenderer: header(terminalMessages.wait), bodyRenderer: WaitBody };
+const waitHeader = { headerRenderer: ShellWaitHeader };
+const waitResult = { ...waitHeader, bodyRenderer: WaitBody };
 const readView = { headerRenderer: header(terminalMessages.read), bodyRenderer: ReadBody };
 const imageView = { headerRenderer: header(terminalMessages.see), bodyRenderer: ImageBody };
 export default {

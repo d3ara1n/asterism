@@ -23,5 +23,4 @@ export const terminalMessages = builtin.messages("en", defineMessages({
   failed: { id: "terminal.failed", defaultMessage: "Terminal operation failed: {error}" },
   exited: { id: "terminal.exited", defaultMessage: "Shell exited with code {code}." },
   lastExit: { id: "terminal.lastExit", defaultMessage: "Exit {code}" },
-  elapsed: { id: "terminal.elapsed", defaultMessage: "{seconds}s" },
 }));

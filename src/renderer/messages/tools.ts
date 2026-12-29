@@ -33,6 +33,10 @@ export const toolsMessages = pluginNamespace("asterism.host").messages("en", def
     id: "tools.script.elapsed",
     defaultMessage: "{seconds}s",
   },
+  toolScriptTimedOut: {
+    id: "tools.script.timedOut",
+    defaultMessage: "Timed out",
+  },
   toolScriptCalls: {
     id: "tools.script.calls",
     defaultMessage: "{count, plural, one {# call} other {# calls}}",
