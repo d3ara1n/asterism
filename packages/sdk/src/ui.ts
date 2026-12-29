@@ -62,6 +62,13 @@ type ClassValue = string | number | bigint | boolean | null | undefined | ClassV
 
 export const cn: (...inputs: ClassValue[]) => string = hostUi("cn");
 
+/**
+ * Estimated host time in Unix milliseconds, anchored to workspace snapshots.
+ * Subscribers share ticks at the given interval while the document is visible.
+ * Pass false to sample without subscribing. Use recorded timestamps for settled results.
+ */
+export const useVisibleClock: (intervalMs: number, active?: boolean) => number = hostUi("useVisibleClock");
+
 export interface ControlTiming {
   readonly busyDelay: number;
   readonly busyMinDuration: number;

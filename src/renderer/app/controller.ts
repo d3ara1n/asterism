@@ -7,6 +7,7 @@ import { errorDisplay, failureDisplay } from "../../shared/error-display";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import type { ResourceNoticeMark } from "./resource-status";
 import { resourceStatusMessages } from "../messages/resource-status";
+import { calibrateHostClock, hostTimeAt } from "../shared/visible-clock";
 
 export type ApplicationState = {
   island: DynamicIslandState | null;
@@ -28,14 +29,15 @@ export class ApplicationController {
   private pending: ReturnType<typeof setTimeout> | null = null;
   /** Titles received after the subscription takes effect; subsequent list snapshots use these to prevent old snapshots from overwriting new titles. */
   private titles = new Map<string, string>();
-  /** Receipt time of the latest observed commit per session; list snapshots show the later of this and their stored update time. */
-  private commits = new Map<string, string>();
+  /** Commits can precede the first workspace read. Keep monotonic receipts until the host clock is available. */
+  private commits = new Map<string, number | string>();
   private commitFlush: ReturnType<typeof setTimeout> | null = null;
   constructor(private readonly bridge: Pick<RuntimeBridge, "execute" | "session"> & Pick<DesktopBridge, "onStatus" | "dynamicIsland">,
     private readonly events: EventSubscriber, private readonly calls: PluginCalls, private readonly settleMs = 300) {}
   getSnapshot = (): ApplicationState => this.state;
   subscribe = (listener: () => void): (() => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   private update(next: Partial<ApplicationState>): void {
+    if (next.snapshot) calibrateHostClock(next.snapshot.hostTime);
     this.state = { ...this.state, ...next };
     if (this.state.snapshot) this.state.snapshot = this.overlay(this.state.snapshot);
     this.listeners.forEach(listener => listener());
@@ -46,7 +48,11 @@ export class ApplicationController {
     let changed = false;
     const sessions = snapshot.sessions.map(session => {
       const title = this.titles.get(session.id) ?? session.title;
-      const committed = this.commits.get(session.id);
+      let committed = this.commits.get(session.id);
+      if (typeof committed === "number") {
+        committed = new Date(hostTimeAt(committed)).toISOString();
+        this.commits.set(session.id, committed);
+      }
       // Both sides are UTC ISO strings, which order lexicographically.
       const updated_at = committed !== undefined && committed > session.updated_at ? committed : session.updated_at;
       if (title === session.title && updated_at === session.updated_at) return session;
@@ -57,7 +63,7 @@ export class ApplicationController {
   }
   /** Record the commit at receipt and publish at most once per settle interval. */
   private committed(sessionId: string): void {
-    this.commits.set(sessionId, new Date().toISOString());
+    this.commits.set(sessionId, this.state.snapshot ? new Date(hostTimeAt()).toISOString() : performance.now());
     if (this.commitFlush) return;
     this.commitFlush = setTimeout(() => { this.commitFlush = null; this.update({}); }, this.settleMs);
   }

@@ -5,7 +5,7 @@ import { ApplicationController } from "./controller.ts";
 import { ResourceActivitiesChanged, ResourceNoticeRaised, ResourcePresenceChanged, type EventContract, type EventSubscriber, type EventSubscribeOptions, type Json, type PluginCalls, type ResourceActivity, type ResourceNotice, type ResourceRef, type Source } from "@asterism-app/sdk/contracts";
 import { summarizeResourceNotices } from "./resource-status.ts";
 
-const snapshot: AppSnapshot = { npmOperation: null, workspace: { id: "w", title: "Workspace" }, folders: [], sessions: [], templates: [], archivedSessions: [], plugins: [], rendererPlugins: [], restartRequired: false };
+const snapshot: AppSnapshot = { npmOperation: null, hostTime: Date.UTC(2000, 6, 1), workspace: { id: "w", title: "Workspace" }, folders: [], sessions: [], templates: [], archivedSessions: [], plugins: [], rendererPlugins: [], restartRequired: false };
 const quietEvents: EventSubscriber = { subscribe: () => ({ ready: Promise.resolve(), closed: new Promise(() => {}), close() {} }) };
 const emptyActivities: PluginCalls = { async invoke(contract) { return contract.output.parse([]); } };
 describe("Application session list", () => {
@@ -53,8 +53,8 @@ describe("Application session list", () => {
 
   // A list read can return a stored update time older than a commit already observed; the later value wins either way.
   it("keeps the later of an observed commit and the listed update time", async () => {
-    const summary = { id: "s", title: "S", created_at: "2025-01-01T00:00:00.000Z", folder_id: null, completed: false, sleeping: false, keepAwake: false };
-    const future = "2999-01-01T00:00:00.000Z";
+    const summary = { id: "s", title: "S", created_at: "2000-01-01T00:00:00.000Z", folder_id: null, completed: false, sleeping: false, keepAwake: false };
+    const future = "2001-01-01T00:00:00.000Z";
     let listener: Parameters<RuntimeBridge["session"]["onChanged"]>[0] = () => {};
     const execute = vi.fn<() => Promise<CommandResult>>()
       .mockResolvedValueOnce({ ok: true, snapshot: { ...snapshot, sessions: [{ ...summary, updated_at: summary.created_at }] } })
@@ -63,10 +63,9 @@ describe("Application session list", () => {
       session: { execute: vi.fn(), onChanged: next => { listener = next; return () => {}; } } }, quietEvents, emptyActivities);
     const stop = controller.connect({ read: false });
     try {
-      const before = new Date().toISOString();
       listener({ kind: "session.committed", sessionId: "s" });
       await controller.refresh();
-      expect(controller.getSnapshot().snapshot!.sessions[0]!.updated_at >= before).toBe(true);
+      expect(controller.getSnapshot().snapshot!.sessions[0]!.updated_at > summary.created_at).toBe(true);
       await controller.refresh();
       expect(controller.getSnapshot().snapshot?.sessions[0]!.updated_at).toBe(future);
     } finally { stop(); }

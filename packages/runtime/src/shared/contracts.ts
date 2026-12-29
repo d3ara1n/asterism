@@ -84,6 +84,8 @@ export type Command = z.infer<typeof commandSchema>;
 export const runtimeStatusSchema = z.enum(["starting", "ready", "unavailable", "stopping"]);
 export type RuntimeStatus = z.infer<typeof runtimeStatusSchema>;
 export const snapshotSchema = z.strictObject({
+  /** Runtime clock sample for live timing across devices. */
+  hostTime: z.number(),
   workspace: z.strictObject({ id, title: z.string() }),
   folders: z.array(folderSchema),
   /** updated_at is the time of the latest record stored in the session, or its creation time without records. */

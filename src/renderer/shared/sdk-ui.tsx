@@ -9,6 +9,7 @@ import { useSettingsAction } from "@asterism-app/ui/use-settings-action";
 import { errorDisplay, failureDisplay } from "@asterism-app/ui/error-display";
 import { characterCount, formatCount } from "@asterism-app/ui/format-count";
 import { formatFileSize } from "@asterism-app/ui/format-file-size";
+import { useVisibleClock } from "./visible-clock";
 
 import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
@@ -164,7 +165,7 @@ function VirtualMessageList<T>({ ref, ...props }: SdkUi.VirtualMessageListProps<
 /** Host module bound to `@asterism-app/sdk/ui` for every plugin (built-in and external alike). */
 const sdkUi = {
   DialogSlot, FormDialog, ConfirmDialog,
-  cn, useDelayedBusy, useOptimisticValue, useLifetimeSignal, useSettingsAction,
+  cn, useVisibleClock, useDelayedBusy, useOptimisticValue, useLifetimeSignal, useSettingsAction,
   errorDisplay, failureDisplay, formatCount, characterCount, formatFileSize,
 
   Button, IconButton, StatefulButton, StatefulIconButton, Toggle, ToggleGroup, ToggleGroupItem,
@@ -235,7 +236,7 @@ const sdkUi = {
 
 export {
   DialogSlot, FormDialog, ConfirmDialog,
-  cn, useDelayedBusy, useOptimisticValue, useLifetimeSignal, useSettingsAction,
+  cn, useVisibleClock, useDelayedBusy, useOptimisticValue, useLifetimeSignal, useSettingsAction,
   errorDisplay, failureDisplay, formatCount, characterCount, formatFileSize,
 
   Button, IconButton, StatefulButton, StatefulIconButton, Toggle, ToggleGroup, ToggleGroupItem,

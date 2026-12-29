@@ -158,7 +158,7 @@ export class ApplicationService {
     const plugins = entries.map(({ entry, selected }): PluginEntry => this.pluginEntry(entry, selected))
       // A replaced source (npm update) or a path registration of a bundled identity supersedes the unselected record.
       .filter((plugin, _, all) => plugin.selection || !plugin.id || !all.some(item => item.selection && item.id === plugin.id));
-    return snapshotSchema.parse({ workspace, folders: this.folders.list(), sessions, templates: this.sessions.templates.list(), archivedSessions, plugins,
+    return snapshotSchema.parse({ hostTime: Date.now(), workspace, folders: this.folders.list(), sessions, templates: this.sessions.templates.list(), archivedSessions, plugins,
       npmOperation: this.npm.snapshot(), rendererImportMap: this.options.rendererImportMap ?? {},
       rendererPlugins: this.sessions.packages.flatMap(item => item.status === "loaded" && item.id ? [{
         id: item.id, source: item.source, metadata: item.metadata, renderer: item.renderer,
