@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { ArrowUpCircle, ArrowUpDown, BadgeCheck, Download, History, RefreshCw, Scale, Search, Star, Store, X } from "lucide-react";
+import { formatCount } from "@asterism-app/ui/format-count";
 import { formatFileSize } from "@asterism-app/ui/format-file-size";
 import { StatusBadge } from "@asterism-app/ui/ui/status";
 import { commonMessages } from "@asterism-app/ui/messages/common";
@@ -25,7 +26,7 @@ import {
 import { useMarketplace, usePackageDetail } from "./marketplace-context";
 import { marketplaceDetailWidth, NpmPackageDocumentation } from "./MarketplaceDetail";
 import { pluginView } from "./model";
-import { CopyPackageButton, formatRelativeDate, MetricCell, PluginArtwork, conditions, selectedVersion } from "./parts";
+import { formatRelativeDate, MetricCell, PluginArtwork, conditions, selectedVersion } from "./parts";
 import { usePluginIslands, usePluginManager } from "./PluginManagement";
 
 const pageSize = 24;
@@ -94,7 +95,7 @@ export default function Marketplace() {
     };
     // Focus an existing detail island in place; otherwise replace the previous detail island to avoid stacking duplicates.
     if (island.has(key)) void island.open(spec);
-    else void island.closeOwned({ force: true }).then(() => island.open(spec));
+    else void island.closeOwned().then(closed => { if (closed) void island.open(spec); });
   }, [island, i18n.locale]);
 
   const clearFilters = () => update({ query: "", tags: [] });
@@ -223,35 +224,28 @@ function ListingCard({
   const updatedLabel = formatRelativeDate(i18n, plugin.publishedAt);
 
   return <article className={cn(
-    "group relative flex min-w-0 flex-col rounded-lg border bg-card-shell p-1 transition-colors",
+    "surface relative flex min-w-0 flex-col bg-card-shell p-1 transition-colors",
     selected ? "border-ring" : "hover:border-foreground/20",
   )}>
-    {/* Inner sheet: follows Asterism's shell + inset surface language */}
-    <div className={cn(
-      "surface-inset flex min-h-0 flex-1 flex-col gap-3 rounded-inset p-3.5 transition-colors",
-      selected && "bg-card",
-    )}>
+    <Button variant="ghost" aria-label={title} aria-current={selected || undefined}
+      className="absolute inset-0 size-full rounded-lg p-0 hover:bg-transparent dark:hover:bg-transparent"
+      onClick={event => onOpen(event.currentTarget)} />
+    <div className="surface-inset flex min-h-0 flex-1 flex-col gap-3 rounded-inset p-3.5">
       <div className="flex items-start gap-3">
         <PluginArtwork src={iconUrl} name={title} seed={plugin.id} size="md" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <h2 className="type-section min-w-0 truncate">
-              <button type="button"
-                className="max-w-full cursor-pointer truncate text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-lg group-hover:text-primary-text"
-                onClick={event => onOpen(event.currentTarget)}>
-                {title}
-              </button>
-            </h2>
+            <h2 className="type-section min-w-0 truncate">{title}</h2>
             {isOfficial && <BadgeCheck className="size-3.5 shrink-0 text-primary-text" aria-label={i18n.text(msg.official)} />}
           </div>
           <p className="type-caption truncate" translate="no">{plugin.author || plugin.name}</p>
         </div>
-        <div className="relative z-10 shrink-0"><CardAction plugin={plugin} /></div>
+        <div className="relative shrink-0"><CardAction plugin={plugin} /></div>
       </div>
 
-      <p className="type-body line-clamp-2 min-h-[2.6rem] text-pretty text-muted-foreground">{description}</p>
+      <p className="type-body line-clamp-2 text-pretty text-muted-foreground">{description}</p>
 
-      {visibleKeywords.length > 0 && <div className="relative z-10 mt-auto flex flex-wrap items-center gap-1">
+      {visibleKeywords.length > 0 && <div className="mt-auto flex flex-wrap items-center gap-1 [&>button]:relative">
         {visibleKeywords.map(word => <TagFilter key={word} tag={word} selected={selectedTags.includes(word)} onToggle={onToggleTag} />)}
         {plugin.keywords.length > visibleKeywords.length && <Badge variant="ghost" className="px-1 font-normal text-muted-foreground tabular-nums">
           +{plugin.keywords.length - visibleKeywords.length}
@@ -259,19 +253,18 @@ function ListingCard({
       </div>}
     </div>
 
-    {/* Quiet shell footer for stable, jump-free cached metrics */}
-    <div className="type-caption flex min-h-7 items-center gap-x-3 px-2.5 pt-1 pb-0.5 tabular-nums">
-      {plugin.version && <span translate="no">v{plugin.version}</span>}
+    {(plugin.version || plugin.weeklyDownloads != null || plugin.stars != null || updatedLabel) && <div className="type-caption mt-auto flex min-h-7 flex-wrap items-center gap-x-3 px-2.5 pt-1 pb-0.5 tabular-nums">
+      {plugin.version && <span className="truncate" translate="no">v{plugin.version}</span>}
       {plugin.weeklyDownloads != null && <span className="inline-flex items-center gap-1" title={i18n.text(msg.metricDownloads)}>
         <Download className="size-3" aria-hidden="true" />
-        {i18n.formatNumber(plugin.weeklyDownloads, { notation: "compact" })}
+        {formatCount(plugin.weeklyDownloads)}
       </span>}
       {plugin.stars != null && <span className="inline-flex items-center gap-1" title={i18n.text(msg.metricStars)}>
         <Star className="size-3" aria-hidden="true" />
-        {i18n.formatNumber(plugin.stars, { notation: "compact" })}
+        {formatCount(plugin.stars)}
       </span>}
       {updatedLabel && <span className="ml-auto truncate">{updatedLabel}</span>}
-    </div>
+    </div>}
   </article>;
 }
 
@@ -321,45 +314,27 @@ function ListingDetail({
     </Button>}
   </div>;
 
-  return <IslandPanel title={title} description={latestVersion ? `v${latestVersion}` : plugin.name} action={titlebarAction}>
-    <div className="flex flex-col gap-5">
-      {/* Hero section */}
+  return <IslandPanel title={title} action={titlebarAction}>
+    <div className="@container flex flex-col gap-5">
       <section className="flex items-start gap-4">
-        <PluginArtwork src={iconUrl} name={title} seed={plugin.id} size="lg" className="size-14 rounded-xl text-xl" />
+        <PluginArtwork src={iconUrl} name={title} seed={plugin.id} size="lg" />
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="type-page min-w-0 truncate">{title}</h1>
+          {(isOfficial || localView) && <div className="flex flex-wrap items-center gap-1.5">
             {isOfficial && <Badge variant="secondary" className="gap-1 font-normal text-primary-text">
               <BadgeCheck className="size-3.5" aria-hidden="true" />{i18n.text(msg.official)}
             </Badge>}
             {localView && <StatusBadge tone={conditions[localView.condition].tone}>
               {i18n.text(conditions[localView.condition].label)}
-              {installedVersion && ` · v${installedVersion}`}
+              {installedVersion && installedVersion !== latestVersion && ` · v${installedVersion}`}
             </StatusBadge>}
-          </div>
+          </div>}
           <p className="type-body text-pretty select-text text-muted-foreground">{description}</p>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5">
-            {plugin.author && <span className="type-caption text-foreground">{plugin.author}</span>}
-            {plugin.author && <span aria-hidden="true" className="type-caption">·</span>}
-            <CopyPackageButton name={plugin.name} />
-          </div>
+          {plugin.author && <p className="type-caption select-text wrap-anywhere">{plugin.author}</p>}
         </div>
       </section>
 
-      {/* Update callout when installed and behind */}
-      {local && updateVersion && <div role="status" className="surface-group flex items-center gap-3 px-4 py-2.5">
-        <ArrowUpCircle className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
-        <p className="type-body min-w-0 flex-1">
-          {i18n.formatMessage(msg.updateAvailableBanner, { current: installedVersion ?? "?", latest: updateVersion })}
-        </p>
-        <Button size="sm" disabled={!canAct}
-          onClick={event => install(event.currentTarget)}>
-          {i18n.text(msg.updateNow)}
-        </Button>
-      </div>}
-
       {/* Metric strip */}
-      <div className="surface-group grid grid-cols-2 divide-y sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+      <div className="surface-group grid grid-cols-2 @lg:grid-cols-4 @lg:divide-x">
         <MetricCell
           label={i18n.text(msg.metricVersion)}
           icon={<History />}
@@ -369,13 +344,13 @@ function ListingDetail({
         <MetricCell
           label={i18n.text(msg.metricDownloads)}
           icon={<Download />}
-          value={weeklyDownloads != null ? i18n.formatNumber(weeklyDownloads, { notation: "compact" }) : "—"}
+          value={weeklyDownloads != null ? formatCount(weeklyDownloads) : "—"}
           detail={weeklyDownloads != null ? i18n.text(msg.perWeek) : undefined}
         />
         <MetricCell
           label={i18n.text(msg.metricStars)}
           icon={<Star />}
-          value={stars != null ? i18n.formatNumber(stars, { notation: "compact" }) : "—"}
+          value={stars != null ? formatCount(stars) : "—"}
           detail={plugin.links?.repository ? "GitHub" : undefined}
         />
         <MetricCell

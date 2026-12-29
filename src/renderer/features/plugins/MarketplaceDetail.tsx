@@ -4,6 +4,7 @@ import { formatFileSize } from "@asterism-app/ui/format-file-size";
 import { StandardMarkdown } from "@asterism-app/ui/markdown";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
 import { Badge } from "@asterism-app/ui/ui/badge";
+import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { Button } from "@asterism-app/ui/ui/button";
 import { Skeleton } from "@asterism-app/ui/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@asterism-app/ui/ui/tabs";
@@ -14,7 +15,7 @@ import { pluginsMessages as msg } from "../../messages/plugins";
 import { useI18n } from "../../shared/i18n";
 import type { IslandWidth } from "../../shared/weave/model";
 import type { CatalogTag } from "./catalog";
-import { formatRelativeDate } from "./parts";
+import { formatRelativeDate, PackageName } from "./parts";
 
 export const marketplaceDetailWidth: IslandWidth = { min: 540, grow: 1.4, max: 760 };
 
@@ -49,6 +50,8 @@ export function NpmPackageDocumentation({
   failed,
   onRetry,
   listing,
+  pluginId = listing?.id,
+  packageAction,
   onSelectTag,
 }: {
   name: string;
@@ -58,6 +61,8 @@ export function NpmPackageDocumentation({
   failed: boolean;
   onRetry(): void;
   listing?: Listing;
+  pluginId?: string | null;
+  packageAction?: React.ReactNode;
   onSelectTag?: (tag: CatalogTag) => void;
 }) {
   const i18n = useI18n();
@@ -100,13 +105,10 @@ export function NpmPackageDocumentation({
         : detail?.readme ? <div className="min-w-0 select-text">
           <StandardMarkdown>{detail.readme}</StandardMarkdown>
         </div>
-        : <div className="surface-group flex flex-col items-center gap-2 px-6 py-10 text-center">
-          <FileText className="size-6 text-muted-foreground" aria-hidden="true" />
-          <p className="type-caption">{i18n.text(msg.noReadme)}</p>
-        </div>}
+        : <EmptyState className="surface-group" icon={<FileText />} label={i18n.text(msg.noReadme)} />}
     </TabsContent>
 
-    <TabsContent value="details" className="mt-0 flex flex-col gap-5">
+    <TabsContent value="details" className="mt-0">
       <div className="flex flex-wrap gap-2">
         <ExternalLinkButton href={`https://www.npmjs.com/package/${name}`} icon={<Package className="size-3.5" />} label="npm" />
         {links.repository && <ExternalLinkButton href={links.repository} icon={<GitBranch className="size-3.5" />} label={i18n.text(msg.linkRepository)} />}
@@ -114,13 +116,13 @@ export function NpmPackageDocumentation({
         {links.bugs && <ExternalLinkButton href={links.bugs} icon={<Bug className="size-3.5" />} label={i18n.text(msg.linkIssues)} />}
       </div>
 
-      <Section title={i18n.text(msg.packageInfo)}>
-        <dl className="surface-group grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-6 gap-y-2.5 px-4 py-3.5 text-sm">
+      <Section title={i18n.text(msg.packageInfo)} action={packageAction}>
+        <dl className="surface-group type-body grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 px-4 py-3">
           <dt className="type-label">{i18n.text(msg.packageName)}</dt>
-          <dd className="min-w-0 font-mono text-xs select-text wrap-anywhere" translate="no">{name}</dd>
-          {listing?.id && <>
+          <dd className="min-w-0"><PackageName name={name} /></dd>
+          {pluginId && <>
             <dt className="type-label">{i18n.text(msg.pluginId)}</dt>
-            <dd className="min-w-0 font-mono text-xs select-text wrap-anywhere" translate="no">{listing.id}</dd>
+            <dd className="min-w-0 font-mono text-xs select-text wrap-anywhere" translate="no">{pluginId}</dd>
           </>}
           {license && <>
             <dt className="type-label">{i18n.text(msg.license)}</dt>
@@ -155,10 +157,10 @@ export function NpmPackageDocumentation({
       </Section>}
 
       {peerEntries.length > 0 && <Section title={i18n.text(msg.peerDependencies)} hint={i18n.text(msg.peerDependenciesHint)}>
-        <dl className="surface-group grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-2 px-4 py-3 text-xs">
+        <dl className="surface-group grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 px-4 py-3 text-xs">
           {peerEntries.map(([dep, range]) => <div key={dep} className="contents">
-            <dt className="truncate font-mono text-foreground" translate="no">{dep}</dt>
-            <dd className="font-mono text-muted-foreground tabular-nums" translate="no">{range}</dd>
+            <dt className="font-mono select-text wrap-anywhere" translate="no">{dep}</dt>
+            <dd className="text-right font-mono text-muted-foreground tabular-nums select-text wrap-anywhere" translate="no">{range}</dd>
           </div>)}
         </dl>
       </Section>}
@@ -168,7 +170,7 @@ export function NpmPackageDocumentation({
           {releases.map(release => <li key={release.version} className="flex items-center gap-3 px-4 py-2.5 text-sm">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-mono text-xs font-medium tabular-nums" translate="no">v{release.version}</span>
+                <span className="font-mono text-xs font-medium tabular-nums select-text wrap-anywhere" translate="no">v{release.version}</span>
                 {release.tags.filter(tag => current || tag !== "latest").map(tag => <Badge key={tag} variant={tag === "latest" ? "default" : "secondary"} className="max-w-full font-normal" translate="no">
                   <span className="truncate">{tag}</span>
                 </Badge>)}

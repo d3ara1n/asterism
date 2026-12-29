@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NpmOperation, PluginEntry } from "@asterism-app/runtime/shared/contracts";
-import { installSteps, matchesFilter, pluginView, startupIssues } from "./model";
+import { backgroundInstall, installAction, matchesFilter, pluginView, startupIssues } from "./model";
 
 const entry = (patch: Partial<PluginEntry>): PluginEntry => ({
   source: "/plugins/a", id: "acme.a", origin: { kind: "path", path: "/plugins/a" }, metadata: {}, metadataError: null,
@@ -56,17 +56,23 @@ describe("startup issues", () => {
   });
 });
 
-describe("installer steps", () => {
-  const operation = (phase: NpmOperation["phase"], preview = false): NpmOperation => ({ id: crypto.randomUUID(), name: "a", targetSource: null, phase,
-    preview: preview ? { name: "a", version: "1.0.0", description: null, integrity: null } : null, output: "", blockedBuilds: [], error: null });
-  // A failure before a resolved preview is a version-selection failure; after it, an installation failure.
-  it("places failures at the step that failed", () => {
-    expect(installSteps(operation("failed"))).toEqual({ version: "failed", review: "upcoming", install: "upcoming" });
-    expect(installSteps(operation("failed", true))).toEqual({ version: "done", review: "done", install: "failed" });
+describe("npm review and background feedback", () => {
+  const selected = entry({ source: "plugin@2.0.0", origin: { kind: "npm", name: "plugin", version: "2.0.0" } });
+  const review: NpmOperation = {
+    id: "plan", name: "plugin", targetSource: selected.source, phase: "preview",
+    preview: { name: "plugin", version: "2.0.0", description: null, integrity: null }, output: "", blockedBuilds: [], error: null,
+  };
+
+  it("keeps same-version repairs local even when startup is still on a different version", () => {
+    expect(installAction(review, [selected])).toBe("reinstall");
+    expect(backgroundInstall(review, false)).toBeNull();
+    expect(installAction(review, [{ ...selected, selection: null }])).toBeNull();
   });
-  it("waits for a decision at review and build approval", () => {
-    expect(installSteps(operation("preview", true)).review).toBe("current");
-    expect(installSteps(operation("awaiting-approval", true)).install).toBe("current");
-    expect(installSteps(null).version).toBe("current");
+
+  it("keeps script approval reachable after closing the installer without duplicating it while open", () => {
+    const approval = { ...review, phase: "awaiting-approval" as const };
+    expect(backgroundInstall(approval, true)).toBeNull();
+    expect(backgroundInstall(approval, false)).toBe("awaiting-approval");
+    expect(backgroundInstall({ ...review, phase: "succeeded" }, false)).toBeNull();
   });
 });

@@ -73,19 +73,19 @@ export function matchesQuery(view: PluginView, query: string, text: (value: UiTe
     entry.origin.kind === "npm" ? entry.origin.name : ""].some(value => value.toLocaleLowerCase().includes(search));
 }
 
-export type InstallStep = "version" | "review" | "install";
-export type StepState = "upcoming" | "current" | "busy" | "done" | "failed";
-
-/** Step states for one installer; pass null when the shared operation belongs to another target or was cancelled. */
-export function installSteps(operation: NpmOperation | null): Record<InstallStep, StepState> {
-  const reviewed = { version: "done", review: "done" } as const;
-  switch (operation?.phase) {
-    case "inspecting": return { version: "busy", review: "upcoming", install: "upcoming" };
-    case "preview": return { version: "done", review: "current", install: "upcoming" };
-    case "installing": case "cancelling": return { ...reviewed, install: "busy" };
-    case "awaiting-approval": return { ...reviewed, install: "current" };
-    case "succeeded": return { ...reviewed, install: "done" };
-    case "failed": return operation.preview ? { ...reviewed, install: "failed" } : { version: "failed", review: "upcoming", install: "upcoming" };
-    default: return { version: "current", review: "upcoming", install: "upcoming" };
+/** A version lookup is a local confirmation, never an update notification. Only committed work can outlive its panel. */
+export function backgroundInstall(operation: NpmOperation | null, panelOpen: boolean) {
+  if (panelOpen || !operation) return null;
+  switch (operation.phase) {
+    case "installing": case "awaiting-approval": case "cancelling": return operation.phase;
+    default: return null;
   }
+}
+
+/** Compare the reviewed registry release with the selected package, not the running version or catalog hint. */
+export function installAction(operation: NpmOperation, entries: readonly PluginEntry[]) {
+  if (!operation.targetSource) return "install";
+  const selected = entries.find(entry => entry.source === operation.targetSource && entry.selection);
+  if (selected?.origin.kind !== "npm") return null;
+  return selected.origin.version === operation.preview?.version ? "reinstall" : "update";
 }

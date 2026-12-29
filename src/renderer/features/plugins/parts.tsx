@@ -1,7 +1,10 @@
 import { useState, type ReactNode } from "react";
-import { Check, Copy } from "lucide-react";
+import { ChevronRight, Copy } from "lucide-react";
 import type { UiMessage } from "@asterism-app/sdk/contracts";
 import type { I18n } from "@asterism-app/sdk/renderer";
+import { toast } from "../../shared/toast";
+import { IconButton } from "@asterism-app/ui/ui/icon-button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@asterism-app/ui/ui/collapsible";
 import { Button } from "@asterism-app/ui/ui/button";
 import type { StatusTone } from "@asterism-app/ui/ui/status";
 import { cn } from "@asterism-app/ui/utils";
@@ -93,13 +96,13 @@ export function PluginArtwork({ src, name, seed, size = "md", className }: {
   size?: "sm" | "md" | "lg";
   className?: string;
 }) {
-  const [broken, setBroken] = useState(false);
-  const frame = size === "lg" ? "size-12 rounded-xl text-lg"
+  const [broken, setBroken] = useState<string>();
+  const frame = size === "lg" ? "size-12 rounded-lg text-lg"
     : size === "sm" ? "size-8 rounded-lg text-sm"
     : "size-10 rounded-lg text-base";
-  if (src && !broken) {
+  if (src && src !== broken) {
     return <span className={cn(frame, "flex shrink-0 items-center justify-center overflow-hidden bg-card p-1 ring-1 ring-inset ring-foreground/8", className)}>
-      <img src={src} alt="" draggable={false} onError={() => setBroken(true)} className="size-full object-contain" />
+      <img src={src} alt="" draggable={false} onError={() => setBroken(src)} className="size-full object-contain" />
     </span>;
   }
   return <PluginInitial name={name} seed={seed ?? name} className={cn(frame, className)} />;
@@ -126,26 +129,47 @@ export function MetricCell({ label, value, detail, icon, className }: {
       {icon && <span className="shrink-0 [&_svg]:size-3" aria-hidden="true">{icon}</span>}
       <span className="truncate">{label}</span>
     </span>
-    <span className="truncate text-sm font-medium tabular-nums text-foreground">{value}</span>
+    <span className="type-body font-medium tabular-nums wrap-anywhere">{value}</span>
     {detail && <span className="type-caption truncate">{detail}</span>}
   </div>;
 }
 
-/** Inline copyable package identifier chip. */
-export function CopyPackageButton({ name }: { name: string }) {
+function CopyText({ value, label }: { value: string; label: string }) {
   const i18n = useI18n();
-  const [copied, setCopied] = useState(false);
-  const copy = () => {
-    void navigator.clipboard?.writeText(name).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1400);
-    }, () => {});
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(i18n.text(messages.copied));
+    } catch { toast.error(i18n.text(messages.copyFailed)); }
   };
-  return <Button variant="ghost" size="xs" className="h-6 max-w-full gap-1.5 px-1.5 font-mono text-xs font-normal text-muted-foreground hover:text-foreground"
-    onClick={copy} aria-label={i18n.formatMessage(messages.copyPackageName, { name })}>
-    <span className="truncate" translate="no">{name}</span>
-    {copied ? <Check className="size-3 shrink-0 text-success" /> : <Copy className="size-3 shrink-0 opacity-70" />}
-  </Button>;
+  return <IconButton size="icon-xs" label={label} onClick={copy}><Copy /></IconButton>;
+}
+
+export function PackageName({ name }: { name: string }) {
+  const i18n = useI18n();
+  return <span className="inline-flex min-w-0 max-w-full items-center gap-1">
+    <span className="type-caption font-mono select-text wrap-anywhere" translate="no">{name}</span>
+    <CopyText value={name} label={i18n.formatMessage(messages.copyPackageName, { name })} />
+  </span>;
+}
+
+/** Full diagnostics stay selectable and copyable without dominating the status or recovery action. */
+export function TechnicalDetails({ text }: { text: string }) {
+  const i18n = useI18n();
+  return <Collapsible className="w-full min-w-0">
+    <CollapsibleTrigger asChild>
+      <Button variant="ghost" size="xs" className="group -ml-1.5">
+        <ChevronRight className="transition-transform group-data-[state=open]:rotate-90" />
+        {i18n.text(messages.technicalDetails)}
+      </Button>
+    </CollapsibleTrigger>
+    <CollapsibleContent>
+      <div className="surface-tint mt-2 flex items-start gap-2 rounded-md p-2 text-foreground">
+        <pre className="type-caption max-h-56 min-w-0 flex-1 overflow-auto font-mono select-text whitespace-pre-wrap wrap-anywhere" tabIndex={0}>{text}</pre>
+        <CopyText value={text} label={i18n.text(messages.copyDetails)} />
+      </div>
+    </CollapsibleContent>
+  </Collapsible>;
 }
 
 /** Format an ISO timestamp as a concise relative age (e.g. "3 days ago") with date fallback. */

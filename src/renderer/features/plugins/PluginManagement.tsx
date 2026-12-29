@@ -1,17 +1,15 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowUpCircle, ChevronDown, ChevronRight, Check, FolderOpen, FolderPlus,
-  Package, Plus, Puzzle, RefreshCw, RotateCw, Search, ShieldAlert, Trash2, Undo2, X,
+  ArrowUpCircle, ChevronDown, FolderOpen, FolderPlus,
+  Package, Plus, Puzzle, RefreshCw, RotateCw, Search, ShieldAlert, Trash2, Undo2,
 } from "lucide-react";
 import { useRendererApplication, useRendererSettings, type PluginSettingsPage } from "@asterism-app/sdk/renderer";
 import type { UiMessage, UiText } from "@asterism-app/sdk/contracts";
-import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { Alert, AlertDescription } from "@asterism-app/ui/ui/alert";
-import { ConfirmDialog } from "@asterism-app/ui/ui/action-dialog";
+import { ConfirmDialog, FormDialog } from "@asterism-app/ui/ui/action-dialog";
 import { Badge } from "@asterism-app/ui/ui/badge";
 import { Button } from "@asterism-app/ui/ui/button";
 import { Checkbox } from "@asterism-app/ui/ui/checkbox";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@asterism-app/ui/ui/collapsible";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@asterism-app/ui/ui/dropdown-menu";
 import { EmptyState } from "@asterism-app/ui/ui/empty-state";
 import { Field, FieldDescription, FieldLabel, FieldLegend, FieldSet } from "@asterism-app/ui/ui/field";
@@ -20,13 +18,11 @@ import { Input } from "@asterism-app/ui/ui/input";
 import { ItemGroup, ItemSeparator } from "@asterism-app/ui/ui/item";
 import { ListRow } from "@asterism-app/ui/ui/list-row";
 import { OptimisticSwitch } from "@asterism-app/ui/ui/optimistic-switch";
-import { ScrollArea } from "@asterism-app/ui/ui/scroll-area";
 import { FilterStrip } from "@asterism-app/ui/ui/filter-strip";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
-import { StatusBadge, StatusIcon, StatusText, type StatusTone } from "@asterism-app/ui/ui/status";
+import { StatusBadge, StatusIcon, StatusText } from "@asterism-app/ui/ui/status";
 import { ToggleGroup, ToggleGroupItem } from "@asterism-app/ui/ui/toggle-group";
-import { cn } from "@asterism-app/ui/utils";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import type { AppSnapshot, Command, NpmOperation, PluginEntry } from "@asterism-app/runtime/shared/contracts";
 import { resolveListingIconUrl } from "@asterism-app/runtime/shared/marketplace";
@@ -39,26 +35,20 @@ import { useI18n } from "../../shared/i18n";
 import { toast } from "../../shared/toast";
 import { host, hostCapabilities } from "../../host";
 import { IslandPanel, panelIslandWidth } from "../../shared/weave/IslandPanel";
-import { useIsland, useIslandCancel } from "../../shared/weave/Weave";
+import { useCloseGuard, useIsland, useIslandCancel, useIslandOpen } from "../../shared/weave/Weave";
 import { Row, Section } from "@asterism-app/ui/settings-layout";
 import { SurfacePanel } from "@asterism-app/ui/surface-panel";
-import { packageActions } from "./catalog";
+import { localized, packageActions } from "./catalog";
 import { useMarketplace, usePackageDetail } from "./marketplace-context";
 import { marketplaceDetailWidth, NpmPackageDocumentation } from "./MarketplaceDetail";
-import { filterCounts, installSteps, matchesFilter, matchesQuery, pluginView, type InstallStep, type PluginFilter, type PluginView, type StepState } from "./model";
-import { changes, conditions, CopyPackageButton, originLabels, PluginArtwork, pluginDiagnostics, PluginIcon, selectedVersion, useRestart } from "./parts";
+import { backgroundInstall, filterCounts, installAction, matchesFilter, matchesQuery, pluginView, type PluginFilter, type PluginView } from "./model";
+import { changes, conditions, TechnicalDetails, originLabels, PluginArtwork, pluginDiagnostics, PluginIcon, selectedVersion, useRestart } from "./parts";
 import { PluginRegion } from "./scope";
 
 const pendingPhases = new Set<NpmOperation["phase"]>(["inspecting", "installing", "awaiting-approval", "cancelling"]);
 const activePhases = new Set<NpmOperation["phase"]>(["inspecting", "installing", "cancelling"]);
-const phaseLabels: Record<NpmOperation["phase"], UiMessage> = {
-  inspecting: messages.inspecting, preview: messages.previewReady, installing: messages.installing,
-  "awaiting-approval": messages.buildApproval, cancelling: messages.cancelling, succeeded: messages.installSucceeded,
-  failed: messages.installFailed, cancelled: messages.installCancelled,
-};
-const phaseTones: Record<NpmOperation["phase"], StatusTone> = {
-  inspecting: "progress", preview: "neutral", installing: "progress", "awaiting-approval": "warning", cancelling: "progress",
-  succeeded: "success", failed: "error", cancelled: "neutral",
+const installLabels = {
+  inspecting: messages.inspecting, installing: messages.installing, "awaiting-approval": messages.buildApproval, cancelling: messages.cancelling,
 };
 
 /** Package management state shared by the overview and the islands it opens. Each entry presents the failures of the operations it starts. */
@@ -92,6 +82,7 @@ function usePlugins(active: boolean) {
   }, [execute]);
   const read = useCallback(async () => { setReadError(await run({ type: "workspace.read" })); }, [run]);
   const operation = snapshot?.npmOperation ?? null;
+  const [seenFailure, setSeenFailure] = useState<string | null>(null);
   const polling = operation !== null && activePhases.has(operation.phase);
   useEffect(() => {
     if (!active || !polling) return;
@@ -117,7 +108,7 @@ function usePlugins(active: boolean) {
       return path ? await run({ type: "plugin.add", path }) : null;
     } catch { return messages.operationFailed; }
   };
-  return { operation, npmPending: operation !== null && pendingPhases.has(operation.phase), list: snapshot?.plugins ?? [], loaded: snapshot !== null, restartRequired: snapshot?.restartRequired ?? false, busy, readError, run, commit, read, add };
+  return { operation, seenFailure, setSeenFailure, npmPending: operation !== null && pendingPhases.has(operation.phase), list: snapshot?.plugins ?? [], loaded: snapshot !== null, restartRequired: snapshot?.restartRequired ?? false, busy, readError, run, commit, read, add };
 }
 export type PluginManager = ReturnType<typeof usePlugins>;
 
@@ -136,21 +127,19 @@ export function usePluginManager(): PluginManager {
 /** Plugin identity survives npm updates that replace the source; packages without a readable ID fall back to their source. */
 const entryIdentity = (entry: PluginEntry) => entry.id ?? entry.source;
 const detailKey = (identity: string) => `plugins:detail:${identity}`;
-interface InstallTarget { source?: string; name?: string; listingId?: string }
-const installerKey = (target: InstallTarget) => `plugins:install:${target.source ?? "new"}`;
-const previewCommand = (name: string, target: InstallTarget): Command =>
-  ({ type: "plugin.npm.preview", name, targetSource: target.source, listingId: name === target.name ? target.listingId : undefined });
+interface InstallTarget { name: string; source?: string; listingId?: string }
+const installerKey = "plugins:installer";
 
 export function usePluginIslands() {
   const island = useIsland();
   const manager = usePluginManager();
   const i18n = useI18n();
-  const installer = (target: InstallTarget, origin: HTMLElement | null) => island.open({
-    key: installerKey(target),
-    label: target.source ? messages.updateNpm : messages.installNpm,
+  const installer = (origin: HTMLElement | null) => island.open({
+    key: installerKey,
+    label: messages.installNpm,
     width: panelIslandWidth,
     origin,
-    render: () => <NpmInstallerPanel target={target} />,
+    render: () => <NpmInstallerPanel />,
   });
   return {
     island,
@@ -166,11 +155,11 @@ export function usePluginIslands() {
       });
     },
     installer,
-    preview: async (target: InstallTarget & { name: string }, origin: HTMLElement, onResult?: (error: UiText | null) => void) => {
-      if (!await installer(target, origin)) return;
-      const error = await manager.run(previewCommand(target.name, target));
+    preview: async (target: InstallTarget, origin: HTMLElement | null, onResult?: (error: UiText | null) => void) => {
+      const error = await manager.run({ type: "plugin.npm.preview", name: target.name, targetSource: target.source, listingId: target.listingId });
       if (onResult) onResult(error);
       else if (error) toast.error(i18n.text(error));
+      if (!error) await installer(origin);
     },
   };
 }
@@ -184,18 +173,21 @@ export function PluginFeedback() {
   const islands = usePluginIslands();
   const changeCount = manager.list.filter(entry => pluginView(entry, renderers).change).length;
   const operation = manager.operation;
+  const open = useIslandOpen(installerKey);
+  const background = backgroundInstall(operation, open);
+  const failed = !open && operation?.phase === "failed" && manager.seenFailure !== operation.id;
   return <>
     {manager.restartRequired && <RestartBanner count={changeCount} />}
     {manager.readError && <Alert variant="destructive"><AlertDescription className="flex items-center justify-between gap-2">{i18n.text(manager.readError)}
       <Button variant="outline" size="sm" disabled={manager.busy} onClick={() => { void manager.read(); }}><RefreshCw />{i18n.text(messages.retry)}</Button>
     </AlertDescription></Alert>}
-    {operation && operation.phase !== "cancelled" && <div className="rounded-lg border bg-card-shell p-1">
+    {operation && (background || failed) && <div className="surface bg-card-shell p-1">
       <ItemGroup className="surface-inset rounded-inset">
-        <ListRow opens media={<StatusIcon tone={phaseTones[operation.phase]} className="size-4" />}
-          title={<span className="block truncate font-mono text-xs" translate="no">{operation.preview ? `${operation.preview.name}@${operation.preview.version}` : operation.name}</span>}
-          description={i18n.text(phaseLabels[operation.phase])}
-          selected={islands.island.has(installerKey({ source: operation.targetSource ?? undefined }))}
-          onOpen={origin => { void islands.installer(operation.targetSource ? { source: operation.targetSource } : {}, origin); }} />
+        <ListRow opens fullTitle={operation.name} media={<StatusIcon tone={failed ? "error" : background === "awaiting-approval" ? "warning" : "progress"} className="size-4" />}
+          title={<span className="block truncate font-mono" translate="no">{operation.name}</span>}
+          description={i18n.text(background ? installLabels[background] : operation.preview ? messages.installFailed : messages.lookupFailed)}
+          actions={failed && <Button variant="ghost" size="xs" onClick={() => manager.setSeenFailure(operation.id)}>{i18n.text(commonMessages.close)}</Button>}
+          onOpen={origin => { void islands.installer(origin); }} />
       </ItemGroup>
     </div>}
   </>;
@@ -256,10 +248,10 @@ export function LocalPlugins() {
           {item.count !== undefined && <span className="tabular-nums text-muted-foreground">{item.count}</span>}
         </ToggleGroupItem>)}
       </ToggleGroup>
-      <AddPluginMenu onError={setError} onNpm={origin => { void islands.installer({}, origin); }} />
+      <AddPluginMenu onError={setError} />
     </div>
     {error && <Alert variant="destructive"><AlertDescription className="select-text wrap-anywhere">{i18n.text(error)}</AlertDescription></Alert>}
-    {!manager.loaded ? !manager.readError && <p className="type-caption flex items-center justify-center gap-2 py-8" role="status"><Spinner />{i18n.text(commonMessages.loading)}</p>
+    {!manager.loaded ? !manager.readError && <EmptyState className="surface min-h-60 bg-card-shell" icon={<Spinner />} label={i18n.text(commonMessages.loading)} />
       : !views.length ? <EmptyState className="surface min-h-60 bg-card-shell" icon={<Puzzle />} label={i18n.text(messages.empty)} />
       : !visible.length ? <EmptyState className="surface min-h-60 bg-card-shell" icon={<Search />} label={i18n.text(messages.noResults)} />
       : <div className="flex flex-col gap-4">
@@ -276,30 +268,58 @@ export function LocalPlugins() {
 function RestartBanner({ count }: { count: number }) {
   const i18n = useI18n();
   const { restart, restarting } = useRestart();
-  return <div role="status" className="flex items-center gap-3 rounded-lg border bg-card-shell py-2.5 pr-2.5 pl-4">
+  return <div role="status" className="surface flex flex-wrap items-center gap-3 bg-card-shell py-2.5 pr-2.5 pl-4">
     <RotateCw className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
     <p className="type-body min-w-0 flex-1">{count ? i18n.formatMessage(messages.pendingChanges, { count }) : i18n.text(messages.restartHint)}</p>
     {hostCapabilities.restart && <StatefulButton size="sm" busy={restarting} onClick={restart}>{i18n.text(messages.restartNow)}</StatefulButton>}
   </div>;
 }
 
-function AddPluginMenu({ onNpm, onError }: { onNpm(origin: HTMLElement | null): void; onError(error: UiText | null): void }) {
+function AddPluginMenu({ onError }: { onError(error: UiText | null): void }) {
   const i18n = useI18n();
   const manager = usePluginManager();
   const trigger = useRef<HTMLButtonElement>(null);
   const { npmPending } = manager;
+  const islands = usePluginIslands();
+  const [adding, setAdding] = useState(false);
+  const reviewOnClose = useRef(false);
+  const [name, setName] = useState("");
+  const id = useId();
   const option = (title: UiMessage, hint: UiMessage) => <span className="flex min-w-0 flex-col">
     <span>{i18n.text(title)}</span><span className="type-caption">{i18n.text(hint)}</span>
   </span>;
-  return <DropdownMenu modal={false}>
-    <DropdownMenuTrigger asChild>
-      <Button ref={trigger} size="sm" disabled={manager.busy}><Plus />{i18n.text(messages.add)}<ChevronDown className="opacity-60" /></Button>
-    </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" className="w-64">
-      <DropdownMenuItem disabled={npmPending} onSelect={() => onNpm(trigger.current)}><Package />{option(messages.addNpm, messages.addNpmHint)}</DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => { void manager.add().then(onError); }}><FolderPlus />{option(messages.addDirectory, messages.addDirectoryHint)}</DropdownMenuItem>
-    </DropdownMenuContent>
-  </DropdownMenu>;
+  return <>
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button ref={trigger} size="sm" disabled={manager.busy}><Plus />{i18n.text(messages.add)}<ChevronDown className="opacity-60" /></Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuItem disabled={npmPending} onSelect={() => { setName(""); setAdding(true); }}><Package />{option(messages.addNpm, messages.addNpmHint)}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => { void manager.add().then(onError); }}><FolderPlus />{option(messages.addDirectory, messages.addDirectoryHint)}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+    <FormDialog open={adding} size="compact" title={messages.installNpm} action={messages.inspectPackage}
+      disabled={!name.trim() || npmPending || manager.busy} onClose={() => setAdding(false)}
+      onRestoreFocus={() => {
+        if (reviewOnClose.current) void islands.installer(trigger.current);
+        else trigger.current?.focus({ preventScroll: true });
+        reviewOnClose.current = false;
+      }}
+      onSubmit={async () => {
+        const selected = manager.list.find(item => item.selection && item.origin.kind === "npm" && item.origin.name === name.trim());
+        const error = await manager.run({ type: "plugin.npm.preview", name: name.trim(), targetSource: selected?.source });
+        if (error) return error;
+        reviewOnClose.current = true;
+        return true;
+      }}>
+      <Field>
+        <FieldLabel htmlFor={id}>{i18n.text(messages.packageSpec)}</FieldLabel>
+        <Input id={id} autoFocus value={name} placeholder="@publisher/plugin" spellCheck={false} autoComplete="off"
+          className="font-mono" translate="no" onChange={event => setName(event.target.value)} />
+        <FieldDescription>{i18n.text(messages.packageSpecHint)}</FieldDescription>
+      </Field>
+    </FormDialog>
+  </>;
 }
 
 function ChangeBadge({ change }: { change: NonNullable<PluginView["change"]> }) {
@@ -326,7 +346,9 @@ function PluginRow({ view, updateVersion, selected, onOpen, onUpdate, onAct, onT
   const restore = () => { void onAct({ type: "plugin.restore", source: entry.source }); };
 
   const trailing = view.issue
-    ? <StatusBadge tone={condition.tone}>{i18n.text(condition.label)}</StatusBadge>
+    ? entry.metadataError && condition.tone !== "error" && condition.tone !== "warning"
+      ? <StatusBadge tone="warning">{i18n.text(messages.metadataIssue)}</StatusBadge>
+      : <StatusBadge tone={condition.tone}>{i18n.text(condition.label)}</StatusBadge>
     : view.change
       ? <ChangeBadge change={view.change} />
       : updateVersion
@@ -336,7 +358,7 @@ function PluginRow({ view, updateVersion, selected, onOpen, onUpdate, onAct, onT
           </Badge>
         : null;
 
-  return <ListRow opens selected={selected} inactive={view.installed && !entry.selection?.enabled} onOpen={onOpen}
+  return <ListRow opens fullTitle={name} selected={selected} inactive={view.installed && !entry.selection?.enabled} onOpen={onOpen}
     media={<PluginIcon entry={entry} />}
     title={<span className="block truncate">{name}</span>}
     description={entry.metadata.description ? i18n.text(entry.metadata.description) : <span className="font-mono text-xs" translate="no">{entry.id ?? entry.source}</span>}
@@ -367,7 +389,6 @@ function PluginDetailPanel({ identity }: { identity: string }) {
   const settings = useRendererSettings();
   const { renderers, pages } = usePluginSettingsRegistry();
   const islands = usePluginIslands();
-  const { restart, restarting } = useRestart();
   const [error, setError] = useState<UiText | null>(null);
   const [removing, setRemoving] = useState(false);
   useIslandCancel(async () => { await islands.island.close(); });
@@ -403,6 +424,23 @@ function PluginDetailPanel({ identity }: { identity: string }) {
 
   const iconSrc = entry.metadata.icon ?? resolveListingIconUrl(catalogListing?.icon);
 
+  const stage = entry.startup?.diagnostic?.stage;
+  const frontend = entry.id ? renderers.get(entry.id) : undefined;
+  const dependency = stage === "dependency" || frontend?.diagnostics.some(item => item.stage === "dependency");
+  const issueHint = () => {
+    if (stage === "storage") return messages.storageHint;
+    if (dependency) return messages.dependencyHint;
+    switch (view.condition) {
+      case "interfaceFailed": return frontend?.diagnostics.some(item => item.stage === "style") ? messages.stylesheetHint : messages.frontendFailedHint;
+      case "interfacePartial": return messages.partialHint;
+      case "invalid": return messages.invalidHint;
+      case "failed": return messages.backendHint;
+      default: return messages.metadataHint;
+    }
+  };
+  const showRepair = view.issue && !dependency && stage !== "storage" && !updateVersion && !view.change;
+  const reinstall = canInstall && <Button variant="outline" size="sm" disabled={manager.busy || npmPending}
+    onClick={event => openUpdate(event.currentTarget)}><RotateCw />{i18n.text(messages.reinstall)}</Button>;
   const action = <div className="flex items-center gap-1.5">
     {npmName && <IconButton size="icon-sm" label={i18n.text(messages.refreshDetails)} disabled={npmDetail.loading || npmDetail.refreshing}
       onClick={npmDetail.refresh}>
@@ -420,9 +458,9 @@ function PluginDetailPanel({ identity }: { identity: string }) {
   </div>;
 
   return <IslandPanel title={name} description={version ? `v${version}` : undefined} action={action}>
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       <section className="flex items-start gap-4">
-        <PluginArtwork src={iconSrc} name={name} seed={entry.id ?? entry.source} size="lg" className="size-14 rounded-xl text-xl" />
+        <PluginArtwork src={iconSrc} name={name} seed={entry.id ?? entry.source} size="lg" />
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {entry.selection || entry.startup
@@ -432,37 +470,22 @@ function PluginDetailPanel({ identity }: { identity: string }) {
             <Badge variant="outline" className="font-normal">{i18n.text(originLabels[entry.origin.kind])}</Badge>
           </div>
           {entry.metadata.description && <p className="type-body text-pretty select-text text-muted-foreground">{i18n.text(entry.metadata.description)}</p>}
-          {npmName && <div className="flex flex-wrap items-center gap-x-2">
-            {entry.metadata.author && <span className="type-caption text-foreground">{entry.metadata.author}</span>}
-            {entry.metadata.author && <span aria-hidden="true" className="type-caption">·</span>}
-            <CopyPackageButton name={npmName} />
-          </div>}
+          {entry.metadata.author && <p className="type-caption select-text wrap-anywhere">{entry.metadata.author}</p>}
+          {running && <p className="type-caption tabular-nums">{i18n.text(messages.runningVersion)} · <span translate="no">v{running}</span></p>}
+          {updateVersion && <p className="type-caption tabular-nums">{i18n.text(messages.metricVersion)} · <span translate="no">v{updateVersion}</span></p>}
           {!entry.selection && <p className="type-caption">{i18n.text(entry.pending ? messages.removedHint : messages.availableHint)}</p>}
-          {view.condition === "interfaceFailed" && <p className="type-caption">{i18n.text(messages.frontendFailedHint)}</p>}
         </div>
       </section>
 
-      {updateVersion && <div role="status" className="surface-group flex items-center gap-3 px-4 py-2.5">
-        <ArrowUpCircle className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
-        <p className="type-body min-w-0 flex-1">
-          {i18n.formatMessage(messages.updateAvailableBanner, { current: version ?? "?", latest: updateVersion })}
-        </p>
-        <Button size="sm" disabled={manager.busy || npmPending} onClick={event => openUpdate(event.currentTarget)}>
-          {i18n.text(messages.updateNow)}
-        </Button>
-      </div>}
-
-      {view.change && <div className="flex items-center gap-3 rounded-lg bg-muted/60 py-2 pr-2 pl-3">
-        <p className="type-caption min-w-0 flex-1">{i18n.text(messages.restartHint)}</p>
-        {hostCapabilities.restart && <StatefulButton variant="outline" size="sm" busy={restarting} onClick={restart}>
-          {i18n.text(messages.restartNow)}
-        </StatefulButton>}
-      </div>}
-
-      {diagnostics.length > 0 && <Alert variant={view.condition === "interfacePartial" ? "default" : "destructive"}>
-        <StatusIcon tone={view.condition === "interfacePartial" ? "warning" : "error"} />
-        <AlertDescription className="select-text whitespace-pre-wrap wrap-anywhere">{diagnostics.join("\n")}</AlertDescription>
+      {view.issue && <Alert variant={condition.tone === "error" ? "destructive" : "default"}>
+        <StatusIcon tone={condition.tone === "error" ? "error" : "warning"} />
+        <AlertDescription className="min-w-0 gap-2">
+          <p>{i18n.text(issueHint())}</p>
+          {showRepair && reinstall}
+          {diagnostics.length > 0 && <TechnicalDetails text={diagnostics.join("\n")} />}
+        </AlertDescription>
       </Alert>}
+      {error && <Alert variant="destructive"><AlertDescription className="select-text wrap-anywhere">{i18n.text(error)}</AlertDescription></Alert>}
 
       {entry.selection && <ItemGroup className="surface-group">
         <Row label={i18n.text(messages.enabled)} hint={i18n.text(messages.enabledHint)}>
@@ -478,23 +501,17 @@ function PluginDetailPanel({ identity }: { identity: string }) {
         </Fragment>)}</ItemGroup>
       </Section>}
 
-      <Section title={i18n.text(messages.package)} action={canInstall && <Button variant="outline" size="sm"
-        disabled={manager.busy || npmPending} onClick={event => openUpdate(event.currentTarget)}><RefreshCw data-icon="inline-start" />{i18n.text(messages.reinstall)}</Button>}>
-        <dl className="surface-group grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-6 gap-y-2.5 px-4 py-3.5">
+      {!npmName && (entry.id || entry.origin.kind === "path") && <dl className="surface-group type-body grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2 px-4 py-3">
+        {entry.origin.kind === "path" && <>
           <dt className="type-label">{i18n.text(messages.source)}</dt>
-          <dd className="flex min-w-0 items-center gap-1.5 text-sm">
-            {entry.origin.kind === "bundled" ? i18n.text(messages.includedWithApp)
-              : entry.origin.kind === "npm" ? <><span className="min-w-0 font-mono text-xs select-text wrap-anywhere" translate="no">{entry.origin.name}</span><Badge variant="outline" className="font-normal">npm</Badge></>
-              : <><span className="min-w-0 font-mono text-xs select-text wrap-anywhere" translate="no">{entry.origin.path}</span>
-                {hostCapabilities.showLocalFile && <IconButton size="icon-xs" label={i18n.text(commonMessages.showInFileManager)} onClick={() => { if (entry.origin.kind === "path") void reveal(entry.origin.path); }}><FolderOpen /></IconButton>}</>}
+          <dd className="flex min-w-0 items-center gap-1.5">
+            <span className="type-caption font-mono select-text wrap-anywhere" translate="no">{entry.origin.path}</span>
+            {hostCapabilities.showLocalFile && <IconButton size="icon-xs" label={i18n.text(commonMessages.showInFileManager)}
+              onClick={() => { if (entry.origin.kind === "path") void reveal(entry.origin.path); }}><FolderOpen /></IconButton>}
           </dd>
-          {version && <><dt className="type-label">{i18n.text(messages.version)}</dt><dd className="text-sm tabular-nums select-text" translate="no">v{version}</dd></>}
-          {latestVersion && latestVersion !== version && <><dt className="type-label">{i18n.text(messages.metricVersion)}</dt><dd className="text-sm tabular-nums select-text text-primary-text" translate="no">v{latestVersion}</dd></>}
-          {running && <><dt className="type-label">{i18n.text(messages.runningVersion)}</dt><dd className="text-sm tabular-nums select-text" translate="no">v{running}</dd></>}
-          {entry.metadata.author && <><dt className="type-label">{i18n.text(messages.author)}</dt><dd className="text-sm select-text wrap-anywhere">{entry.metadata.author}</dd></>}
-          {entry.id && <><dt className="type-label">{i18n.text(messages.pluginId)}</dt><dd className="font-mono text-xs select-text wrap-anywhere" translate="no">{entry.id}</dd></>}
-        </dl>
-      </Section>
+        </>}
+        {entry.id && <><dt className="type-label">{i18n.text(messages.pluginId)}</dt><dd className="type-caption font-mono select-text wrap-anywhere" translate="no">{entry.id}</dd></>}
+      </dl>}
 
       {/* Embedded README & version history for npm-managed plugins */}
       {npmName && <NpmPackageDocumentation
@@ -505,9 +522,9 @@ function PluginDetailPanel({ identity }: { identity: string }) {
         failed={npmDetail.failed}
         onRetry={npmDetail.refresh}
         listing={catalogListing}
+        pluginId={entry.id}
+        packageAction={!showRepair && !updateVersion && reinstall}
       />}
-
-      {error && <Alert variant="destructive"><AlertDescription className="select-text wrap-anywhere">{i18n.text(error)}</AlertDescription></Alert>}
     </div>
     <ConfirmDialog destructive open={removing} title={messages.removeTitle} description={removeHint}
       action={messages.remove} disabled={manager.busy} onClose={() => setRemoving(false)}
@@ -526,135 +543,101 @@ function PageRow({ page, onOpen }: { page: PluginSettingsPage; onOpen(): void })
 
 /* ---------- npm installer island ---------- */
 
-const steps: [InstallStep, UiMessage][] = [["version", messages.stepVersion], ["review", messages.stepReview], ["install", messages.stepInstall]];
-
-function Steps({ states }: { states: Record<InstallStep, StepState> }) {
-  const i18n = useI18n();
-  return <ol className="flex items-center gap-2">
-    {steps.map(([step, label], index) => {
-      const state = states[step];
-      const now = state === "current" || state === "busy";
-      return <li key={step} aria-current={now ? "step" : undefined} className={cn("flex min-w-0 items-center gap-2", index < steps.length - 1 && "flex-1")}>
-        <Badge variant={state === "done" ? "default" : state === "failed" ? "destructive" : "outline"}
-          className={cn("size-5 p-0 leading-none tabular-nums",
-            now && "border-primary-text text-primary-text",
-            state === "upcoming" && "text-muted-foreground")}>
-          {state === "done" ? <Check /> : state === "failed" ? <X /> : state === "busy" ? <Spinner />
-            : <span className="[text-box:trim-both_cap_alphabetic]">{index + 1}</span>}
-        </Badge>
-        <span className={cn("type-label truncate", now && "text-foreground")}>{i18n.text(label)}</span>
-        {index < steps.length - 1 && <span aria-hidden="true" className={cn("h-px min-w-3 flex-1", state === "done" ? "bg-primary/60" : "bg-border")} />}
-      </li>;
-    })}
-  </ol>;
-}
-
-/** One shared host operation drives every installer; an installer shows it only for its own target, and starts over after cancellation. */
-function NpmInstallerPanel({ target }: { target: InstallTarget }) {
+/** There is one host operation. Reopening a running install must not start another registry lookup. */
+function NpmInstallerPanel() {
   const { operation } = usePluginManager();
-  const matching = operation?.targetSource === (target.source ?? null) ? operation : null;
-  // A new preview in the same island owns its input and dependency approvals.
-  return <InstallerForm key={matching?.id} target={target} matching={matching} />;
+  return operation && <Installer key={operation.id} operation={operation} />;
 }
 
-function InstallerForm({ target, matching }: { target: InstallTarget; matching: NpmOperation | null }) {
-  const i18n = useI18n(), island = useIsland(), id = useId();
+function Installer({ operation }: { operation: NpmOperation }) {
+  const i18n = useI18n();
   const manager = usePluginManager();
-  const marketplace = useMarketplace();
+  const island = useIsland();
   const { restart, restarting } = useRestart();
-  useIslandCancel(async () => { await island.close(); });
-  const current = matching?.phase === "cancelled" ? null : matching;
-  const [name, setName] = useState(matching?.name ?? target.name ?? "");
   const [approved, setApproved] = useState<Set<string>>(new Set());
   const [error, setError] = useState<UiText | null>(null);
-  const pending = manager.npmPending;
-  const states = installSteps(current);
-  const preview = current?.preview ?? null;
-  const changed = name.trim() !== current?.name;
-  const selected = target.source && manager.list.find(item => item.source === target.source);
-  const reinstall = selected && selected.origin.kind === "npm" && selected.origin.version === preview?.version;
-  const listing = preview ? marketplace.byName.get(preview.name) : target.name ? marketplace.byName.get(target.name) : undefined;
-  const run = async (command: Command) => setError(await manager.run(command));
-  const inspect = () => {
-    void run(previewCommand(name.trim(), target));
+  const { id, name, phase, preview } = operation;
+  const listing = useMarketplace().byName.get(name);
+  const action = installAction(operation, manager.list);
+  const selected = manager.list.find(entry => entry.source === operation.targetSource);
+  const title = phase === "preview" && action === "reinstall" ? messages.confirmReinstall
+    : operation.targetSource ? messages.updateNpm : messages.installNpm;
+  const run = async (command: Command) => {
+    const failure = await manager.run(command);
+    setError(failure);
+    return !failure;
   };
+  const cancel = () => run({ type: "plugin.npm.cancel", operationId: id });
+  useIslandCancel(async () => { await island.close(); });
+  useCloseGuard(() => {
+    // Dropping a review releases its candidate. An accepted installation continues until explicitly cancelled.
+    if (phase === "inspecting" || phase === "preview") return manager.busy ? false : cancel();
+    return true;
+  });
+  useEffect(() => {
+    island.setMeta({ label: title, description: name });
+    if (phase === "failed") manager.setSeenFailure(id);
+  }, [island, title, name, id, phase, manager.setSeenFailure]);
 
-  // Cancellation acts on the whole operation, so it sits in the title bar.
-  const cancel = current && (pendingPhases.has(current.phase) || current.phase === "preview") && <Button variant="outline" size="sm" disabled={manager.busy || current.phase === "cancelling"}
-    onClick={() => { void run({ type: "plugin.npm.cancel", operationId: current.id }); }}>{i18n.text(messages.cancelInstallation)}</Button>;
-  return <IslandPanel title={i18n.text(target.source ? messages.updateNpm : messages.installNpm)} action={cancel || undefined}>
-    <div className="flex flex-col gap-6">
-      <Steps states={states} />
-      <p className="type-caption flex gap-2"><ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />{i18n.text(messages.npmTrust)}</p>
-
-      <Field>
-        <FieldLabel htmlFor={id}>{i18n.text(messages.packageSpec)}</FieldLabel>
-        <div className="flex gap-2">
-          <Input id={id} value={name} readOnly={!!target.source} disabled={pending || manager.busy} placeholder="@publisher/plugin" spellCheck={false} autoComplete="off"
-            autoFocus={!name} className="font-mono text-xs" translate="no"
-            onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !pending && name.trim()) inspect(); }} />
-          <StatefulButton variant={preview && !changed ? "outline" : "default"} busy={states.version === "busy"} disabled={!name.trim() || (pending && states.version !== "busy") || manager.busy} onClick={inspect}>
-            {i18n.text(messages.inspectPackage)}
-          </StatefulButton>
+  const confirm = action === "update" ? messages.confirmUpdate : action === "reinstall" ? messages.confirmReinstall : messages.installShort;
+  const header = phase === "preview" && action
+    ? <Button size="sm" disabled={manager.busy} onClick={() => { void run({ type: "plugin.npm.install", operationId: id }); }}>{i18n.text(confirm)}</Button>
+    : phase === "installing" || phase === "awaiting-approval"
+      ? <Button variant="outline" size="sm" disabled={manager.busy} onClick={() => { void cancel(); }}>{i18n.text(messages.cancelInstallation)}</Button>
+      : phase === "succeeded" && hostCapabilities.restart
+        ? <StatefulButton size="sm" busy={restarting} onClick={restart}>{i18n.text(messages.restartNow)}</StatefulButton>
+        : undefined;
+  const details = [operation.error, preview?.integrity && `${i18n.text(messages.integrity)}: ${preview.integrity}`, operation.output].filter(Boolean).join("\n\n");
+  const display = selected ? i18n.text(pluginName(selected)) : listing ? localized(listing.title, i18n.locale) : name;
+  const author = selected?.metadata.author ?? listing?.author;
+  return <IslandPanel title={i18n.text(title)} action={header}>
+    <div className="flex flex-col gap-4">
+      <div className="surface-group flex items-start gap-3 p-4">
+        <PluginArtwork src={selected?.metadata.icon ?? resolveListingIconUrl(listing?.icon)} name={display} seed={selected?.id ?? listing?.id ?? name} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <h3 className="type-section select-text wrap-anywhere">{display}</h3>
+          {display !== name && <span className="type-caption font-mono select-text wrap-anywhere" translate="no">{name}</span>}
+          {author && <span className="type-caption wrap-anywhere">{author}</span>}
+          {preview && <span className="type-body tabular-nums select-text wrap-anywhere" translate="no">
+            {phase === "preview" && action === "update" && selected?.origin.kind === "npm" && `v${selected.origin.version} → `}v{preview.version}
+          </span>}
         </div>
-        <FieldDescription>{i18n.text(messages.packageSpecHint)}</FieldDescription>
-        {pending && !matching && <StatusText tone="progress">{i18n.text(messages.otherOperation)}</StatusText>}
-        {matching?.phase === "cancelled" && <StatusText tone="neutral">{i18n.text(messages.installCancelled)}</StatusText>}
-      </Field>
-
-      {current && preview && <div className="surface-group flex flex-col gap-3 p-4">
-        <div className="flex items-start gap-3">
-          {listing
-            ? <PluginArtwork src={resolveListingIconUrl(listing.icon)} name={preview.name} seed={listing.id} size="sm" />
-            : <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"><Package className="size-4" aria-hidden="true" /></span>}
-          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <p className="font-mono text-sm font-medium select-text wrap-anywhere" translate="no">{preview.name}<span className="text-muted-foreground">@{preview.version}</span></p>
-            {preview.description && <p className="type-caption text-pretty">{preview.description}</p>}
+      </div>
+      {phase === "preview" && (action
+        ? <div className="flex flex-col gap-2">
+            {action === "reinstall" && <p className="type-body">{i18n.text(messages.sameVersion)}</p>}
+            <p className="type-caption flex gap-2"><ShieldAlert className="size-4 shrink-0 text-warning" aria-hidden="true" />{i18n.text(messages.npmTrust)}</p>
           </div>
-        </div>
-        {preview.integrity && <p className="type-caption flex min-w-0 gap-2"><span className="shrink-0">{i18n.text(messages.integrity)}</span>
-          <TooltipHint content={preview.integrity}><span className="truncate font-mono select-text" translate="no">{preview.integrity}</span></TooltipHint></p>}
-        {current.phase === "preview" && <Button size="sm" className="self-start" disabled={manager.busy || changed}
-          onClick={() => { void run({ type: "plugin.npm.install", operationId: current.id }); }}>
-          {i18n.text(reinstall ? messages.reinstall : target.source ? messages.confirmUpdate : messages.confirmInstall)}
-        </Button>}
-      </div>}
-
-      {current && (current.phase === "installing" || current.phase === "cancelling") && <StatusText tone="progress">{i18n.text(phaseLabels[current.phase])}</StatusText>}
-
-      {current?.phase === "awaiting-approval" && <FieldSet className="surface-group gap-3 p-4">
+        : <StatusText tone="warning">{i18n.text(messages.gone)}</StatusText>)}
+      <div role="status" className="empty:hidden">
+        {(phase === "inspecting" || phase === "installing" || phase === "cancelling") && <StatusText tone="progress">{i18n.text(installLabels[phase])}</StatusText>}
+        {phase === "succeeded" && <StatusText tone="success">{i18n.text(messages.installSucceeded)}</StatusText>}
+        {phase === "cancelled" && <StatusText tone="neutral">{i18n.text(messages.installCancelled)}</StatusText>}
+      </div>
+      {phase === "awaiting-approval" && <FieldSet className="gap-3">
         <FieldLegend variant="label" className="flex items-center gap-2"><StatusIcon tone="warning" className="size-4" />{i18n.text(messages.buildApproval)}</FieldLegend>
         <FieldDescription>{i18n.text(messages.buildTrust)}</FieldDescription>
-        {current.blockedBuilds.map(name => <Field key={name} orientation="horizontal">
-          <Checkbox id={`${id}-${name}`} checked={approved.has(name)} disabled={manager.busy} onCheckedChange={checked => setApproved(previous => {
-            const next = new Set(previous); if (checked === true) next.add(name); else next.delete(name); return next;
-          })} />
-          <FieldLabel htmlFor={`${id}-${name}`} className="font-mono text-xs" translate="no">{name}</FieldLabel>
-        </Field>)}
-        <Button size="sm" className="self-start" disabled={manager.busy || !current.blockedBuilds.some(name => approved.has(name))} onClick={() => {
-          void run({ type: "plugin.npm.approve", operationId: current.id, packages: current.blockedBuilds.filter(name => approved.has(name)) });
+        {operation.blockedBuilds.map(pkg => <FieldLabel key={pkg}>
+          <Field orientation="horizontal">
+            <Checkbox checked={approved.has(pkg)} disabled={manager.busy} onCheckedChange={checked => setApproved(previous => {
+              const next = new Set(previous); if (checked === true) next.add(pkg); else next.delete(pkg); return next;
+            })} />
+            <span className="min-w-0 font-mono wrap-anywhere" translate="no">{pkg}</span>
+          </Field>
+        </FieldLabel>)}
+        <Button size="sm" className="self-start" disabled={manager.busy || !operation.blockedBuilds.some(pkg => approved.has(pkg))} onClick={() => {
+          void run({ type: "plugin.npm.approve", operationId: id, packages: operation.blockedBuilds.filter(pkg => approved.has(pkg)) });
         }}>{i18n.text(messages.approveBuilds)}</Button>
       </FieldSet>}
-
-      {current?.phase === "succeeded" && <div role="status" className="surface-group flex items-center gap-3 py-2.5 pr-2.5 pl-4">
-        <StatusIcon tone="success" className="size-4 shrink-0" />
-        <p className="type-body min-w-0 flex-1">{i18n.text(messages.installSucceeded)}</p>
-        <StatefulButton size="sm" busy={restarting} onClick={restart}>{i18n.text(messages.restartNow)}</StatefulButton>
-      </div>}
-
-      {current?.error && <Alert variant="destructive"><AlertDescription className="select-text whitespace-pre-wrap wrap-anywhere">{current.error}</AlertDescription></Alert>}
+      {phase === "failed" && <Alert variant="destructive">
+        <StatusIcon tone="error" />
+        <AlertDescription className="min-w-0 gap-2">
+          {i18n.text(preview ? messages.installFailed : messages.lookupFailed)}
+          {details && <TechnicalDetails text={details} />}
+        </AlertDescription>
+      </Alert>}
       {error && <Alert variant="destructive"><AlertDescription className="select-text wrap-anywhere">{i18n.text(error)}</AlertDescription></Alert>}
-
-      {current?.output && <Collapsible key={current.id} defaultOpen={current.phase === "failed"}>
-        <CollapsibleTrigger asChild>
-          <Button variant="ghost" size="xs" className="group -ml-1.5 text-muted-foreground">
-            <ChevronRight className="transition-transform group-data-[state=open]:rotate-90" />{i18n.text(messages.output)}
-          </Button>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          <ScrollArea className="surface-tint mt-2 h-48 rounded-md"><pre className="type-caption select-text whitespace-pre-wrap wrap-anywhere p-3 font-mono">{current.output}</pre></ScrollArea>
-        </CollapsibleContent>
-      </Collapsible>}
+      {details && phase !== "failed" && <TechnicalDetails text={details} />}
     </div>
   </IslandPanel>;
 }
