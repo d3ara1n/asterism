@@ -16,6 +16,8 @@ import { pluginAsset } from "./static-assets.ts";
 
 /** Opt-in smoke test of the shipped process boundary, not the installer state machine. */
 test("bundled pnpm freezes the reviewed plan, gates scripts and serves installed assets without system Node or npm", async () => {
+  const npmCli = process.env.npm_execpath;
+  if (!npmCli) throw new Error("Run through npm run test:plugin-install so npm_execpath identifies the npm CLI.");
   const root = mkdtempSync(join(tmpdir(), "asterism-npm-registry-"));
   const archives = new Map<string, Buffer>();
   const manifests = new Map<string, {
@@ -36,14 +38,18 @@ test("bundled pnpm freezes the reviewed plan, gates scripts and serves installed
     server.listen(0, "127.0.0.1"); await once(server, "listening");
     const address = server.address(); if (!address || typeof address === "string") throw new Error("Expected local test registry port.");
     const registry = `http://127.0.0.1:${address.port}`;
-    function pack(name: string, metadata: Record<string, unknown>, files: Record<string, string>, tag = "latest", version = "1.0.0") {
+    // Only fixture creation uses npm. The installer runs with an isolated PATH below.
+    const pack = (name: string, metadata: Record<string, unknown>, files: Record<string, string>, tag = "latest", version = "1.0.0") => {
       const work = join(root, name, version); const directory = join(work, "package"); mkdirSync(directory, { recursive: true });
       const manifest = { name, version, ...metadata };
       writeFileSync(join(directory, "package.json"), JSON.stringify(manifest));
       for (const [path, value] of Object.entries(files)) { mkdirSync(join(directory, path, ".."), { recursive: true }); writeFileSync(join(directory, path), value); }
-      const archive = join(work, "package.tgz");
-      execFileSync("tar", ["-czf", archive, "-C", work, "package"]);
-      const bytes = readFileSync(archive); const route = `/files/${name}-${version}.tgz`; archives.set(route, bytes);
+      const stdout = execFileSync(process.execPath, [
+        npmCli, "pack", "--ignore-scripts", "--offline", "--json", "--pack-destination", work, "--cache", join(root, "npm-cache"),
+      ], { cwd: directory, encoding: "utf8" });
+      const [packed] = Object.values(JSON.parse(stdout)) as Array<{ filename: string }>;
+      const bytes = readFileSync(join(work, packed!.filename));
+      const route = `/files/${name}-${version}.tgz`; archives.set(route, bytes);
       const integrity = `sha512-${createHash("sha512").update(bytes).digest("base64")}`;
       if (!manifests.has(name)) manifests.set(name, { name, "dist-tags": {}, versions: {}, time: {} });
       const pkg = manifests.get(name)!;
@@ -51,7 +57,7 @@ test("bundled pnpm freezes the reviewed plan, gates scripts and serves installed
       pkg.versions[version] = { ...manifest, dist: { tarball: registry + route, integrity } };
       pkg.time[version] = "2020-01-01T00:00:00.000Z";
       return integrity;
-    }
+    };
     pack("preview-only", {}, {}, "next");
     pack("both-channels", {}, {}, "latest", "2.0.0");
     pack("both-channels", {}, {}, "next", "1.9.0");
