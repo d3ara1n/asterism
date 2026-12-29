@@ -1,6 +1,7 @@
 import { MarkdownDocument, type MarkdownDocumentProps } from "@comark/react";
-import type { MarkdownDocument as ParsedMarkdown, NodeTransform } from "comark";
+import type { ComarkParseFn, MarkdownDocument as ParsedMarkdown, NodeTransform } from "comark";
 import { fade, type FadeAnimation } from "comark/effects";
+import { textContent } from "comark/utils";
 import { criticCss } from "comark-ui/react";
 import { useI18n } from "@asterism-app/sdk/renderer";
 import { createContext, memo, Suspense, use, useContext, useDeferredValue, useEffect, useId, useMemo, useReducer, useState, type ComponentProps } from "react";
@@ -8,13 +9,13 @@ import { createContext, memo, Suspense, use, useContext, useDeferredValue, useEf
 import { TooltipHint } from "../tooltip-hint";
 import { externalWebUrl } from "../links";
 import { markdownMessages } from "../messages/markdown";
-import { CustomFence, frameCode, FramedCode, Tabs } from "./code";
+import { CustomFence, frameCode, FramedCode, SourceBlock, Tabs } from "./code";
 import { Chart, fileControls, FileViewButton, Pre } from "./controls";
 import { Diagram } from "./diagram";
 import { parseResourceUrl } from "@asterism-app/sdk/contracts";
 import { ResourceImage } from "./resource-image";
-import { MarkdownLink } from "./link";
-import { blockComponents, createMessageParser } from "./options";
+import { MarkdownLink, StandardLink } from "./link";
+import { blockComponents, createMessageParser, parseStandardMarkdown } from "./options";
 import { scopedAnchors } from "./anchors";
 import { MarkdownCodeBlocksContext, MarkdownDocumentContext, MarkdownDocumentImagesContext, MarkdownStreamingContext } from "./presentation";
 import { useDocumentImage } from "./document-image";
@@ -35,7 +36,28 @@ export const MarkdownAnimationProvider = MarkdownAnimation.Provider;
 const reveal = (animation: FadeAnimation) => [fade({ animation, unit: "word", duration: 180 })];
 const effects = { none: undefined, fade: reveal("fade"), blur: reveal("blur"), slide: reveal("slide") };
 
-const components: MarkdownDocumentProps["components"] = {
+function WebImage({ src, alt, title }: ComponentProps<"img">) {
+  const url = typeof src === "string" && externalWebUrl(src);
+  return url ? <MarkdownImage key={url} src={url} alt={alt ?? ""} title={title} /> : <span>{alt}</span>;
+}
+
+function MarkdownTable(props: ComponentProps<"table">) {
+  return <div className="markdown-table"><table {...props} /></div>;
+}
+
+const standardComponents: MarkdownDocumentProps["components"] = {
+  a: StandardLink,
+  img: WebImage,
+  table: MarkdownTable,
+  SourceBlock,
+};
+
+// Only the language and source belong to a standard fence, not Comark's presentation metadata.
+const standardCode: NodeTransform = ({ tag, node, props }) => {
+  if (tag === "pre") return { tag: "SourceBlock", props: { language: props.language ?? "text", code: textContent(node) } };
+};
+
+const messageComponents: MarkdownDocumentProps["components"] = {
   ...blockComponents,
   Pre,
   Chart,
@@ -50,15 +72,12 @@ const components: MarkdownDocumentProps["components"] = {
     if (typeof src !== "string") return <span>{alt}</span>;
     const address = parseResourceUrl(src);
     if (address) return <ResourceImage key={src} href={src} address={address} alt={alt ?? ""} title={title} />;
-    const url = externalWebUrl(src);
-    return url ? <MarkdownImage key={url} src={url} alt={alt ?? ""} title={title} /> : <span>{alt}</span>;
+    return <WebImage src={src} alt={alt} title={title} />;
   },
-  table: (props: ComponentProps<"table">) => <div className="markdown-table"><table {...props} /></div>,
+  table: MarkdownTable,
 };
 
-function useMarkdownFrame(source: string, streaming: boolean) {
-  const customBlocks = useContext(MarkdownCodeBlocksContext);
-  const parse = useMemo(() => createMessageParser(Object.keys(customBlocks ?? {})), [customBlocks]);
+function useMarkdownFrame(source: string, streaming: boolean, parse: ComarkParseFn) {
   const frame = useMemo(() => ({ result: parse(source, { streaming }), streaming }), [parse, source, streaming]);
   // Keep the visible tree and its streaming status together until the final parse is ready.
   const deferred = useDeferredValue(frame);
@@ -85,23 +104,38 @@ function addCriticStyles() {
 }
 
 export const Markdown = memo(function Markdown({ children, streaming = false, document = false }: { children: string; streaming?: boolean; document?: boolean }) {
-  const id = useId();
-  const i18n = useI18n();
-  const footnoteBackLabel = i18n.text(markdownMessages.markdownFootnoteBack);
-  const frame = useMarkdownFrame(children, streaming);
-  const viewLabel = i18n.text(markdownMessages.fileView);
-  const transformNode = useMemo(() => [frameCode, fileControls(viewLabel), scopedAnchors(`markdown-${id}-`, footnoteBackLabel)],
-    [id, viewLabel, footnoteBackLabel]);
+  const customBlocks = useContext(MarkdownCodeBlocksContext);
+  const parse = useMemo(() => createMessageParser(Object.keys(customBlocks ?? {})), [customBlocks]);
+  const viewLabel = useI18n().text(markdownMessages.fileView);
+  const transforms = useMemo(() => [frameCode, fileControls(viewLabel)], [viewLabel]);
   useEffect(addCriticStyles, []);
-  return <MarkdownDocumentContext value={document}>
-    <Suspense fallback={<div data-render-pending="markdown" />}>
-      <MarkdownFrame {...frame} transformNode={transformNode} />
-    </Suspense>
-  </MarkdownDocumentContext>;
+  return <MarkdownSurface source={children} parse={parse} components={messageComponents} transforms={transforms}
+    streaming={streaming} document={document} />;
 });
 
-function MarkdownFrame({ result, streaming, transformNode }: {
-  result: Promise<ParsedMarkdown>; streaming: boolean; transformNode: NodeTransform[];
+const standardTransforms = [standardCode];
+export const StandardMarkdown = memo(function StandardMarkdown({ children }: { children: string }) {
+  return <MarkdownSurface source={children} parse={parseStandardMarkdown} components={standardComponents} transforms={standardTransforms} />;
+});
+
+function MarkdownSurface({ source, parse, components, transforms, streaming = false, document = false }: {
+  source: string; parse: ComarkParseFn; components: MarkdownDocumentProps["components"]; transforms: NodeTransform[];
+  streaming?: boolean; document?: boolean;
+}) {
+  const id = useId();
+  const footnoteBackLabel = useI18n().text(markdownMessages.markdownFootnoteBack);
+  const frame = useMarkdownFrame(source, streaming, parse);
+  const transformNode = useMemo(() => [...transforms, scopedAnchors(`markdown-${id}-`, footnoteBackLabel)],
+    [id, transforms, footnoteBackLabel]);
+  return <MarkdownDocumentContext value={document}>
+    <Suspense fallback={<div data-render-pending="markdown" />}>
+      <MarkdownFrame {...frame} components={components} transformNode={transformNode} />
+    </Suspense>
+  </MarkdownDocumentContext>;
+}
+
+function MarkdownFrame({ result, streaming, components, transformNode }: {
+  result: Promise<ParsedMarkdown>; streaming: boolean; components: MarkdownDocumentProps["components"]; transformNode: NodeTransform[];
 }) {
   const value = use(result);
   const document = useContext(MarkdownDocumentContext);

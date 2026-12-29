@@ -10,6 +10,8 @@ Use host presentation for containment and navigation. Keep the plugin's domain c
 
 Use a main view for a session-independent destination users return to directly, such as a report browser. Use a settings page to configure the plugin, a Home session entry to start a workspace, or a resource view for work tied to a particular object. A main view can open detail and editor islands with the host's island API. Switching to another main destination closes those islands rather than saving their arrangement; a close guard can keep the user on the current page to finish editing.
 
+Use `StandardMarkdown` for ordinary documents such as package READMEs and fetched web content. It renders tables, task lists and code without interpreting workbench references, component directives, raw HTML or plugin previews. Use `Markdown` for rich messages, including their saved history. The `streaming` and `document` options control presentation, not which syntax the author intended.
+
 ## Offer a desktop Dynamic Island entry
 
 An active resource, reminder or pin can appear without any plugin view. For a custom presentation, set `ResourceDescription.dynamicIsland` with `dynamicIslandEntry` and the resource's projection contract. The optional `Compact` and `Expanded` components receive validated data, work and notice status, and `openMain`. Supply just the views that add value. The host supplies the missing ones and owns navigation, pinning and dismissal.

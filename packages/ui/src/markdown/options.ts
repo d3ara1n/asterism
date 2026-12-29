@@ -1,4 +1,4 @@
-import { createSerializedMarkdownParser, type ComarkPlugin, type MarkdownExitPlugin } from "comark";
+import { createMarkdownParser, createSerializedMarkdownParser, type ComarkPlugin, type MarkdownExitPlugin } from "comark";
 import attributes from "comark/plugins/attributes";
 import components from "comark/plugins/components";
 import linkify from "comark/plugins/linkify";
@@ -8,6 +8,13 @@ import { kebabCase, visit } from "comark/utils";
 import comarkUi from "comark-ui/react";
 import { codeFences } from "./fences";
 import { markdownShiki } from "./highlight";
+
+// Comark's core includes tables and strikethrough. HTML stays literal without the HTML plugin.
+export const parseStandardMarkdown = createMarkdownParser({
+  registerDefaultPlugins: false,
+  autoClose: false,
+  plugins: [linkify(), taskList(), security({ allowedProtocols: ["http", "https"] })],
+});
 
 const ui = comarkUi({
   // Asterism owns prose, navigation, document images and workbench motion.

@@ -113,7 +113,7 @@ import { CodeRows, CodeText, Diff, prepareCodeView } from "@asterism-app/ui/code
 import { CodeSections } from "@asterism-app/ui/code-sections";
 import { resolveCodeViewThemes } from "@asterism-app/ui/code-theme";
 import { JsonView } from "@asterism-app/ui/json-view";
-import { Markdown, MarkdownCodeBlocksProvider, MarkdownDocumentImagesProvider } from "@asterism-app/ui/markdown";
+import { Markdown, MarkdownCodeBlocksProvider, MarkdownDocumentImagesProvider, StandardMarkdown } from "@asterism-app/ui/markdown";
 import { ReferenceAgentsProvider, ReferenceCard, ReferenceChip, ReferenceSkillsProvider, ResourceSource, useReferenceSessions } from "@asterism-app/ui/reference-chip";
 import { referenceKind } from "@asterism-app/ui/references";
 import { ResourceLocationActions, useResourceLocationActions } from "@asterism-app/ui/resource-location-actions";
@@ -219,7 +219,7 @@ const sdkUi = {
   DefaultToolHeader, DefaultToolBody, hasDefaultToolBody, ToolDetailsSwitcher, ToolScrollArea,
   isToolError, toolOutcomeLabels, toolOutcomeTone, ToolOutcomeNotice,
   Diff, CodeRows, CodeText, CodeSections, prepareCodeView, resolveCodeViewThemes,
-  JsonView, MarkdownCodeBlocksProvider, MarkdownDocumentImagesProvider, Markdown,
+  JsonView, MarkdownCodeBlocksProvider, MarkdownDocumentImagesProvider, Markdown, StandardMarkdown,
   referenceKind, useReferenceSessions, ReferenceSkillsProvider, ReferenceAgentsProvider, ReferenceChip, ReferenceCard, ResourceSource,
   useResourceLocationActions, ResourceLocationActions,
   Attachment, AttachmentMedia, AttachmentContent, AttachmentTitle, AttachmentDescription,
@@ -290,7 +290,7 @@ export {
   DefaultToolHeader, DefaultToolBody, hasDefaultToolBody, ToolDetailsSwitcher, ToolScrollArea,
   isToolError, toolOutcomeLabels, toolOutcomeTone, ToolOutcomeNotice,
   Diff, CodeRows, CodeText, CodeSections, prepareCodeView, resolveCodeViewThemes,
-  JsonView, MarkdownCodeBlocksProvider, MarkdownDocumentImagesProvider, Markdown,
+  JsonView, MarkdownCodeBlocksProvider, MarkdownDocumentImagesProvider, Markdown, StandardMarkdown,
   referenceKind, useReferenceSessions, ReferenceSkillsProvider, ReferenceAgentsProvider, ReferenceChip, ReferenceCard, ResourceSource,
   useResourceLocationActions, ResourceLocationActions,
   Attachment, AttachmentMedia, AttachmentContent, AttachmentTitle, AttachmentDescription,

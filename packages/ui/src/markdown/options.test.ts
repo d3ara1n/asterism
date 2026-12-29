@@ -1,6 +1,44 @@
-import { visit } from "comark/utils";
+import { textContent, visit } from "comark/utils";
 import { describe, expect, it } from "vitest";
-import { createMessageParser } from "./options";
+import { createMessageParser, parseStandardMarkdown } from "./options";
+
+describe("standard Markdown", () => {
+  it("keeps task checkboxes, tables and automatic web links", async () => {
+    const doc = await parseStandardMarkdown("- [x] Read\n\n| Source |\n| --- |\n| https://example.com/docs |");
+    const content: unknown[] = [];
+    visit(doc, node => Array.isArray(node), node => {
+      if (!Array.isArray(node)) return;
+      if (node[0] === "input") content.push(node[1].type);
+      if (node[0] === "td") content.push(textContent(node));
+      if (node[0] === "a") content.push(node[1].href);
+    });
+    expect(content).toEqual(["checkbox", "https://example.com/docs", "https://example.com/docs"]);
+  });
+
+  it("leaves components, attributes, HTML and unfinished emphasis literal", async () => {
+    const source = "::card{title=\"Sample\"}\n:badge[read]{.primary} <b>text</b>\n::\n\n**unfinished";
+    const { nodes } = await parseStandardMarkdown(source);
+    expect(nodes.map(node => textContent(node)).join("\n\n")).toBe(source);
+  });
+
+  it("keeps preview languages as code, including markup inside widget source", async () => {
+    const doc = await parseStandardMarkdown("```widget\n<p>hello</p>\n```\n```mermaid\ngraph LR\n```\n```math\nx^2\n```");
+    const code: string[] = [];
+    visit(doc, node => Array.isArray(node) && node[0] === "pre", node => { code.push(textContent(node)); });
+    expect(code).toEqual(["<p>hello</p>", "graph LR", "x^2"]);
+  });
+
+  it("preserves labels but removes workbench destinations alongside fragments and web images", async () => {
+    const doc = await parseStandardMarkdown("[file](resource:dir/a) ![capture](resource:dir/b.png) [up](#top) ![web](https://example.com/c.png)");
+    const links: unknown[] = [];
+    visit(doc, node => Array.isArray(node), node => {
+      if (!Array.isArray(node)) return;
+      if (node[0] === "a") links.push([textContent(node), node[1].href]);
+      if (node[0] === "img") links.push([node[1].alt, node[1].src]);
+    });
+    expect(links).toEqual([["file", undefined], ["capture", undefined], ["up", "#top"], ["web", "https://example.com/c.png"]]);
+  });
+});
 
 describe("Markdown components", () => {
   it("keeps completed steps grouped when another paragraph streams in", async () => {

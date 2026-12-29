@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { jsonSchema, type Json } from "./json.ts";
 import { contractReferenceSchema, presentationSchema } from "./presentation.ts";
-import { modelInputPartsSchema, type ModelInputPart } from "./model-input.ts";
+import { modelInputPartsSchema, type ModelInputPart, type ModelRequestPart } from "./model-input.ts";
 
 export const toolResourceSchema = z.strictObject({ id: z.string(), kind: z.string(), title: z.string() });
 /** Identity selected for this request; history display must not substitute the current resource or current implementation. */
@@ -51,7 +51,7 @@ export const toolOutcomeSchema = z.discriminatedUnion("kind", [
   "Only succeeded or partial tool results can carry files.");
 export type ToolOutcome = z.infer<typeof toolOutcomeSchema>;
 /** Tool feedback for model requests, separate from history-only reports. */
-export type ToolFeedback = ToolCompletion & ToolInvocationInfo & { model: ModelInputPart[] };
+export type ToolFeedback = ToolCompletion & ToolInvocationInfo & { model: ModelRequestPart[] };
 /** Content passed from a tool to the model: a string becomes one text part; file parts reference immutable content staged during execution or already owned by the object. */
 export type ToolModelOutput = string | ModelInputPart[];
 /** Projection used when a tool declares no toModel: strings are text, other decoded values are JSON text. */

@@ -29,14 +29,22 @@ function revealFragment(target: HTMLElement, root: Element) {
   }
 }
 
-export function MarkdownLink({ href, children, title, ...props }: AnchorProps) {
+export function MarkdownLink(props: AnchorProps) {
+  const { href, children } = props;
   const documentMode = useContext(MarkdownDocumentContext);
-  const streaming = useContext(MarkdownStreamingContext);
   const standalone = useContext(MarkdownStandaloneContext);
   const kind = href && referenceKind(href);
   if ((documentMode || standalone) && kind) return <span>{children}</span>;
   // Comark's file browser delegates panel selection to the document click handler.
-  if (href?.startsWith("#") && "data-file" in props) return <a {...props} href={href} title={title}>{children}</a>;
+  if (href?.startsWith("#") && "data-file" in props) return <a {...props} />;
+  if (href && (kind === "resource" || kind === "agent")) return <ResourceReference href={href}>{children}</ResourceReference>;
+  if (href && kind) return <ReferenceChip appearance="link" href={href} openable={kind !== "model"}>{children}</ReferenceChip>;
+  return <StandardLink {...props} />;
+}
+
+export function StandardLink({ href, children, title, ...props }: AnchorProps) {
+  const streaming = useContext(MarkdownStreamingContext);
+  const standalone = useContext(MarkdownStandaloneContext);
   if (href?.startsWith("#")) return <TooltipHint content={title}><a {...props} href={href} onAuxClick={event => event.preventDefault()} onClick={event => {
     event.preventDefault();
     const root = event.currentTarget.closest("[data-markdown-root]");
@@ -50,8 +58,6 @@ export function MarkdownLink({ href, children, title, ...props }: AnchorProps) {
       break;
     }
   }}>{children}</a></TooltipHint>;
-  if (href && (kind === "resource" || kind === "agent")) return <ResourceReference href={href}>{children}</ResourceReference>;
-  if (href && kind) return <ReferenceChip appearance="link" href={href} openable={kind !== "model"}>{children}</ReferenceChip>;
   const url = href ? externalWebUrl(href) : null;
   if (!url) return <span>{children}</span>;
   const hint = <>{title && title !== url && <>{title}{"\n"}</>}<bdi dir="ltr" translate="no">{url}</bdi></>;

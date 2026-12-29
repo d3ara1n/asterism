@@ -1302,6 +1302,8 @@ export type MarkdownCodeBlockRenderer = ComponentType<MarkdownCodeBlockProps>;
 export type MarkdownCodeBlocks = Readonly<Record<string, MarkdownCodeBlockRenderer>>;
 export const MarkdownCodeBlocksProvider: Provider<MarkdownCodeBlocks | null> = hostUi("MarkdownCodeBlocksProvider");
 export const Markdown: UiComponent<{ children: string; streaming?: boolean; document?: boolean }> = hostUi("Markdown");
+/** Static Markdown with web links, local fragments and web images, without workbench references or custom blocks. */
+export const StandardMarkdown: UiComponent<{ children: string }> = hostUi("StandardMarkdown");
 
 export type ReferenceKind = "skill" | "resource" | "model" | "agent" | "session";
 /** Non-archived workspace sessions available to user-facing reference pickers. */

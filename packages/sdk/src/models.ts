@@ -3,7 +3,7 @@ import type { LanguageModelProtocolId } from "./model-provider.ts";
 import type { ModelTarget } from "./model-selection.ts";
 import type { Json } from "./json.ts";
 import type { LanguageModelInfo } from "./model-catalog.ts";
-import type { ModelInputPart } from "./model-input.ts";
+import type { ModelRequestPart } from "./model-input.ts";
 import type { ContentReader } from "./content-runtime.ts";
 import type { ToolFeedback, ToolOutcome, ToolInvocationInfo, ToolResult } from "./tool-result.ts";
 import type { RequestTiming } from "./model-records.ts";
@@ -33,7 +33,7 @@ export type ModelPart =
   | { kind: "text"; text: string; continuation: Json }
   | { kind: "toolcall"; callId: string; name: string; input: ToolCallInput; continuation: Json };
 export type ModelItem =
-  | { kind: "input" | "context"; parts: readonly ModelInputPart[] }
+  | { kind: "input" | "context"; parts: readonly ModelRequestPart[] }
   // scope and adapter (the producing protocol's continuation format) constrain native data; they do not gate public content in cross-model requests.
   | { kind: "output"; parts: ModelPart[]; scope: string; adapter: string }
   | { kind: "result"; callId: string; name: string; outcome: ToolFeedback };

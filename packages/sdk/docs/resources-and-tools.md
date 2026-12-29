@@ -48,6 +48,8 @@ Use a preparer to accept, replace, or reject an action. Use a transformer when a
 
 Each `open` returns a pair for one request. `outbound` receives a private copy of the system prompt, resolved messages (including file bytes and tool results), and tool declarations. `inbound` transforms the provider event stream before local preview, recording, and tool execution. For reversible aliases, keep the mapping in this pair; handle split deltas as well as the completed tool input. Preserve event identities and provider continuations unless your transformation specifically owns their representation. Forward the finish event without changing its reason and drain the provider stream. The host uses the original provider measurements even if an inbound stage rebuilds the event. Propagate cancellation, iterator closure, and upstream errors.
 
+A request text part with `fileLabel: true` labels the file immediately after it. When moving or removing a file, keep its label with it. Ordinary text belongs to the message even when it resembles a label. This association exists only in the request, not in stored tool outcomes.
+
 Pairs compose in plugin and contribution order outbound, and in reverse order inbound. Throw if a transformation cannot be completed: the host fails the exchange rather than using untransformed content. An inbound failure does not undo a request already sent or retract previously delivered events.
 
 ## Choose the boundary that owns the representation
