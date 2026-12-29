@@ -25,7 +25,9 @@ If a component library imports `radix-ui`, declare `radix-ui` as a peer of your 
 
 Use `devDependencies` for private libraries bundled into the browser output. Backend imports normally stay external: put packages that Node must resolve at runtime in `dependencies`. This preserves native binaries, package-relative files and conditional exports.
 
-For self-contained JavaScript helpers, list their package names in `asterism.build.bundleRuntime` and declare them in `devDependencies`. The list applies to all backend entries, including storage and public modules. It is explicit, not recursive: imports of unlisted packages remain external and require a runtime or peer declaration. Keep shared peers, public packages, native modules, dynamic file lookups and code relying on package-local resolution out of this list. Verify the packed output without the authoring workspace.
+For self-contained JavaScript helpers, list their package names in `asterism.build.bundleRuntime` and declare them in `devDependencies`. The list applies to all backend entries, including storage and public modules. It is explicit, not recursive: imports of unlisted packages remain external and require a runtime or peer declaration.
+
+Bundled CommonJS helpers can `require` Node built-ins and shared peers. Node resolves external requests from the emitted backend chunk, not the helper's original package directory. Keep shared peers, public packages, native modules, dynamic file lookups and code relying on package-local resolution out of the bundle list. Verify the packed output without the authoring workspace.
 
 ## Deliver and verify the same package
 

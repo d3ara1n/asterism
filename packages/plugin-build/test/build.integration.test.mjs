@@ -138,22 +138,38 @@ test('renderer CommonJS dependencies consume host and provider ESM values withou
   } finally { hooks.deregister(); }
 });
 
-test('a bundled private helper works without devDependencies and still imports the shared peer', async t => {
+test('bundled ESM and CommonJS helpers load builtins and shared peers without devDependencies', async t => {
   const root = await fixture(t);
-  const config = { runtime: 'entry.ts', bundleRuntime: ['helper'] };
+  const config = { runtime: 'entry.ts', storage: 'storage.ts', bundleRuntime: ['helper'] };
   const metadata = { devDependencies: { helper: '*' }, peerDependencies: { '@fixture/api': '*' } };
   await manifest(root, 'fixture.bundle', config, metadata);
-  await put(root, 'entry.ts', 'export { token } from "helper";');
+  await put(root, 'entry.ts', `
+    import { createRequire } from "node:module";
+    const require = createRequire(import.meta.url);
+    export const readFile = require("fs").readFile;
+    export { token } from "helper";
+    export { default as common } from "helper/common.cjs";
+  `);
+  await put(root, 'storage.ts', 'export { default as common } from "helper/common.cjs";');
   await put(root, 'node_modules/helper/package.json', JSON.stringify({ name: 'helper', type: 'module', main: 'index.js' }));
   await put(root, 'node_modules/helper/index.js', 'export { token } from "@fixture/api";');
+  await put(root, 'node_modules/helper/common.cjs', `
+    exports.readFile = require("fs").readFile;
+    exports.token = require("@fixture/api/contracts").token;
+  `);
   const result = await buildPlugin({ root });
   await rm(join(root, 'node_modules'), { recursive: true });
   await put(root, 'shared.mjs', 'export const token = {};');
   const shared = pathToFileURL(await realpath(join(root, 'shared.mjs'))).href;
-  const hooks = hooksFor({ '@fixture/api': shared });
+  const hooks = hooksFor({ '@fixture/api': shared, '@fixture/api/contracts': shared });
   try {
-    assert.deepEqual(result.artifact.imports.runtime, ['@fixture/api']);
-    assert.equal((await load(result, result.artifact.runtime)).token, (await import(shared)).token);
+    assert.deepEqual(result.artifact.imports.runtime, ['@fixture/api', '@fixture/api/contracts']);
+    const runtime = await load(result, result.artifact.runtime);
+    const storage = await load(result, result.artifact.storage);
+    assert.equal(runtime.token, (await import(shared)).token);
+    assert.equal(runtime.common.token, runtime.token);
+    assert.equal(runtime.common.readFile, runtime.readFile);
+    assert.equal(storage.common, runtime.common);
   } finally { hooks.deregister(); }
   await manifest(root, 'fixture.bundle', { ...config, bundleRuntime: ['@fixture/api'] }, metadata);
   await assert.rejects(buildPlugin({ root }), /Only private build-time packages/);

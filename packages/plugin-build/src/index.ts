@@ -94,6 +94,8 @@ export async function buildPlugin({ root: requestedRoot }: BuildPluginOptions): 
         absWorkingDir: root, entryPoints: runtimeInput, outdir: join(temporary, "backend"),
         // Installed packages stay external: Node resolves them from this package, with their own conditions and files.
         bundle: true, splitting: true, packages: bundled.size ? "bundle" : "external", format: "esm", platform: "node", target: "node22",
+        // esbuild reserves `require` and may put its CommonJS bridge in a shared chunk. Keep Node's resolver local to each chunk.
+        banner: bundled.size ? { js: 'import { createRequire as __asterismCreateRequire } from "node:module"; const require = __asterismCreateRequire(import.meta.url);' } : undefined,
         outExtension: { ".js": ".mjs" }, entryNames: "[name]", chunkNames: "chunks/[name]-[hash]",
         metafile: true, sourcemap: false, logLevel: "silent", jsx: "automatic",
         plugins: [{ name: "asterism-runtime-packages", setup(build) {
