@@ -142,7 +142,7 @@ it("counts repeated files at each position and evicts a prefix across input and 
   expect(messages).toMatchObject([
     { parts: [{ text: expect.stringContaining('<removed-attachment record="5" part="1"') }, text, { text: expect.stringContaining('filename="a&amp;&quot;b.pdf"') },
       { text: expect.stringMatching(/^<attachment record="5" part="4" [^>]*\/>$/) }, image] },
-    { outcome: { model: [{ text: expect.stringContaining('record="8" part="1"') }, image, { text: expect.stringContaining("not configured") }] } },
+    { outcome: { model: [{ fileLabel: true, text: expect.stringContaining('record="8" part="1"') }, image, { text: expect.stringContaining("not configured") }] } },
   ]);
   expect(removed).toEqual(expect.arrayContaining([{ record: 5, part: 1, attachment: small }, { record: 5, part: 3, attachment: pdf }]));
   expect(removed).toHaveLength(2);

@@ -14,7 +14,7 @@ function messages(request: ProtocolRequest): Body[] {
   const fields = reasoningFields(request.compatibility);
   const output: Body[] = [];
   const move = settings.has("toolFilesAsUserMessage");
-  const attachments: Extract<ResolvedInputPart, { kind: "file" }>[] = [];
+  const attachments: ResolvedInputPart[] = [];
   const user = (parts: readonly ResolvedInputPart[]) => ({
     role: "user", content: parts.length === 1 && parts[0]?.kind === "text" ? parts[0].text : chatParts(parts, true),
   });
@@ -45,11 +45,14 @@ function messages(request: ProtocolRequest): Body[] {
       let content: unknown;
       if (files.length && !move) content = chatParts(item.parts);
       else {
-        const text = item.parts.flatMap(part => part.kind === "text" ? [part.text] : []).join("\n");
+        const lines: string[] = [];
+        for (const [index, part] of item.parts.entries()) {
+          if (part.kind === "file" || (part.fileLabel && item.parts[index + 1]?.kind === "file")) attachments.push(part);
+          else lines.push(part.text);
+        }
         const notice = files.length ? `[${files.length} file(s) attached in the following user message: ${files.map(file => file.filename ?? file.mediaType).join(", ")}]` : "";
-        const value = [text, notice].filter(Boolean).join("\n");
+        const value = [lines.join("\n"), notice].filter(Boolean).join("\n");
         content = item.error ? JSON.stringify({ error: value }) : value;
-        if (move) attachments.push(...files);
       }
       output.push({ role: "tool", tool_call_id: item.callId, content });
     }

@@ -1,4 +1,4 @@
-import { modelInputPartsSchema, type ContentRef, type ModelInputPart, type ModelItem } from "@asterism-app/sdk/contracts";
+import { modelRequestPartsSchema, type ContentRef, type ModelRequestPart, type ModelItem } from "@asterism-app/sdk/contracts";
 import type { ContentReader } from "@asterism-app/sdk/runtime";
 import { ModelFailure, type ResolvedInputPart, type ResolvedModelItem } from "./contract.ts";
 
@@ -7,14 +7,14 @@ export interface ModelContent {
   close(): Promise<void>;
 }
 /** User input, context, and tool results share text | file parts. */
-function itemParts(item: ModelItem): readonly ModelInputPart[] | null {
+function itemParts(item: ModelItem): readonly ModelRequestPart[] | null {
   return item.kind === "input" || item.kind === "context" ? item.parts : item.kind === "result" ? item.outcome.model : null;
 }
 export function inputReferences(messages: readonly ModelItem[]): ContentRef[] {
   return messages.flatMap(item => {
     const raw = itemParts(item);
     if (!raw) return [];
-    const parsed = modelInputPartsSchema.safeParse(raw);
+    const parsed = modelRequestPartsSchema.safeParse(raw);
     if (!parsed.success) throw new ModelFailure("invalid_input", "The model input parts are invalid.");
     return parsed.data.flatMap(part => part.kind === "file" ? [part.file] : []);
   });

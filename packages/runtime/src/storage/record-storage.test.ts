@@ -405,12 +405,22 @@ it("resolves v9 recall positions in session order, counting neither sender marku
     ref: { source: { sessionId: session, id: "dir", kind: "asterism.builtin/directory" }, locator: { path: "a.png" } } };
   add(tree, session, { sender: { kind: "agent" }, parts: [attachment, { kind: "text", text: "Repeat" }, attachment] },
     `${builtin}/agent.input-message`, builtin);
-  const input = (ref: string) => ({ kind: "toolcall", name: "context_recall", input: { kind: "structured", value: { ref } } });
+  const implementation = { id: `${builtin}/agent.attachment-recall` };
+  const input = (ref: string) => ({ kind: "toolcall", name: "context_recall", invocation: { implementation },
+    input: { kind: "structured", value: { ref } } });
   const recall = add(tree, session, { input: input("A2.6"), output: {
-    kind: "succeeded", data: { ref: "A2.6", attachment },
+    kind: "succeeded", implementation, data: { ref: "A2.6", attachment },
     model: [{ kind: "text", text: '<recalled-attachment ref="A2.6"/>' }, attachment],
   } }, `${builtin}/agent.tool-execution`, builtin);
   const pending = add(tree, session, { type: "block", block: input("A3.2") }, `${builtin}/agent.execution`, builtin);
+  const rejected = add(tree, session, {
+    input: { ...input("A2.6"), input: { kind: "structured", value: { ref: "A2.6", extra: attachment.file } } },
+    output: { kind: "rejected", data: null, error: { code: "invalid_arguments", message: "Unexpected extra field." },
+      model: [{ kind: "text", text: "Unexpected extra field." }] },
+  }, `${builtin}/agent.tool-execution`, builtin);
+  const unrelated = add(tree, session, { type: "block", block: {
+    ...input("A2.6"), invocation: { implementation: { id: "other/recall" } },
+  } }, `${builtin}/agent.execution`, builtin);
   db.close();
 
   expect(await prepare(root, agentToolHistoryStorage, builtin)).toEqual({ ok: true, plugins: [] });
@@ -423,5 +433,7 @@ it("resolves v9 recall positions in session order, counting neither sender marku
         model: [{ text: '<recalled-attachment record="2" part="3"/>' }, attachment] },
     });
     expect(view.node(session, pending.id)?.data).toMatchObject({ block: { input: { value: { record: 3, part: 2 } } } });
+    expect(view.node(session, rejected.id)?.data).toEqual(rejected.data);
+    expect(view.node(session, unrelated.id)?.data).toEqual(unrelated.data);
   } finally { prepared.close(); }
 });

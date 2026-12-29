@@ -875,6 +875,28 @@ describe("Explicit compatibility and target projection", () => {
     ]);
   });
 
+  it("Chat moves labels with their files across a tool batch without moving ordinary tool text", async () => {
+    const current = chatToolFiles();
+    current.settings.provider.compatibility = [{ id: "toolFilesAsUserMessage" }];
+    for (const [index, item] of current.messages.filter(item => item.kind === "result").entries()) {
+      item.parts = [
+        { kind: "text", text: `Report ${index}` },
+        { kind: "text", text: `Figure ${index}`, fileLabel: true },
+        { kind: "file", data: Uint8Array.of(index), mediaType: "image/png", filename: "same.png" },
+      ];
+    }
+    const { messages } = await request(current);
+    expect((messages as unknown[]).slice(-4, -1)).toMatchObject([
+      { role: "tool", content: "Report 0\n[1 file(s) attached in the following user message: same.png]" },
+      { role: "tool", content: "Report 1\n[1 file(s) attached in the following user message: same.png]" },
+      { role: "user", content: [
+        { type: "text" },
+        { type: "text", text: "Figure 0" }, { type: "image_url", image_url: { url: "data:image/png;base64,AA==" } },
+        { type: "text", text: "Figure 1" }, { type: "image_url", image_url: { url: "data:image/png;base64,AQ==" } },
+      ] },
+    ]);
+  });
+
   it("Chat sends a standalone generic user file rather than a placeholder or an error", async () => {
     const current = input("openai-chat");
     current.messages.push({ kind: "input", parts: [{ kind: "file", filename: "report.csv", mediaType: "text/csv", data: Uint8Array.of(42) }] });

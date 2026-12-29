@@ -42,7 +42,7 @@ export function projectInputMessage(message: { sender: AgentMessageSender; parts
   const { sender } = message;
   const parts = message.parts.flatMap((part, index) => {
     const projected = inputPartToModel(part);
-    for (const item of projected) origins?.push(item === part ? index : null);
+    for (const item of projected) origins?.push(item.kind === part.kind ? index : null);
     return projected;
   });
   if (sender.kind === "user") return { kind: "input", parts };

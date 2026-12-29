@@ -118,7 +118,7 @@ export function createAttachmentProjection(root: string, log?: Pick<PluginContex
         if (part.kind !== "file") continue;
         const position = positions?.[j];
         parts[j] = await projectFile(part, toolResult, position);
-        if (parts[j].kind === "file" && position) parts.splice(j, 0, attachmentEnvelope(part, position));
+        if (parts[j].kind === "file" && position) parts.splice(j, 0, { ...attachmentEnvelope(part, position), fileLabel: true });
       }
       messages[i] = toolResult ? { ...item, outcome: { ...item.outcome, model: parts } } : { ...item, parts };
     }
