@@ -755,24 +755,6 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
   box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 6%, transparent);
   transition: border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
 }
-   so borders, corners, and typography stay crisp in screen pixels. Three density tiers degrade by container size:
-   expanded overview (icon badge + wrapped title + kind), compact row (icon + title), and icon-only silhouette. */
-.card-overview-frame {
-  container: card-overview / size;
-  width: calc(100% * var(--overview-zoom));
-  height: calc(100% * var(--overview-zoom));
-  scale: calc(1 / var(--overview-zoom));
-  display: flex;
-  flex-shrink: 0;
-  padding: clamp(2px, 3cqmin, 4px);
-  border: 1px solid var(--border);
-  border-radius: clamp(4px, 14cqmin, var(--radius-xl));
-  corner-shape: var(--corner-shape);
-  background: var(--card-shell);
-  color: var(--card-foreground);
-  box-shadow: 0 1px 2px color-mix(in oklab, var(--foreground) 6%, transparent);
-  transition: border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
-}
 [data-mode="dark"] .card-overview-frame {
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
 }
