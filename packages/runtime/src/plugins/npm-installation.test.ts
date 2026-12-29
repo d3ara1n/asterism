@@ -45,14 +45,22 @@ test("a superseded preview and a closed installer release their unselected plans
   await manager.settled();
   const plans = () => readdirSync(join(root, "installations"));
   const first = plans()[0]!;
+  const obsolete = manager.snapshot()!.id;
   manager.preview("test-plugin");
   await manager.settled();
+  manager.discard(obsolete);
+  expect(manager.snapshot()?.phase).toBe("preview");
+  expect(plans()).toHaveLength(1);
   expect(plans()).not.toContain(first);
+  manager.discard(manager.snapshot()!.id);
+  expect(plans()).toEqual([]);
+  manager.preview("test-plugin");
+  await manager.settled();
   await manager.close();
   expect(plans()).toEqual([]);
 });
 test("resolved preview requires the exact dependency written by pnpm and its integrity", () => {
-  expect(resolvedPreview(JSON.stringify({ dependencies: { "@team/plugin": "1.10.0" } }), "packages:\n  '@team/plugin@1.10.0':\n    resolution:\n      integrity: sha512-expected\n", "@team/plugin")).toEqual({ name: "@team/plugin", version: "1.10.0", description: null, integrity: "sha512-expected" });
+  expect(resolvedPreview(JSON.stringify({ dependencies: { "@team/plugin": "1.10.0" } }), "packages:\n  '@team/plugin@1.10.0':\n    resolution:\n      integrity: sha512-expected\n", "@team/plugin")).toEqual({ name: "@team/plugin", version: "1.10.0", integrity: "sha512-expected" });
   expect(() => resolvedPreview(JSON.stringify({ dependencies: { "test-plugin": "^1.0.0" } }), "packages: {}", "test-plugin")).toThrow();
   const manager = new NpmInstallations({ npmRoot: temporary(), publish() {} });
   for (const spec of ["--registry=private", "./plugin", "test-plugin@1.0.0", "@team/plugin@next", "test-plugin@^1"])
@@ -128,6 +136,8 @@ test("cancellation waits for owned work to settle before removing staging files"
   const finished = new Promise<void>(resolve => { finish = resolve; });
   const { manager, selections } = fixture(async (_args, cwd, signal) => { directory = cwd; started(); await finished; signal.throwIfAborted(); return ok; });
   await manager.settled(); const id = manager.snapshot()!.id; manager.install(id); await ready;
+  manager.discard(id);
+  expect(manager.snapshot()?.phase).toBe("installing");
   manager.cancel(id); expect(manager.snapshot()?.phase).toBe("cancelling"); expect(existsSync(directory)).toBe(true);
   finish(); await manager.settled(); expect(manager.snapshot()?.phase).toBe("cancelled"); expect(existsSync(directory)).toBe(false); expect(selections).toEqual([]);
 });

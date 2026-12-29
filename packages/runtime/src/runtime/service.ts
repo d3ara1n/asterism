@@ -123,6 +123,7 @@ export class ApplicationService {
         this.npm.preview(command.name, target, command.listingId);
       } else if (command.type === "plugin.npm.install") this.npm.install(command.operationId);
       else if (command.type === "plugin.npm.approve") this.npm.approve(command.operationId, command.packages);
+      else if (command.type === "plugin.npm.discard") this.npm.discard(command.operationId);
       else if (command.type === "plugin.npm.cancel") this.npm.cancel(command.operationId);
       else if (command.type === "plugin.add") this.list.add({ source: { kind: "path", path: command.path } }, this.npmRoot);
       else if (command.type === "plugin.restore") this.restore(command.source);

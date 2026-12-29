@@ -1,4 +1,5 @@
-import { createContext, Fragment, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useInView } from "motion/react";
 import {
   ArrowUpCircle, ChevronDown, FolderOpen, FolderPlus,
   Package, Plus, Puzzle, RefreshCw, RotateCw, Search, ShieldAlert, Trash2, Undo2,
@@ -35,18 +36,16 @@ import { useI18n } from "../../shared/i18n";
 import { toast } from "../../shared/toast";
 import { host, hostCapabilities } from "../../host";
 import { IslandPanel, panelIslandWidth } from "../../shared/weave/IslandPanel";
-import { useCloseGuard, useIsland, useIslandCancel, useIslandOpen } from "../../shared/weave/Weave";
+import { useCloseGuard, useIsland, useIslandCancel, useIslandStrip } from "../../shared/weave/Weave";
 import { Row, Section } from "@asterism-app/ui/settings-layout";
 import { SurfacePanel } from "@asterism-app/ui/surface-panel";
 import { localized, packageActions } from "./catalog";
 import { useMarketplace, usePackageDetail } from "./marketplace-context";
 import { marketplaceDetailWidth, NpmPackageDocumentation } from "./MarketplaceDetail";
-import { backgroundInstall, filterCounts, installAction, matchesFilter, matchesQuery, pluginView, type PluginFilter, type PluginView } from "./model";
+import { backgroundInstall, documentationName, filterCounts, installAction, matchesFilter, matchesQuery, pluginView, type PluginFilter, type PluginView } from "./model";
 import { changes, conditions, TechnicalDetails, originLabels, PluginArtwork, pluginDiagnostics, PluginIcon, selectedVersion, useRestart } from "./parts";
 import { PluginRegion } from "./scope";
 
-const pendingPhases = new Set<NpmOperation["phase"]>(["inspecting", "installing", "awaiting-approval", "cancelling"]);
-const activePhases = new Set<NpmOperation["phase"]>(["inspecting", "installing", "cancelling"]);
 const installLabels = {
   inspecting: messages.inspecting, installing: messages.installing, "awaiting-approval": messages.buildApproval, cancelling: messages.cancelling,
 };
@@ -59,48 +58,49 @@ function usePlugins(active: boolean) {
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const execute = useCallback(async (command: Command): Promise<UiText | null> => {
+  const execute = useCallback(async (command: Command): Promise<{ snapshot: AppSnapshot | null; error: UiText | null }> => {
     try {
       const result = await runtime.execute(command);
-      if (!result.ok) return errorDisplay(result.error);
+      if (!result.ok) return { snapshot: null, error: errorDisplay(result.error) };
       setSnapshot(result.snapshot);
-      return null;
-    } catch { return messages.operationFailed; }
+      return { snapshot: result.snapshot, error: null };
+    } catch { return { snapshot: null, error: messages.operationFailed }; }
   }, []);
-  /** Resolves to the failure for the calling entry, or null after success; a call while another is running is ignored. */
-  const run = useCallback(async (command: Command): Promise<UiText | null> => {
-    if (pending.current) return null;
+  const submit = useCallback(async (command: Command) => {
+    if (pending.current) return { snapshot: null, error: null };
     pending.current = true; setBusy(true);
     try { return await execute(command); }
     finally { pending.current = false; setBusy(false); }
   }, [execute]);
+  const run = useCallback(async (command: Command) => (await submit(command)).error, [submit]);
+  // Releasing a candidate must not be skipped when another command is pending.
+  const discard = async (operationId: string) => (await execute({ type: "plugin.npm.discard", operationId })).error;
   /** Serializes immediate optimistic writes in order so rapid toggles are not dropped while another write is in flight. */
   const commit = useCallback((command: Command): Promise<UiText | null> => {
-    const task = queue.current.then(() => execute(command));
+    const task = queue.current.then(async () => (await execute(command)).error);
     queue.current = task.catch(() => {});
     return task;
   }, [execute]);
   const read = useCallback(async () => { setReadError(await run({ type: "workspace.read" })); }, [run]);
   const operation = snapshot?.npmOperation ?? null;
   const [seenFailure, setSeenFailure] = useState<string | null>(null);
-  const polling = operation !== null && activePhases.has(operation.phase);
+  const phase = operation?.phase;
+  const progress = phase === "inspecting" || phase === "installing" || phase === "cancelling" ? phase : null;
+  const npmPending = progress !== null || phase === "awaiting-approval";
   useEffect(() => {
-    if (!active || !polling) return;
+    if (!active || !progress || readError !== null) return;
     let disposed = false;
-    let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
       try {
         const result = await runtime.execute({ type: "workspace.read" });
         if (disposed) return;
         if (!result.ok) { setReadError(errorDisplay(result.error)); return; }
         setSnapshot(result.snapshot);
-        const next = result.snapshot.npmOperation;
-        if (next && activePhases.has(next.phase)) timer = setTimeout(() => { void poll(); }, 350);
       } catch { if (!disposed) setReadError(messages.operationFailed); }
     };
-    timer = setTimeout(() => { void poll(); }, 350);
+    const timer = setTimeout(() => { void poll(); }, 350);
     return () => { disposed = true; clearTimeout(timer); };
-  }, [active, polling, operation?.id]);
+  }, [active, progress, readError, snapshot]);
   useEffect(() => { if (active) void read(); }, [active, read]);
   const add = async (): Promise<UiText | null> => {
     try {
@@ -108,7 +108,8 @@ function usePlugins(active: boolean) {
       return path ? await run({ type: "plugin.add", path }) : null;
     } catch { return messages.operationFailed; }
   };
-  return { operation, seenFailure, setSeenFailure, npmPending: operation !== null && pendingPhases.has(operation.phase), list: snapshot?.plugins ?? [], loaded: snapshot !== null, restartRequired: snapshot?.restartRequired ?? false, busy, readError, run, commit, read, add };
+  return { operation, progress, seenFailure, setSeenFailure, npmPending, list: snapshot?.plugins ?? [], loaded: snapshot !== null,
+    restartRequired: snapshot?.restartRequired ?? false, busy, readError, submit, run, discard, commit, read, add };
 }
 export type PluginManager = ReturnType<typeof usePlugins>;
 
@@ -133,19 +134,28 @@ const installerKey = "plugins:installer";
 export function usePluginIslands() {
   const island = useIsland();
   const manager = usePluginManager();
+  const marketplace = useMarketplace();
   const i18n = useI18n();
-  const installer = (origin: HTMLElement | null) => island.open({
+  const installer = (operationId: string, origin: HTMLElement | null) => island.open({
     key: installerKey,
     label: messages.installNpm,
     width: panelIslandWidth,
     origin,
-    render: () => <NpmInstallerPanel />,
-  });
+    render: navigation => <NpmInstallerPanel operationId={navigation?.target} />,
+  }, { navigation: operationId });
+  const review = async (target: InstallTarget, origin: HTMLElement | null) => {
+    const result = await manager.submit({ type: "plugin.npm.preview", name: target.name, targetSource: target.source, listingId: target.listingId });
+    const id = result.snapshot?.npmOperation?.id;
+    if (!id) return { islandId: null, error: result.error ?? messages.operationFailed };
+    const opened = await installer(id, origin).catch(() => null);
+    if (!opened) return { islandId: null, error: await manager.discard(id) ?? messages.operationFailed };
+    return { islandId: opened.id, error: null };
+  };
   return {
     island,
     detail: (entry: PluginEntry, origin?: HTMLElement | null) => {
       const identity = entryIdentity(entry);
-      const width = entry.origin.kind === "npm" ? marketplaceDetailWidth : panelIslandWidth;
+      const width = documentationName(entry, marketplace.byId) ? marketplaceDetailWidth : panelIslandWidth;
       return island.open({
         key: detailKey(identity),
         label: messages.details,
@@ -155,11 +165,11 @@ export function usePluginIslands() {
       });
     },
     installer,
+    review,
     preview: async (target: InstallTarget, origin: HTMLElement | null, onResult?: (error: UiText | null) => void) => {
-      const error = await manager.run({ type: "plugin.npm.preview", name: target.name, targetSource: target.source, listingId: target.listingId });
+      const { error } = await review(target, origin);
       if (onResult) onResult(error);
       else if (error) toast.error(i18n.text(error));
-      if (!error) await installer(origin);
     },
   };
 }
@@ -173,21 +183,22 @@ export function PluginFeedback() {
   const islands = usePluginIslands();
   const changeCount = manager.list.filter(entry => pluginView(entry, renderers).change).length;
   const operation = manager.operation;
-  const open = useIslandOpen(installerKey);
-  const background = backgroundInstall(operation, open);
-  const failed = !open && operation?.phase === "failed" && manager.seenFailure !== operation.id;
+  const strip = useIslandStrip();
+  const panelId = useSyncExternalStore(strip.subscribe, () => strip.findByKey(installerKey)?.navigation?.target);
+  const background = backgroundInstall(operation, panelId, manager.seenFailure);
+  const failed = background === "failed";
   return <>
     {manager.restartRequired && <RestartBanner count={changeCount} />}
     {manager.readError && <Alert variant="destructive"><AlertDescription className="flex items-center justify-between gap-2">{i18n.text(manager.readError)}
       <Button variant="outline" size="sm" disabled={manager.busy} onClick={() => { void manager.read(); }}><RefreshCw />{i18n.text(messages.retry)}</Button>
     </AlertDescription></Alert>}
-    {operation && (background || failed) && <div className="surface bg-card-shell p-1">
+    {operation && background && <div className="surface bg-card-shell p-1">
       <ItemGroup className="surface-inset rounded-inset">
         <ListRow opens fullTitle={operation.name} media={<StatusIcon tone={failed ? "error" : background === "awaiting-approval" ? "warning" : "progress"} className="size-4" />}
           title={<span className="block truncate font-mono" translate="no">{operation.name}</span>}
-          description={i18n.text(background ? installLabels[background] : operation.preview ? messages.installFailed : messages.lookupFailed)}
+          description={i18n.text(failed ? operation.preview ? messages.installFailed : messages.lookupFailed : installLabels[background])}
           actions={failed && <Button variant="ghost" size="xs" onClick={() => manager.setSeenFailure(operation.id)}>{i18n.text(commonMessages.close)}</Button>}
-          onOpen={origin => { void islands.installer(origin); }} />
+          onOpen={origin => { void islands.installer(operation.id, origin); }} />
       </ItemGroup>
     </div>}
   </>;
@@ -282,7 +293,8 @@ function AddPluginMenu({ onError }: { onError(error: UiText | null): void }) {
   const { npmPending } = manager;
   const islands = usePluginIslands();
   const [adding, setAdding] = useState(false);
-  const reviewOnClose = useRef(false);
+  const strip = useIslandStrip();
+  const reviewOnClose = useRef<string | null>(null);
   const [name, setName] = useState("");
   const id = useId();
   const option = (title: UiMessage, hint: UiMessage) => <span className="flex min-w-0 flex-col">
@@ -301,16 +313,15 @@ function AddPluginMenu({ onError }: { onError(error: UiText | null): void }) {
     <FormDialog open={adding} size="compact" title={messages.installNpm} action={messages.inspectPackage}
       disabled={!name.trim() || npmPending || manager.busy} onClose={() => setAdding(false)}
       onRestoreFocus={() => {
-        if (reviewOnClose.current) void islands.installer(trigger.current);
+        if (reviewOnClose.current) strip.focus(reviewOnClose.current);
         else trigger.current?.focus({ preventScroll: true });
-        reviewOnClose.current = false;
+        reviewOnClose.current = null;
       }}
       onSubmit={async () => {
         const selected = manager.list.find(item => item.selection && item.origin.kind === "npm" && item.origin.name === name.trim());
-        const error = await manager.run({ type: "plugin.npm.preview", name: name.trim(), targetSource: selected?.source });
-        if (error) return error;
-        reviewOnClose.current = true;
-        return true;
+        const { islandId, error } = await islands.review({ name: name.trim(), source: selected?.source }, trigger.current);
+        reviewOnClose.current = islandId;
+        return error ?? true;
       }}>
       <Field>
         <FieldLabel htmlFor={id}>{i18n.text(messages.packageSpec)}</FieldLabel>
@@ -396,7 +407,8 @@ function PluginDetailPanel({ identity }: { identity: string }) {
 
   const npmName = entry?.origin.kind === "npm" ? entry.origin.name : null;
   const catalogListing = npmName ? marketplace.byName.get(npmName) : entry?.id ? marketplace.byId.get(entry.id) : undefined;
-  const npmDetail = usePackageDetail(npmName);
+  const docsName = documentationName(entry, marketplace.byId);
+  const npmDetail = usePackageDetail(docsName);
 
   if (!entry) return <IslandPanel title={i18n.text(messages.details)}>
     <p className="type-caption" role="status">{i18n.text(messages.gone)}</p>
@@ -442,7 +454,7 @@ function PluginDetailPanel({ identity }: { identity: string }) {
   const reinstall = canInstall && <Button variant="outline" size="sm" disabled={manager.busy || npmPending}
     onClick={event => openUpdate(event.currentTarget)}><RotateCw />{i18n.text(messages.reinstall)}</Button>;
   const action = <div className="flex items-center gap-1.5">
-    {npmName && <IconButton size="icon-sm" label={i18n.text(messages.refreshDetails)} disabled={npmDetail.loading || npmDetail.refreshing}
+    {docsName && <IconButton size="icon-sm" label={i18n.text(messages.refreshDetails)} disabled={npmDetail.loading || npmDetail.refreshing}
       onClick={npmDetail.refresh}>
       {npmDetail.refreshing ? <Spinner /> : <RefreshCw />}
     </IconButton>}
@@ -513,16 +525,15 @@ function PluginDetailPanel({ identity }: { identity: string }) {
         {entry.id && <><dt className="type-label">{i18n.text(messages.pluginId)}</dt><dd className="type-caption font-mono select-text wrap-anywhere" translate="no">{entry.id}</dd></>}
       </dl>}
 
-      {/* Embedded README & version history for npm-managed plugins */}
-      {npmName && <NpmPackageDocumentation
-        name={npmName}
+      {docsName && <NpmPackageDocumentation
+        name={docsName}
         detail={npmDetail.detail}
         loading={npmDetail.loading}
         stale={npmDetail.stale}
         failed={npmDetail.failed}
         onRetry={npmDetail.refresh}
         listing={catalogListing}
-        pluginId={entry.id}
+        pluginId={npmName ? entry.id : null}
         packageAction={!showRepair && !updateVersion && reinstall}
       />}
     </div>
@@ -543,10 +554,16 @@ function PageRow({ page, onOpen }: { page: PluginSettingsPage; onOpen(): void })
 
 /* ---------- npm installer island ---------- */
 
-/** There is one host operation. Reopening a running install must not start another registry lookup. */
-function NpmInstallerPanel() {
+/** Only an explicit review or reopen navigates this panel. A host read may report another client's operation. */
+function NpmInstallerPanel({ operationId }: { operationId: unknown }) {
+  const i18n = useI18n();
+  const island = useIsland();
   const { operation } = usePluginManager();
-  return operation && <Installer key={operation.id} operation={operation} />;
+  useIslandCancel(async () => { await island.close(); });
+  if (!operation || operation.id !== operationId) return <IslandPanel title={i18n.text(messages.installNpm)}>
+    <p className="type-caption" role="status">{i18n.text(messages.operationGone)}</p>
+  </IslandPanel>;
+  return <Installer key={operation.id} operation={operation} />;
 }
 
 function Installer({ operation }: { operation: NpmOperation }) {
@@ -562,22 +579,16 @@ function Installer({ operation }: { operation: NpmOperation }) {
   const selected = manager.list.find(entry => entry.source === operation.targetSource);
   const title = phase === "preview" && action === "reinstall" ? messages.confirmReinstall
     : operation.targetSource ? messages.updateNpm : messages.installNpm;
-  const run = async (command: Command) => {
-    const failure = await manager.run(command);
+  const run = async (command: Command) => setError(await manager.run(command));
+  const cancel = () => run({ type: "plugin.npm.cancel", operationId: id });
+  useCloseGuard(phase === "inspecting" || phase === "preview" ? async () => {
+    const failure = await manager.discard(id);
     setError(failure);
     return !failure;
-  };
-  const cancel = () => run({ type: "plugin.npm.cancel", operationId: id });
-  useIslandCancel(async () => { await island.close(); });
-  useCloseGuard(() => {
-    // Dropping a review releases its candidate. An accepted installation continues until explicitly cancelled.
-    if (phase === "inspecting" || phase === "preview") return manager.busy ? false : cancel();
-    return true;
-  });
+  } : null);
   useEffect(() => {
     island.setMeta({ label: title, description: name });
-    if (phase === "failed") manager.setSeenFailure(id);
-  }, [island, title, name, id, phase, manager.setSeenFailure]);
+  }, [island, title, name]);
 
   const confirm = action === "update" ? messages.confirmUpdate : action === "reinstall" ? messages.confirmReinstall : messages.installShort;
   const header = phase === "preview" && action
@@ -610,7 +621,7 @@ function Installer({ operation }: { operation: NpmOperation }) {
           </div>
         : <StatusText tone="warning">{i18n.text(messages.gone)}</StatusText>)}
       <div role="status" className="empty:hidden">
-        {(phase === "inspecting" || phase === "installing" || phase === "cancelling") && <StatusText tone="progress">{i18n.text(installLabels[phase])}</StatusText>}
+        {manager.progress && <StatusText tone="progress">{i18n.text(installLabels[manager.progress])}</StatusText>}
         {phase === "succeeded" && <StatusText tone="success">{i18n.text(messages.installSucceeded)}</StatusText>}
         {phase === "cancelled" && <StatusText tone="neutral">{i18n.text(messages.installCancelled)}</StatusText>}
       </div>
@@ -629,17 +640,27 @@ function Installer({ operation }: { operation: NpmOperation }) {
           void run({ type: "plugin.npm.approve", operationId: id, packages: operation.blockedBuilds.filter(pkg => approved.has(pkg)) });
         }}>{i18n.text(messages.approveBuilds)}</Button>
       </FieldSet>}
-      {phase === "failed" && <Alert variant="destructive">
-        <StatusIcon tone="error" />
-        <AlertDescription className="min-w-0 gap-2">
-          {i18n.text(preview ? messages.installFailed : messages.lookupFailed)}
-          {details && <TechnicalDetails text={details} />}
-        </AlertDescription>
-      </Alert>}
+      {phase === "failed" && <InstallFailure operation={operation} details={details} />}
       {error && <Alert variant="destructive"><AlertDescription className="select-text wrap-anywhere">{i18n.text(error)}</AlertDescription></Alert>}
       {details && phase !== "failed" && <TechnicalDetails text={details} />}
     </div>
   </IslandPanel>;
+}
+
+/** An installer can stay mounted outside the viewport while its owner is active. */
+function InstallFailure({ operation, details }: { operation: NpmOperation; details: string }) {
+  const i18n = useI18n();
+  const { setSeenFailure } = usePluginManager();
+  const alert = useRef<HTMLDivElement>(null);
+  const seen = useInView(alert, { once: true });
+  useEffect(() => { if (seen) setSeenFailure(operation.id); }, [seen, operation.id, setSeenFailure]);
+  return <Alert ref={alert} variant="destructive">
+    <StatusIcon tone="error" />
+    <AlertDescription className="min-w-0 gap-2">
+      {i18n.text(operation.preview ? messages.installFailed : messages.lookupFailed)}
+      {details && <TechnicalDetails text={details} />}
+    </AlertDescription>
+  </Alert>;
 }
 
 /* ---------- Plugin-owned settings pages ---------- */

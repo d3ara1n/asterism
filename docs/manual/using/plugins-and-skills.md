@@ -28,7 +28,9 @@ Review the actual package and exact version before confirming. If the version is
 
 **Local** works without the catalog and reuses cached version data to highlight available npm updates. Add a built directory or enter an npm package directly, manage enabled plugins, or inspect loading errors. Configuration pages supplied by plugins remain in **Settings**.
 
-Opening an npm package's details can send its name to the public npm registry and download statistics service, even for an unlisted package installed from a private registry. The README, versions and statistics describe the public package of that name. Installation previews use your configured package manager instead.
+Opening an npm package's details can send its name to the public npm registry and download statistics service, even for an unlisted package installed from a private registry. Opening a local directory plugin whose ID matches a Marketplace listing also looks up that listing’s npm package. Its public documentation does not change how you manage the directory.
+
+The README, version history, statistics and update hints describe the public package. For installation, the bundled pnpm queries your configured registry. If the two registries differ, review the version shown at confirmation.
 
 ## Separate selection from activation
 

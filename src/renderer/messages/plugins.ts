@@ -95,6 +95,7 @@ export const pluginsMessages = pluginNamespace("asterism.host").messages("en", d
   changeDisable: { id: "plugins.change.disable", defaultMessage: "Restart to disable" },
   changeRemove: { id: "plugins.change.remove", defaultMessage: "Restart to remove" },
   changeUpdate: { id: "plugins.change.update", defaultMessage: "Restart to update" },
+  changeApply: { id: "plugins.change.apply", defaultMessage: "Restart to apply changes" },
 
   // Startup notice
   issuesNotice: { id: "plugins.issues.notice", defaultMessage: "{count, plural, one {# plugin has a loading problem} other {# plugins have loading problems}}" },
@@ -152,6 +153,7 @@ export const pluginsMessages = pluginNamespace("asterism.host").messages("en", d
 
   // npm installer
   installNpm: { id: "plugins.npm.install", defaultMessage: "Install from npm" },
+  operationGone: { id: "plugins.npm.operationGone", defaultMessage: "This installation is no longer available." },
   updateNpm: { id: "plugins.npm.updateNpm", defaultMessage: "Update or reinstall" },
   npmTrust: { id: "plugins.npm.npmTrust", defaultMessage: "Install only plugins you trust. The plugin will run with your permissions after restart." },
   packageSpec: { id: "plugins.npm.packageSpec", defaultMessage: "npm package" },

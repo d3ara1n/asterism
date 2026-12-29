@@ -1,12 +1,13 @@
 import type { UiText } from "@asterism-app/sdk/contracts";
 import type { NpmOperation, PluginEntry } from "@asterism-app/runtime/shared/contracts";
+import type { Listing } from "@asterism-app/runtime/shared/marketplace";
 import { pluginName } from "@asterism-app/runtime/shared/plugin-name";
 import type { RendererOutcome } from "../../modules/plugin-outcome";
 
 /** This run's state: backend startup outcome refined by the current page's frontend outcome. */
 export type PluginCondition = "running" | "interfacePartial" | "interfaceFailed" | "failed" | "invalid" | "disabled" | "notRunning";
 /** What the next startup does differently for this entry. */
-export type PluginChange = "add" | "enable" | "disable" | "remove" | "update";
+export type PluginChange = "add" | "enable" | "disable" | "remove" | "update" | "apply";
 export type PluginFilter = "all" | "enabled" | "disabled" | "issues";
 
 export interface PluginView {
@@ -38,7 +39,14 @@ function pluginChange(entry: PluginEntry): PluginChange | null {
   // Disabled packages report "disabled" at startup; every other outcome means the package was enabled.
   const wasEnabled = startup.status !== "disabled";
   if (selection.enabled !== wasEnabled) return selection.enabled ? "enable" : "disable";
-  return selection.enabled ? "update" : null;
+  if (!selection.enabled) return null;
+  return entry.origin.kind === "npm" && startup.version && startup.version !== entry.origin.version ? "update" : "apply";
+}
+
+/** npm selections own their package name. A directory can borrow documentation only from a listed plugin. */
+export function documentationName(entry: PluginEntry | undefined, byId: ReadonlyMap<string, Listing>): string | null {
+  if (entry?.origin.kind === "npm") return entry.origin.name;
+  return entry?.origin.kind === "path" && entry.id ? byId.get(entry.id)?.name ?? null : null;
 }
 
 export function matchesFilter(view: PluginView, filter: PluginFilter): boolean {
@@ -73,13 +81,12 @@ export function matchesQuery(view: PluginView, query: string, text: (value: UiTe
     entry.origin.kind === "npm" ? entry.origin.name : ""].some(value => value.toLocaleLowerCase().includes(search));
 }
 
-/** A version lookup is a local confirmation, never an update notification. Only committed work can outlive its panel. */
-export function backgroundInstall(operation: NpmOperation | null, panelOpen: boolean) {
-  if (panelOpen || !operation) return null;
-  switch (operation.phase) {
-    case "installing": case "awaiting-approval": case "cancelling": return operation.phase;
-    default: return null;
-  }
+/** Keep reviews local. Confirmed work and unread failures are reachable without the matching panel. */
+export function backgroundInstall(operation: NpmOperation | null, panelId: unknown, seenFailure: string | null) {
+  if (!operation || operation.id === panelId) return null;
+  const { phase } = operation;
+  if (phase === "failed") return seenFailure === operation.id ? null : phase;
+  return phase === "installing" || phase === "awaiting-approval" || phase === "cancelling" ? phase : null;
 }
 
 /** Compare the reviewed registry release with the selected package, not the running version or catalog hint. */

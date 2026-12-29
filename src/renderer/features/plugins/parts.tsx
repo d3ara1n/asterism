@@ -26,7 +26,8 @@ export const conditions: Record<PluginCondition, { tone: StatusTone; label: UiMe
   notRunning: { tone: "neutral", label: messages.notRunning },
 };
 export const changes: Record<PluginChange, UiMessage> = {
-  add: messages.changeAdd, enable: messages.changeEnable, disable: messages.changeDisable, remove: messages.changeRemove, update: messages.changeUpdate,
+  add: messages.changeAdd, enable: messages.changeEnable, disable: messages.changeDisable, remove: messages.changeRemove,
+  update: messages.changeUpdate, apply: messages.changeApply,
 };
 export const originLabels: Record<PluginEntry["origin"]["kind"], UiMessage> = {
   bundled: messages.bundledSource, path: messages.localSource, npm: messages.npmSource,

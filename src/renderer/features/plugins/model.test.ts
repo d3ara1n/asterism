@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NpmOperation, PluginEntry } from "@asterism-app/runtime/shared/contracts";
-import { backgroundInstall, installAction, matchesFilter, pluginView, startupIssues } from "./model";
+import { backgroundInstall, documentationName, installAction, matchesFilter, pluginView, startupIssues } from "./model";
 
 const entry = (patch: Partial<PluginEntry>): PluginEntry => ({
   source: "/plugins/a", id: "acme.a", origin: { kind: "path", path: "/plugins/a" }, metadata: {}, metadataError: null,
@@ -13,7 +13,12 @@ describe("plugin change", () => {
   it("compares the next selection with this run's enablement", () => {
     expect(view({ pending: true, selection: { enabled: false } }).change).toBe("disable");
     expect(view({ pending: true, startup: { source: "/plugins/a", status: "disabled", version: null, diagnostic: null } }).change).toBe("enable");
-    expect(view({ pending: true, selection: { enabled: true }, startup: { source: "/plugins/a", status: "failed", version: null, diagnostic: { stage: "setup", message: "x" } } }).change).toBe("update");
+    expect(view({ pending: true, selection: { enabled: true }, startup: { source: "/plugins/a", status: "failed", version: null, diagnostic: { stage: "setup", message: "x" } } }).change).toBe("apply");
+  });
+  it("reports a version change only when the selected npm version differs from startup", () => {
+    const selected = (version: string) => view({ pending: true, origin: { kind: "npm", name: "plugin", version } });
+    expect(selected("1.0.0").change).toBe("apply");
+    expect(selected("2.0.0").change).toBe("update");
   });
   it("distinguishes additions, removals, and a disabled addition that changes nothing visible", () => {
     expect(view({ pending: true, startup: null }).change).toBe("add");
@@ -56,23 +61,37 @@ describe("startup issues", () => {
   });
 });
 
+it("uses the managed npm name even when unlisted, but only borrows listed package names for directories", () => {
+  const listing = { id: "acme.a", name: "@acme/public", title: { en: "A" }, description: { en: "Plugin" }, keywords: [], registeredAt: "2026-12-01T00:00:00Z" };
+  const byId = new Map([[listing.id, listing]]);
+  expect(documentationName(entry({ origin: { kind: "npm", name: "@acme/private", version: "1.0.0" } }), byId)).toBe("@acme/private");
+  expect(documentationName(entry({}), byId)).toBe("@acme/public");
+  expect(documentationName(entry({ id: "acme.unlisted" }), byId)).toBeNull();
+});
+
 describe("npm review and background feedback", () => {
   const selected = entry({ source: "plugin@2.0.0", origin: { kind: "npm", name: "plugin", version: "2.0.0" } });
   const review: NpmOperation = {
     id: "plan", name: "plugin", targetSource: selected.source, phase: "preview",
-    preview: { name: "plugin", version: "2.0.0", description: null, integrity: null }, output: "", blockedBuilds: [], error: null,
+    preview: { name: "plugin", version: "2.0.0", integrity: null }, output: "", blockedBuilds: [], error: null,
   };
 
   it("keeps same-version repairs local even when startup is still on a different version", () => {
     expect(installAction(review, [selected])).toBe("reinstall");
-    expect(backgroundInstall(review, false)).toBeNull();
+    expect(backgroundInstall(review, null, null)).toBeNull();
     expect(installAction(review, [{ ...selected, selection: null }])).toBeNull();
   });
 
   it("keeps script approval reachable after closing the installer without duplicating it while open", () => {
     const approval = { ...review, phase: "awaiting-approval" as const };
-    expect(backgroundInstall(approval, true)).toBeNull();
-    expect(backgroundInstall(approval, false)).toBe("awaiting-approval");
-    expect(backgroundInstall({ ...review, phase: "succeeded" }, false)).toBeNull();
+    expect(backgroundInstall(approval, approval.id, null)).toBeNull();
+    expect(backgroundInstall(approval, null, null)).toBe("awaiting-approval");
+    expect(backgroundInstall({ ...review, phase: "succeeded" }, null, null)).toBeNull();
+  });
+
+  it("does not hide a new failure behind an older panel or its dismissal", () => {
+    const failure = { ...review, phase: "failed" as const };
+    expect(backgroundInstall(failure, "previous", "previous")).toBe("failed");
+    expect(backgroundInstall(failure, null, failure.id)).toBeNull();
   });
 });

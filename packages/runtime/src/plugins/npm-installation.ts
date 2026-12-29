@@ -26,7 +26,7 @@ export function resolvedPreview(manifestText: string, lockfileText: string, name
   const version = manifest.dependencies[name];
   if (!version || !valid(version)) throw new Error("The package manager did not resolve an exact published version.");
   const lockfile = z.object({ packages: z.record(z.string(), z.object({ resolution: z.object({ integrity: z.string().optional() }) })) }).parse(parse(lockfileText));
-  return { name, version, description: null, integrity: lockfile.packages[`${name}@${version}`]?.resolution.integrity ?? null };
+  return { name, version, integrity: lockfile.packages[`${name}@${version}`]?.resolution.integrity ?? null };
 }
 
 /** pnpm's modules manifest records ignored dependency paths, including exact package versions. */
@@ -138,11 +138,25 @@ export class NpmInstallations {
       return this.acquire(signal);
     });
   }
+  /** A panel releases only its own unconfirmed plan. Another client may already have replaced or accepted it. */
+  discard(id: string): void {
+    const operation = this.operation;
+    if (operation?.id !== id) return;
+    if (operation.phase === "inspecting") this.controller!.abort();
+    else if (operation.phase === "preview") {
+      this.cleanup();
+      operation.phase = "cancelled";
+    }
+  }
   cancel(id: string): void {
-    if (this.operation?.id !== id) throw new Error("No such npm operation.");
-    if (this.work) { this.operation.phase = "cancelling"; this.controller!.abort(); }
-    else if (this.operation.phase === "awaiting-approval" || this.operation.phase === "preview") {
-      this.cleanup(); this.operation.phase = "cancelled";
+    const operation = this.operation;
+    if (operation?.id !== id) throw new Error("No such npm operation.");
+    if (operation.phase === "installing") {
+      operation.phase = "cancelling";
+      this.controller!.abort();
+    } else if (operation.phase === "awaiting-approval") {
+      this.cleanup();
+      operation.phase = "cancelled";
     }
   }
   async close(): Promise<void> {

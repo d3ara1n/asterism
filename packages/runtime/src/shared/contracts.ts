@@ -16,7 +16,7 @@ import type { RendererFailure } from "./renderer-failure.ts";
 import { pluginDiagnosticSchema } from "./plugin-startup.ts";
 
 /** One host-owned npm operation. Long-running work is polled through workspace.read. */
-export const npmPreviewSchema = z.strictObject({ name: z.string(), version: z.string(), description: z.string().nullable(), integrity: z.string().nullable() });
+export const npmPreviewSchema = z.strictObject({ name: z.string(), version: z.string(), integrity: z.string().nullable() });
 export const npmOperationSchema = z.strictObject({
   id: z.string().uuid(), name: z.string(), targetSource: z.string().nullable(),
   phase: z.enum(["inspecting", "preview", "installing", "awaiting-approval", "cancelling", "succeeded", "failed", "cancelled"]),
@@ -73,6 +73,7 @@ export const commandSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("plugin.npm.preview"), name: z.string().trim().min(1).max(512), listingId: z.string().min(1).optional(), targetSource: z.string().min(1).optional() }),
   z.strictObject({ type: z.literal("plugin.npm.install"), operationId: id }),
   z.strictObject({ type: z.literal("plugin.npm.approve"), operationId: id, packages: z.array(z.string().min(1)).min(1) }),
+  z.strictObject({ type: z.literal("plugin.npm.discard"), operationId: id }),
   z.strictObject({ type: z.literal("plugin.npm.cancel"), operationId: id }),
   // Folder catalog and membership changes return the refreshed snapshot so navigation regroups at once.
   ...folderCommands,
@@ -92,7 +93,7 @@ export const snapshotSchema = z.strictObject({
   archivedSessions: z.array(z.strictObject({ id, title: z.string(), created_at: z.string(), archived_at: z.string(), folder_id: folderIdSchema })),
   /** Selected packages in loading order, then removed packages still running, then bundled packages not selected. */
   plugins: z.array(pluginEntrySchema),
-  npmOperation: npmOperationSchema.nullable().optional(),
+  npmOperation: npmOperationSchema.nullable(),
   /** Captured loaded composition for every renderer in this runtime, independent of next-start management edits. */
   rendererPlugins: z.array(z.strictObject({ id: z.string(), source: z.string(), metadata: pluginMetadataSchema,
     renderer: z.string().nullable(), stylesheet: z.string().nullable(), stylesheets: z.array(z.string()).optional(), dependencies: z.array(z.string()) })),
