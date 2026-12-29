@@ -7,7 +7,7 @@ import { migrateAppearanceV1 } from "./migrations/appearance.ts";
 import { workspaceStorage } from "./migrations/workspace.ts";
 import { telemetryStorage } from "./migrations/telemetry.ts";
 import { buildPackages, type BuiltPackage } from "../plugins/packages.ts";
-import { collectManagedInstallations } from "../plugins/npm-installation.ts";
+import { collectManagedInstallations } from "../plugins/npm-records.ts";
 import { currentStorage, importStorageEntries } from "./migrations/plugin-entries.ts";
 import { savePluginBuild } from "../plugins/artifacts.ts";
 import runtimeHostModules from "virtual:asterism/runtime-host-modules";
@@ -20,7 +20,7 @@ import { pluginRecordStorage, recordMigrationGroups } from "./migrations/records
 import { pluginCurrentDataStorage } from "./migrations/current-data.ts";
 import { pluginResourceStateStorage } from "./migrations/resource-state.ts";
 import { requireRegisteredWorkspaceGroups } from "./migrations/workspace-plugin.ts";
-import { packageListVersion } from "./formats.ts";
+import { packageListStorage } from "./migrations/package-list.ts";
 import { jsonStorage, sqliteStorage, type StorageDefinition } from "./migrations/engine.ts";
 import { prepareData, restorePoint, startFresh, type DataPath, type PluginStorageGroup } from "./preparation.ts";
 import type { PreparationProgress, PreparationResult } from "../shared/recovery.ts";
@@ -49,9 +49,6 @@ export const applicationDataPaths: readonly DataPath[] = [
 /** Preference version 1 has no migration steps. Give a store its own version and migration when its saved format first changes incompatibly. */
 function preferenceStorage(root: string, name: string): StorageDefinition {
   return jsonStorage({ id: name, file: join(root, `${name}.json`), version: preferenceVersion, migrations: {} });
-}
-function packageListStorage(root: string): StorageDefinition {
-  return jsonStorage({ id: "plugins", file: join(root, applicationStorage.pluginListFile), version: packageListVersion, migrations: {} });
 }
 
 export function hostStorages(root: string, decrypt?: (ciphertext: string) => Promise<string>): StorageDefinition[] {
@@ -96,7 +93,7 @@ export async function prepareApplicationData(root: string, version: string, onHo
       const built = await buildPackages(applicationPackages(root, distribution), join(root, applicationStorage.pluginPackagesDirectory), [],
         id => onProgress?.({ stage: "dataPlugins", detail: id }), extraEntries, realms);
       collectManagedInstallations(join(root, applicationStorage.pluginPackagesDirectory), new Set(built.flatMap(item =>
-        item.entry.source.kind === "npm" && item.entry.source.installation ? [item.entry.source.installation] : [])));
+        item.entry.source.kind === "npm" ? [item.entry.source.installation] : [])));
       const packages = await importStorageEntries(built, runtimeHostModules);
       const groups: PluginStorageGroup[] = [];
       captured = built.map(({ storageEntry: _entry, ...item }, index) => {

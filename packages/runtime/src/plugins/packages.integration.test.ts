@@ -1,4 +1,5 @@
 import { afterEach, describe, it } from "vitest";
+import { packageListVersion } from "../storage/formats.ts";
 import { fixture, put } from "./artifact-fixtures.integration.ts";
 
 const fixtures: Awaited<ReturnType<typeof fixture>>[] = [];
@@ -30,7 +31,7 @@ describe("Prebuilt package loading in a native Node process", () => {
     await f.plugin("healthy", { runtime: "runtime.ts" }, { "runtime.ts": runtime("fixture.healthy") });
     put(f.root, "missing/package.json", JSON.stringify({ name: "@fixture/missing", asterism: { id: "fixture.missing", displayName: "Missing", build: { runtime: "runtime.ts" } } }));
     put(f.root, "missing/runtime.ts", "throw new Error('Source must not execute');");
-    await f.run(`writeFileSync(join(root,'plugins.json'),JSON.stringify({version:2,packages:[{source:{kind:'path',path:join(root,'missing')},enabled:true}]}));add('healthy');
+    await f.run(`writeFileSync(join(root,'plugins.json'),JSON.stringify({version:${packageListVersion},packages:[{source:{kind:'path',path:join(root,'missing')},enabled:true}]}));add('healthy');
       const items=await loader.loadPackages(list,root,hostModules);
       assert.deepEqual(items.map(item=>item.status),['failed','ready']);
       assert.match(items[0].diagnostic.message,/ENOENT/);
@@ -62,16 +63,14 @@ describe("Prebuilt package loading in a native Node process", () => {
       assert.equal(item.status,'failed');assert.match(item.diagnostic.message,/does not match/);`);
   });
 
-  it("uses the same completed artifact contract for isolated npm installations and legacy npm roots", async () => {
+  it("loads a selected npm installation without consulting the authoring workspace", async () => {
     const f = await setup();
     await f.plugin("managed", { runtime: "runtime.ts" }, { "runtime.ts": runtime("fixture.managed") });
-    await f.run(`const {cpSync,mkdirSync}=await import('node:fs');
-      for(const directory of ['installations/abc/node_modules/@fixture/managed','node_modules/@fixture/managed']) {
-        mkdirSync(join(root,directory),{recursive:true});cpSync(join(root,'managed'),join(root,directory),{recursive:true});
-      }
-      list.add({source:{kind:'npm',name:'@fixture/managed',version:'1.0.0',installation:'abc'}},root);
-      assert.equal((await loader.loadPackages(list,root,hostModules))[0].status,'ready');
-      list.selectValidated({kind:'npm',name:'@fixture/managed',version:'1.0.0'},'fixture.managed',root,{replace:'@fixture/managed@1.0.0'});
+    await f.run(`const {renameSync,mkdirSync}=await import('node:fs');
+      const installation='11111111-1111-4111-8111-111111111111';
+      const scope=join(root,'installations',installation,'node_modules','@fixture');
+      mkdirSync(scope,{recursive:true});renameSync(join(root,'managed'),join(scope,'managed'));
+      list.add({source:{kind:'npm',name:'@fixture/managed',version:'1.0.0',installation}},root);
       assert.equal((await loader.loadPackages(list,root,hostModules))[0].status,'ready');`);
   });
 });

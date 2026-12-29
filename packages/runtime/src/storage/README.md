@@ -13,7 +13,9 @@ The host owns the application data root and its fixed layout. Development and in
 | `content/sealed/` | Immutable content referenced by workspace data and history |
 | `extensions/<pluginId>/` | Plugin-private persistent files; host-managed configuration, secrets, and database facilities use its `.asterism/` subdirectory |
 | `credentials/` | Legacy encrypted credentials retained for migration and recovery |
-| `plugins/` | Plugin package resolution workspace, with generated startup artifacts beneath `.cache/`; this is not plugin-private data |
+| `plugins/installations/<id>/` | Downloaded npm project and private dependencies, selected by installation UUID |
+| `plugins/records/<id>/` | Managed installation receipt, locked plan and build approvals retained for recovery |
+| `plugins/.cache/` | Generated startup artifacts |
 | `content/temporary/` | In-progress content uploads, cleared during startup collection |
 | `ui-state.json` | Reconstructible main-process UI state |
 | `shell-integration/` | Generated shell integration files |
@@ -35,7 +37,7 @@ Prepare persistent formats before starting business services. Preparation decide
 
 Migrations form an explicit consecutive chain and commit atomically within each storage boundary. Published transformations retain their historical paths and semantics rather than following changes to the current layout or business helpers.
 
-Recovery covers the workspace database directory, global configuration, plugin package list, main-process preference files, legacy credentials, plugin-private data directories, and sealed content. Immutable sealed bytes can be shared through hard links, with copies where hard links are unsupported.
+Recovery covers the workspace database directory, global configuration, plugin package list and managed installation records, main-process preference files, legacy credentials, plugin-private data directories, and sealed content. Immutable sealed bytes can be shared through hard links, with copies where hard links are unsupported.
 
 Generated plugin artifacts, temporary content, UI state, shell integration files, Chromium data, and logs are outside that recovery group. Recovery points do not contain other recovery points. External resource files, local plugin source packages, installed package code, and service effects are outside application-data restoration.
 

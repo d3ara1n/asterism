@@ -6,8 +6,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { ConfigurationService } from "../configuration/service.ts";
 import { applicationStorage } from "../shared/application.ts";
 import type { ModelAdapter } from "../model/contract.ts";
-import { PackageList, PluginPackageError, readManifest, readPackageMetadata, packageSource, type Distribution, type PackageEntry } from "../plugins/packages.ts";
-import { readManagedPluginId } from "../plugins/npm-records.ts";
+import { PackageList, PluginPackageError, readPackageMetadata, packageSource, type Distribution, type PackageEntry } from "../plugins/packages.ts";
 import { NpmInstallations } from "../plugins/npm-installation.ts";
 import { applicationPackages, applicationManuals } from "../plugins/distribution.ts";
 import { commandSchema, snapshotSchema, type AppSnapshot, type AppError, type PluginEntry } from "../shared/contracts.ts";
@@ -119,8 +118,7 @@ export class ApplicationService {
         if (command.targetSource) {
           const entry = this.list.read().find(entry => packageSource(entry) === command.targetSource);
           if (!entry || entry.source.kind !== "npm") throw new Error("No such managed npm package.");
-          const retainedId = entry.source.installation ? readManagedPluginId(this.npmRoot, entry.source.installation) : null;
-          target = { source: command.targetSource, name: entry.source.name, installation: entry.source.installation, version: entry.source.version, id: retainedId ?? readManifest(this.list.root(entry, this.npmRoot)).id };
+          target = { ...entry.source, source: command.targetSource, id: this.list.identity(entry, this.npmRoot) };
         }
         this.npm.preview(command.name, target, command.listingId);
       } else if (command.type === "plugin.npm.install") this.npm.install(command.operationId);
@@ -200,10 +198,10 @@ export class ApplicationService {
       const root = this.list.root(entry, this.npmRoot);
       try { metadata = readPackageMetadata(root); metadataError = null; }
       catch (error) { metadataError = error instanceof Error ? error.message : String(error); }
-      if (!id) {
-        try { id = (entry.source.kind === "npm" && entry.source.installation ? readManagedPluginId(this.npmRoot, entry.source.installation) : null) ?? readManifest(root).id; }
-        catch { /* Startup diagnostics retain package validation failure reasons. */ }
-      }
+    }
+    if (!id) {
+      try { id = this.list.identity(entry, this.npmRoot); }
+      catch { /* Startup diagnostics retain package validation failure reasons. */ }
     }
     const outcome = own ?? (id ? this.sessions.packages.find(item => item.id === id) : undefined);
     const origin = entry.source.kind === "bundled" ? { kind: "bundled" as const }

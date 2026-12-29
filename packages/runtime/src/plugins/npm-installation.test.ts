@@ -3,7 +3,8 @@ import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync, exist
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
-import { NpmInstallations, blockedBuilds, resolvedPreview, collectManagedInstallations, type ManagedNpmSource } from "./npm-installation.ts";
+import { NpmInstallations, blockedBuilds, resolvedPreview, type ManagedNpmSource } from "./npm-installation.ts";
+import { collectManagedInstallations } from "./npm-records.ts";
 import { channelVersion } from "./npm-channel.ts";
 import type { NpmProcess, NpmProcessResult } from "./npm-process.ts";
 
@@ -23,11 +24,11 @@ function installed(directory: string, options: { version?: string; id?: string; 
   writeFileSync(join(directory, "pnpm-lock.yaml"), "packages:\n  test-plugin@2.0.0:\n    resolution:\n      integrity: sha512-registry-integrity\n");
   return root;
 }
-function fixture(install: NpmProcess["run"], target?: { source: string; name: string; id: string }) {
+function fixture(install: NpmProcess["run"]) {
   const root = temporary();
   const selections: ManagedNpmSource[] = [];
   const manager = new NpmInstallations({ npmRoot: root, process: { run: async (args, ...rest) => args[0] === "view" ? release : args.includes("--lockfile-only") ? previewFixture(rest[0]) : install(args, ...rest) }, publish(source) { selections.push(source); } });
-  manager.preview("test-plugin", target);
+  manager.preview("test-plugin");
   return { root, manager, selections };
 }
 
@@ -87,10 +88,11 @@ for (const failure of ["process", "artifact", "version", "plugin-id", "listing-i
       if (failure === "integrity") writeFileSync(join(cwd, "pnpm-lock.yaml"), "packages:\n  test-plugin@2.0.0:\n    resolution:\n      integrity: sha512-different\n");
       return ok;
     } }, publish(source) { if (failure === "publish") throw new Error("Duplicate plugin identity"); selected = source.installation; } });
-    manager.preview("test-plugin", failure === "listing-id" ? null : { source: "test-plugin@1.0.0", name: "test-plugin", id: "test.plugin" }, failure === "listing-id" ? "another.plugin" : undefined); await manager.settled();
+    manager.preview("test-plugin", failure === "listing-id" ? null : { source: "test-plugin@1.0.0", name: "test-plugin", id: "test.plugin", version: "1.0.0", installation: "11111111-1111-4111-8111-111111111111" }, failure === "listing-id" ? "another.plugin" : undefined); await manager.settled();
     manager.install(manager.snapshot()!.id); await manager.settled();
     expect(manager.snapshot()?.phase).toBe("failed"); expect(selected).toBe("old-installation");
     expect(existsSync(directory)).toBe(false); expect(readFileSync(join(active, "data"), "utf8")).toBe("retained");
+    if (failure === "publish") expect(readdirSync(join(root, "records"))).toEqual([]);
   });
 }
 
@@ -137,7 +139,12 @@ test("fresh-start collection only reclaims marked application installations, ret
     mkdirSync(join(root, "installations", name), { recursive: true });
     if (name !== external) writeFileSync(join(root, "installations", name, "asterism-installation.json"), "{}");
   }
+  for (const id of [old, selected, external]) {
+    mkdirSync(join(root, "records", id), { recursive: true });
+    if (id !== external) writeFileSync(join(root, "records", id, "asterism-installation.json"), "{}");
+  }
   collectManagedInstallations(root, new Set([selected]));
+  expect(readdirSync(join(root, "records")).sort()).toEqual([selected, external]);
   expect(existsSync(join(root, "installations", old))).toBe(false);
   for (const name of [selected, external, "user-directory"]) expect(existsSync(join(root, "installations", name))).toBe(true);
 });

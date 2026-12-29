@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { prepareApplicationData, pluginStorages } from "./application.ts";
+import { applicationPackages } from "../plugins/distribution.ts";
 import { prepareData } from "./preparation.ts";
 import { readJson, writeJson } from "./files.ts";
 import { PluginStorage } from "../plugins/storage.ts";
@@ -20,6 +21,30 @@ it("preparation leaves new persistent stores uncreated and does not record a mig
   expect((await prepareApplicationData(directory, "0.1.0", undefined, undefined, undefined, { packages: [], directory })).ok).toBe(true);
   expect(existsSync(join(directory, "configuration.json"))).toBe(false);
   expect(existsSync(join(directory, "recovery"))).toBe(false);
+});
+
+it("migrates externally provisioned npm roots in place without changing managed selections, order or enablement", async () => {
+  const directory = root();
+  const managed = { kind: "npm", name: "@example/owned", version: "2.0.0", installation: "11111111-1111-4111-8111-111111111111" };
+  const local = { kind: "path", path: join(directory, "local") };
+  const shared = join(directory, "plugins/node_modules/@example/shared");
+  writeJson(join(shared, "package.json"), { name: "@example/shared" });
+  writeJson(join(directory, "plugins.json"), { version: 2, packages: [
+    { source: { kind: "npm", name: "@example/shared", version: "1.0.0" }, enabled: false },
+    { source: managed, enabled: true },
+    { source: { kind: "npm", name: "external", version: "1.0.0", installation: "manual" }, enabled: true },
+    { source: local, enabled: true },
+  ] });
+  const distribution = { packages: [], directory };
+  const result = await prepareApplicationData(directory, "3.1.0", undefined, undefined, undefined, distribution);
+  expect(result.ok).toBe(true);
+  expect(applicationPackages(directory, distribution).read()).toEqual([
+    { source: { kind: "path", path: shared }, enabled: false },
+    { source: managed, enabled: true },
+    { source: { kind: "path", path: join(directory, "plugins/installations/manual/node_modules/external") }, enabled: true },
+    { source: local, enabled: true },
+  ]);
+  expect(readJson(join(shared, "package.json"))).toEqual({ name: "@example/shared" });
 });
 
 // Managed configuration envelopes must survive reads/writes: migrated values stay readable and saves retain versions to avoid remigration or default fallback at next startup.

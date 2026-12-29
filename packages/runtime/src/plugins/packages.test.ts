@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync, symlinkSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { PackageList, readManifest, readPackageMetadata, packageRoot } from "./packages.ts";
+import { PackageList, readManifest, readPackageMetadata } from "./packages.ts";
 import sdkMetadata from "@asterism-app/sdk/package.json" with { type: "json" };
 
 const roots: string[] = [];
@@ -70,20 +70,4 @@ describe("Plugin packages", () => {
     list.selectValidated({ kind: "path", path: replacement }, "example.first", data, { replace: first });
     expect(list.read()[0]).toEqual({ source: { kind: "path", path: replacement }, enabled: false });
   });
-
-  it("reads unchanged version-2 path, bundled, and legacy npm selections alongside isolated installations", () => {
-    const data = temp(), file = join(data, "plugins.json");
-    const packages = [
-      { source: { kind: "path", path: "/owner/plugin" }, enabled: false },
-      { source: { kind: "bundled", name: "builtin" }, enabled: true },
-      { source: { kind: "npm", name: "@example/plugin", version: "1.0.0" }, enabled: true },
-      { source: { kind: "npm", name: "@example/next", version: "2.0.0", installation: "captured-id" }, enabled: false },
-    ];
-    writeFileSync(file, JSON.stringify({ version: 2, packages }));
-    const entries = new PackageList(file).read();
-    expect(entries).toEqual(packages);
-    expect(packageRoot(entries[2]!, data, data)).toBe(join(data, "node_modules/@example/plugin"));
-    expect(packageRoot(entries[3]!, data, data)).toBe(join(data, "installations/captured-id/node_modules/@example/next"));
-  });
-
 });

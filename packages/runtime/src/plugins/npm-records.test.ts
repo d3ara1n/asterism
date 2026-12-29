@@ -13,7 +13,7 @@ it("restores the locked graph only for the selected exact version and leaves dow
     writeFileSync(join(original, "package.json"), '{"dependencies":{"example":"1.0.0"}}');
     writeFileSync(join(original, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
     writeFileSync(join(original, "pnpm-workspace.yaml"), "allowBuilds: {}\n");
-    writeFileSync(join(original, "asterism-installation.json"), JSON.stringify({ package: { name: "example", version: "1.0.0" } }));
+    writeFileSync(join(original, "asterism-installation.json"), JSON.stringify({ installation: id, pluginId: "fixture.example", package: { name: "example", version: "1.0.0" } }));
     writeFileSync(join(original, ".npmrc"), "secret");
     saveManagedRecord(root, id, original);
     rmSync(original, { recursive: true });

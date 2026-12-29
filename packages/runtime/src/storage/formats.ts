@@ -5,7 +5,7 @@ import { applicationStorage } from "../shared/application.ts";
 export const configurationVersion = 26;
 export const workspaceDatabaseVersion = 42;
 export const telemetryDatabaseVersion = 3;
-export const packageListVersion = 2;
+export const packageListVersion = 3;
 
 export const workspaceDatabasePath = (root: string) => join(root, applicationStorage.databaseDirectory, applicationStorage.databaseFile);
 export const telemetryDatabasePath = (root: string) => join(root, applicationStorage.telemetryDirectory, applicationStorage.telemetryDatabaseFile);

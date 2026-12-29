@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { valid } from "semver";
 import { parse, stringify } from "yaml";
 import { z } from "zod";
 import { applicationStorage } from "../shared/application.ts";
 import { npmPackageName } from "../shared/npm.ts";
-import { saveManagedRecord, restoreManagedRecord } from "./npm-records.ts";
+import { installationFile, removeManagedRecord, saveManagedRecord, restoreManagedRecord } from "./npm-records.ts";
 import type { NpmOperation, NpmPreview } from "../shared/contracts.ts";
 import { validatePackageArtifact, type PackageEntry } from "./packages.ts";
 import { pluginChannel } from "./npm-channel.ts";
@@ -18,9 +18,7 @@ const releaseSchema = z.object({
   "dist.integrity": z.string().optional(),
   peerDependencies: z.record(z.string(), z.string()).optional(),
 });
-const installationFile = "asterism-installation.json";
-const installationId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-export type ManagedNpmSource = Extract<PackageEntry["source"], { kind: "npm" }> & { installation: string };
+export type ManagedNpmSource = Extract<PackageEntry["source"], { kind: "npm" }>;
 
 /** The exact dependency and integrity come from the candidate project's locked plan. */
 export function resolvedPreview(manifestText: string, lockfileText: string, name: string): NpmPreview {
@@ -37,7 +35,7 @@ export function blockedBuilds(yaml: string): string[] {
   return [...new Set((modules.ignoredBuilds ?? []).map(path => path.replace(/\(.*$/u, "")))].sort();
 }
 
-export interface NpmTarget { source: string; name: string; id: string; installation?: string; version?: string }
+export type NpmTarget = Omit<ManagedNpmSource, "kind"> & { source: string; id: string };
 export interface NpmInstallationOptions {
   npmRoot: string;
   process?: NpmProcess;
@@ -81,7 +79,7 @@ export class NpmInstallations {
       const { version } = release;
 
       // A repair can reuse the original graph only when the selected tag still names this version.
-      if (target?.installation && target.version === version && restoreManagedRecord(this.options.npmRoot, target.installation, directory, name, version)) {
+      if (target?.version === version && restoreManagedRecord(this.options.npmRoot, target.installation, directory, name, version)) {
         const config = z.object({ allowBuilds: z.record(z.string(), z.boolean()).optional() }).parse(parse(readFileSync(join(directory, "pnpm-workspace.yaml"), "utf8")));
         this.approvals = config.allowBuilds ?? {};
       } else {
@@ -199,24 +197,19 @@ export class NpmInstallations {
     if (this.target && manifest.id !== this.target.id) throw new Error("The updated artifact must retain the selected plugin ID.");
     writeFileSync(join(this.directory!, installationFile), JSON.stringify({ installation: this.installation, package: { ...preview, integrity: acquired.integrity }, pluginId: manifest.id }, null, 2));
     signal.throwIfAborted();
-    saveManagedRecord(this.options.npmRoot, this.installation!, this.directory!);
-    this.options.publish({ kind: "npm", name: preview.name, version: preview.version, installation: this.installation! }, this.target, manifest.id);
+    const installation = this.installation!;
+    try {
+      saveManagedRecord(this.options.npmRoot, installation, this.directory!);
+      this.options.publish({ kind: "npm", name: preview.name, version: preview.version, installation }, this.target, manifest.id);
+    } catch (error) {
+      removeManagedRecord(this.options.npmRoot, installation);
+      throw error;
+    }
     this.directory = null; this.installation = null;
     this.operation!.blockedBuilds = []; this.operation!.phase = "succeeded";
   }
   private cleanup(): void {
     if (this.directory) rmSync(this.directory, { recursive: true, force: true });
     this.directory = null; this.installation = null;
-  }
-}
-
-/** Call at a fresh startup, before plugin imports. Running installations are never reclaimed mid-session. */
-export function collectManagedInstallations(npmRoot: string, retained: ReadonlySet<string>): void {
-  const root = join(npmRoot, applicationStorage.pluginInstallationsDirectory);
-  if (!existsSync(root)) return;
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !installationId.test(entry.name) || retained.has(entry.name)) continue;
-    const directory = join(root, entry.name);
-    if (existsSync(join(directory, installationFile))) rmSync(directory, { recursive: true, force: true });
   }
 }

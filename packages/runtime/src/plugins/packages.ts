@@ -1,4 +1,5 @@
 import { pathWithin } from "../storage/paths.ts";
+import { installationId, readManagedPluginId } from "./npm-records.ts";
 import { applicationStorage } from "../shared/application.ts";
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, resolve, posix, win32 } from "node:path";
@@ -66,7 +67,7 @@ export const packageEntrySchema = z.strictObject({
   source: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("bundled"), name: z.string().regex(/^[a-z0-9-]+$/u) }),
     z.strictObject({ kind: z.literal("path"), path: z.string().min(1) }),
-    z.strictObject({ kind: z.literal("npm"), name: z.string().min(1), version: z.string().min(1), installation: z.string().regex(/^[A-Za-z0-9_-]+$/u).optional() }),
+    z.strictObject({ kind: z.literal("npm"), name: z.string().min(1), version: z.string().min(1), installation: installationId }),
   ]),
   enabled: z.boolean(),
 });
@@ -83,7 +84,8 @@ export interface Distribution { packages: readonly PackageEntry[]; directory: st
 /** Source adapter: yields only a package root; later stages no longer distinguish sources. */
 export function packageRoot(entry: PackageEntry, npmRoot: string, bundledDirectory: string): string {
   if (entry.source.kind === "bundled") return join(bundledDirectory, entry.source.name);
-  return entry.source.kind === "path" ? resolve(entry.source.path) : entry.source.installation ? join(npmRoot, applicationStorage.pluginInstallationsDirectory, entry.source.installation, "node_modules", entry.source.name) : join(npmRoot, "node_modules", entry.source.name);
+  if (entry.source.kind === "path") return resolve(entry.source.path);
+  return join(npmRoot, applicationStorage.pluginInstallationsDirectory, entry.source.installation, "node_modules", entry.source.name);
 }
 
 /** Read and validate the package root manifest; paths must be package roots without downward search. */
@@ -173,6 +175,14 @@ function packageManuals(
 export class PackageList {
   constructor(private readonly file: string, readonly distribution: Distribution = { packages: [], directory: applicationDirectory("packages") }) {}
   root(entry: PackageEntry, npmRoot: string): string { return packageRoot(entry, npmRoot, this.distribution.directory); }
+  /** Management identity survives restoration without a downloaded tree. Loading still validates the actual manifest. */
+  identity(entry: PackageEntry, npmRoot: string): string {
+    if (entry.source.kind === "npm") {
+      const id = readManagedPluginId(npmRoot, entry.source.installation);
+      if (id) return id;
+    }
+    return readManifest(this.root(entry, npmRoot)).id;
+  }
   read(): PackageEntry[] {
     if (!existsSync(this.file)) return structuredClone([...this.distribution.packages]);
     return listSchema.parse(JSON.parse(readFileSync(this.file, "utf8"))).packages;
@@ -199,7 +209,7 @@ export class PackageList {
     for (const [index, existing] of packages.entries()) {
       if (index === replaced) continue;
       let existingId: string;
-      try { existingId = readManifest(this.root(existing, npmRoot)).id; }
+      try { existingId = this.identity(existing, npmRoot); }
       catch { continue; } // Unreadable packages remain independently manageable.
       if (existingId === id) throw new PluginPackageError("duplicate", `Plugin ${id} is already added.`);
     }

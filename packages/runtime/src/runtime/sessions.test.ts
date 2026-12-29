@@ -65,6 +65,24 @@ it("application commands register and remove plugin packages and represent resta
   expect(() => service.execute({ type: "plugin.enable", source: dir, enabled: true })).toThrow("No such package entry");
 });
 
+it("a restored npm receipt preserves management identity but cannot stand in for a loaded artifact", () => {
+  const root = mkdtempSync(join(tmpdir(), "recovered-plugin-")); roots.push(root);
+  const installation = "11111111-1111-4111-8111-111111111111";
+  const name = "fixture", version = "1.0.0", id = "acme.fixture";
+  const record = join(root, "plugins/records", installation);
+  mkdirSync(record, { recursive: true });
+  writeFileSync(join(record, "asterism-installation.json"), JSON.stringify({ installation, pluginId: id, package: { name, version } }));
+  const distribution: Distribution = { directory: root, packages: [{ source: { kind: "npm", name, version, installation }, enabled: true }] };
+  const service = new ApplicationService(root, { distribution, packages: [{
+    source: "fixture@1.0.0", enabled: true, id: null, status: "invalid", metadata: {}, renderer: null, stylesheet: null,
+    dependencies: [], rendererDependencies: [], diagnostic: { stage: "discovery", message: "Missing manifest" },
+  }] });
+  services.push(service);
+  expect(service.execute({ type: "workspace.read" }).plugins[0]).toMatchObject({ id, startup: { status: "invalid" } });
+  const path = pathPackage(root, "other", id);
+  expect(() => service.execute({ type: "plugin.add", path })).toThrow("already added");
+});
+
 // Removing a distribution entry must retain its recovery card without silently restoring persistence.
 it("keeps removed bundled packages discoverable and adds them back through the ordinary loading list", () => {
   const root = mkdtempSync(join(tmpdir(), "bundled-plugin-")); roots.push(root);
