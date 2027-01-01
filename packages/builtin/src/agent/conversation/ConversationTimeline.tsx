@@ -157,7 +157,7 @@ function NodeContent({ node }: { node: TimelineItem }) {
         <WidgetMarkdownProvider><Markdown streaming={streaming}>{node.text}</Markdown></WidgetMarkdownProvider>
       </article>;
     }
-    case "thinking": return node.text.trim() ? <ThinkingBlock node={node} /> : null;
+    case "thinking": return <ThinkingBlock node={node} />;
     case "toolcall": return <ToolCall node={node} />;
     case "checkpoint": return <Summary checkpoint={node.checkpoint} />;
     case "checkpoint-boundary": return <CheckpointBoundary checkpoint={node.checkpoint} />;

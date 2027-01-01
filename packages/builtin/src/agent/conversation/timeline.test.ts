@@ -129,14 +129,12 @@ describe("Agent typed record views", () => {
     expect(generating({ ...live, endedAt: 2000 })).toBe(false);
   });
 
-  it("omits empty thinking rows without dropping subsequent live output", () => {
-    const nodes = [node("u1", null, input("a", "First")), node("a1", "u1", text("a", "r1", 0, "Saved"))];
-    const snapshot = sessionSnapshot(nodeView("s", "", nodes, "a1"));
-    const live = [
-      { id: "r2:0", responseId: "r2", ordinal: 0, kind: "thinking" as const, text: " ", startedAt: 1, endedAt: null },
-      { id: "r2:1", responseId: "r2", ordinal: 1, kind: "text" as const, text: "Live", endedAt: null },
-    ];
-    const items = displayedTimeline(conversationTimeline(snapshot, "a", live, true));
-    expect(items.map(timelineKey)).toEqual(["u1", timelineKey(items[1]!), JSON.stringify(["r2", 1])]);
+  it("shows thinking before the first delta and removes a blank row once generation ends", () => {
+    const start = { id: "r:0", responseId: "r", ordinal: 0, kind: "thinking" as const, text: "", startedAt: 1, endedAt: null };
+    const reply = { id: "r:1", responseId: "r", ordinal: 1, kind: "text" as const, text: "Live", endedAt: null };
+    expect(displayedTimeline([start])).toEqual([start]);
+    expect(displayedTimeline([{ ...start, text: " ", endedAt: 2 }, reply])).toEqual([reply]);
+    const finished = { ...start, text: "Summary", endedAt: 2 };
+    expect(displayedTimeline([finished, reply])).toEqual([finished, reply]);
   });
 });

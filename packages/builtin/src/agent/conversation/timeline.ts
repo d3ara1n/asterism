@@ -212,7 +212,7 @@ export function liveTimeline(previous: LiveTimelineState | null, blocks: readonl
   return { blocks, retaining, visible, active };
 }
 
-/** Empty thinking blocks must not leave a gap in the timeline. */
+/** Show thinking from generation start, but keep a finished row only if it has readable content. */
 export function displayedTimeline(items: readonly TimelineItem[]): TimelineItem[] {
-  return items.filter(item => item.kind !== "thinking" || item.text.trim() !== "");
+  return items.filter(item => item.kind !== "thinking" || generating(item) || item.text.trim() !== "");
 }

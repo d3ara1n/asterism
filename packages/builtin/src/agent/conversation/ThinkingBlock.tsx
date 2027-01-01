@@ -21,11 +21,12 @@ type ThinkingNode = Extract<TimelineItem, { kind: "thinking" }>;
 export function ThinkingBlock({ node }: { node: ThinkingNode }) {
   const streaming = generating(node);
   const preferences = useRendererConfig(BuiltinSettings);
-  const disclosure = useStreamingDisclosure(viewStateKeys.disclosure, streaming ? "thinking" : null, node.text.length > 0, preferences);
+  const hasContent = node.text.trim() !== "";
+  const disclosure = useStreamingDisclosure(viewStateKeys.disclosure, streaming ? "thinking" : null, hasContent, preferences);
   // Both live and formed blocks carry generation start and end times; no duration is fabricated when history has no timing.
   const startedAt = node.startedAt ?? null;
   const endedAt = node.endedAt ?? null;
-  return <Disclosure {...disclosure} line={blockLine(node)}
+  return <Disclosure {...disclosure} expandable={hasContent} line={blockLine(node)}
     header={<ThinkingHeader streaming={streaming} startedAt={startedAt} endedAt={endedAt} />}>
     <ThinkingBody streaming={streaming} text={node.text} />
   </Disclosure>;
