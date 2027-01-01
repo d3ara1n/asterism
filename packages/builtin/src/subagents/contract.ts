@@ -82,7 +82,12 @@ export const waitEntrySchema = summarySchema.extend({
   activity: z.array(activityEntrySchema).max(recentActivity).describe("Most recent process steps."),
   steps: z.number().int().nonnegative().describe("Total process steps, including earlier ones not listed."),
 });
-export const PoolView = builtin.data("subagent-pool.card", z.strictObject({ tasks: z.array(summarySchema) }));
+/** The card and reference picker display phase or outcome, never live activity or measurements. */
+const taskRowSchema = summarySchema.pick({ id: true, name: true, role: true, task: true }).extend({
+  state: z.union([z.literal("queued"), z.literal("running"), finishedSchema.shape.outcome]),
+});
+export type TaskRow = z.infer<typeof taskRowSchema>;
+export const PoolView = builtin.data("subagent-pool.card", z.strictObject({ tasks: z.array(taskRowSchema) }));
 export const PoolList = defineImplementation({
   ...builtin.data("subagent-pool.list", z.strictObject({ tasks: z.array(summarySchema), truncated: z.boolean() })
     .describe("Task summaries on this pool's current timeline, including queued, running, and finished tasks.")),
@@ -148,15 +153,10 @@ export const SteerSubagent = defineCall(builtin.name("subagent.steer"), {
   scope: "object", input: z.strictObject({ id: taskIdSchema, message: z.string().min(1) }), output: z.null(),
 });
 export const ListSubagentReferenceItems = defineCall(builtin.name("subagent.reference-items"), {
-  scope: "object", input: z.strictObject({}), output: z.array(summarySchema),
+  scope: "object", input: z.strictObject({}), output: z.array(taskRowSchema),
 });
-export const processFrameSchema = z.strictObject({
-  task: snapshotSchema.nullable(),
-  queued: z.array(z.string()),
-  error: z.string().nullable(),
-});
-export const ReadSubagentTask = defineCall(builtin.name("subagent.task"), {
-  scope: "object", input: z.strictObject({ id: taskIdSchema }), output: processFrameSchema,
+export const ReadSubagentTaskName = defineCall(builtin.name("subagent.task-name"), {
+  scope: "object", input: z.strictObject({ id: taskIdSchema }), output: z.string().nullable(),
 });
 export type DelegateInput = z.infer<typeof delegateSchema>;
 export type ModelOverride = z.infer<typeof modelOverrideSchema>;

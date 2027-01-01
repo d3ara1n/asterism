@@ -1,7 +1,7 @@
-import { TooltipHint, StatusBadge, StatusIcon, cn, type StatusTone } from "@asterism-app/sdk/ui";
-import { useEffect, useState } from "react";
+import { TooltipHint, StatusBadge, StatusIcon, cn, useVisibleClock, type StatusTone } from "@asterism-app/sdk/ui";
+import { useState } from "react";
 import { CircleDashed, CircleDot, CircleSlash, type LucideIcon } from "lucide-react";
-import { useI18n } from "@asterism-app/sdk/renderer";
+import { useCardPresentationActive, useI18n } from "@asterism-app/sdk/renderer";
 import { subagentMessages as messages } from "../messages/subagents";
 import type { TaskSnapshot, TaskSummary } from "./contract";
 import shared from "../shared/shared.module.css";
@@ -11,8 +11,7 @@ export function stateOf(status: TaskSnapshot["status"]) { return status.phase ==
 export const stateTones: Record<ReturnType<typeof stateOf>, StatusTone> = {
   queued: "neutral", running: "progress", succeeded: "success", partial: "warning", failed: "error", cancelled: "neutral",
 };
-export function TaskStatus({ status, still = false }: { status: TaskSnapshot["status"]; still?: boolean }) {
-  const state = stateOf(status);
+export function TaskStatus({ state, still = false }: { state: ReturnType<typeof stateOf>; still?: boolean }) {
   return <StatusBadge tone={stateTones[state]} still={still}>{useI18n().formatMessage(messages.state, { state })}</StatusBadge>;
 }
 /** Static shapes for states whose tone default does not tell them apart; the remaining states use their tone's icon. */
@@ -36,14 +35,10 @@ export function TaskStateIcon({ status }: { status: TaskSnapshot["status"] }) {
 
 /** Elapsed time keeps counting between published updates while the task runs. */
 function useLiveElapsed(elapsedMs: number, live: boolean): number {
-  const [received, setReceived] = useState(() => ({ elapsedMs, at: Date.now() }));
-  const [now, setNow] = useState(Date.now);
-  if (received.elapsedMs !== elapsedMs) setReceived({ elapsedMs, at: Date.now() });
-  useEffect(() => {
-    if (!live) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [live]);
+  const presenting = useCardPresentationActive();
+  const now = useVisibleClock(1000, presenting && live);
+  const [received, setReceived] = useState({ elapsedMs, at: now });
+  if (received.elapsedMs !== elapsedMs) setReceived({ elapsedMs, at: now });
   return live ? received.elapsedMs + Math.max(0, now - received.at) : elapsedMs;
 }
 /** Model, request count, and elapsed time, followed by optional further facts. */

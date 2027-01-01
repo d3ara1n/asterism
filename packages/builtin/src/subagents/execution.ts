@@ -28,7 +28,7 @@ export interface ExecutionDependencies {
   access: ResourceRef;
   configuration(): { agents: readonly AgentConfiguration[]; roles: readonly ModelRole[] };
   content: ContentServices;
-  changed(): void;
+  changed(event?: "started"): void;
   auditFailed(runId: string, error: unknown): void;
 }
 
@@ -117,7 +117,7 @@ export async function executeSubagent(run: ActiveRun, signal: AbortSignal, deps:
       snapshot.output.usage.model = modelExpression;
       snapshot.status = { phase: "running", activity: "starting" };
       timer = setTimeout(() => { if (!current.aborted) { exhausted = true; budget.abort(); } }, agent.subagent.budget.maxDurationSeconds * 1000);
-      consume(); deps.changed();
+      consume(); deps.changed("started");
       let failure: { code: string; message: string } | null = null;
       let lastTextOrdinal = -1;
       const contained = createAgentEngine(deps.agents, {

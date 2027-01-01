@@ -11,7 +11,7 @@ import { subagentPoolCard } from "../shared/card-appearance.ts";
 import { subagentMessages } from "../messages/subagents.ts";
 import {
   SubagentPool, CreateSubagentPool, PoolView, PoolList, Delegation, Delegate, Wait, Check, Steer, Cancel,
-  CancelSubagent, ListSubagentReferenceItems, ReadSubagentTask, SteerSubagent, PoolChannel, normalizeSubagentTaskId, subagentParallelism, type TaskOutput,
+  CancelSubagent, ListSubagentReferenceItems, ReadSubagentTaskName, SteerSubagent, PoolChannel, normalizeSubagentTaskId, subagentParallelism, type TaskOutput,
 } from "./contract.ts";
 import { SubagentPoolRuntime } from "./service.ts";
 import { executeSubagent } from "./execution.ts";
@@ -70,20 +70,21 @@ export function createSubagentPoolModule(agents: AgentRuntime) {
         creation: implementCreation(CreateSubagentPool, { create: input => ({ title: input.title ?? "Subagent Pool", data: {} }) }),
         attach(_data, reader, lifetime) {
           const object = plugin.object(reader.ref.sessionId, SubagentPool, reader.ref.id);
-          let timer: ReturnType<typeof setTimeout> | undefined;
+          // The host projects record creation, completion and branch changes. Only transient
+          // phase changes without a commit need an explicit card invalidation.
+          const invalidateCard = () => { if (object.snapshot()) object.invalidate(); };
           const runtime = new SubagentPoolRuntime({
-            object, session: plugin.session(reader.ref.sessionId),
+            object, session: plugin.session(reader.ref.sessionId), invalidateCard,
             execute: (run, signal) => executeSubagent(run, signal, {
               agents, access: object.ref,
               configuration: () => builtinConfiguration(plugin), content: plugin.content,
-              changed: () => runtime.changed(),
+              changed(event) {
+                if (event === "started") invalidateCard();
+                runtime.changed(run.snapshot.input.id);
+              },
               auditFailed: (runId, error) => plugin.log.warn(`Could not write subagent audit for ${runId}: ${String(error)}`),
             }),
             audit: runId => new AuditLog(auditRoot, runId),
-            changed() {
-              if (!object.snapshot()) return;
-              timer ??= setTimeout(() => { timer = undefined; if (object.snapshot()) object.invalidate(); }, 40);
-            },
             failed: error => plugin.log.error("Subagent result could not be finalized.", error),
           });
           pools.set(object.ref.id, { ref: object.ref, runtime });
@@ -92,11 +93,10 @@ export function createSubagentPoolModule(agents: AgentRuntime) {
             throw new PluginApiError("unavailable", "The subagent pool could not start.");
           lifetime.defer(async () => {
             await runtime.close();
-            clearTimeout(timer);
             pools.delete(object.ref.id);
           });
         },
-        project: (_data, object) => ({ tasks: pool(object.ref).list() }),
+        project: (_data, object) => ({ tasks: pool(object.ref).rows() }),
         inspect: async (_data, object) => ({
           tasks: pool(object.ref).taskCount,
           parallelism: subagentParallelism,
@@ -110,7 +110,7 @@ export function createSubagentPoolModule(agents: AgentRuntime) {
           runtime.working ? [{ resource: ref, warning: subagentMessages.runningWarning }] : []),
       })],
       observers: [{ id: builtin.name("subagent-pool.cursor"), cursorChanged({ snapshot }) {
-        for (const resource of snapshot.resources.all()) if (resource.ref.kind === SubagentPool.kind) pools.get(resource.ref.id)?.runtime.changed();
+        for (const { ref, runtime } of pools.values()) if (ref.sessionId === snapshot.id) runtime.cursorChanged(snapshot);
       } }],
       tools: [
         implementTool(PoolList, { call(_data, _target, _args, { object, signal }) {
@@ -146,26 +146,32 @@ export function createSubagentPoolModule(agents: AgentRuntime) {
       calls: [
         implementCall(CancelSubagent, async ({ id }, { object }) => { await pool(object.ref).cancel(id); return null; }),
         implementCall(SteerSubagent, async ({ id, message }, { object }) => { pool(object.ref).steer(id, message); return null; }),
-        implementCall(ListSubagentReferenceItems, async (_input, { object }) => pool(object.ref).list()),
-        implementCall(ReadSubagentTask, async ({ id }, { object }) => {
-          try { return pool(object.ref).process(id); }
-          catch (error) { return { task: null, queued: [], error: error instanceof Error ? error.message : String(error) }; }
-        }),
+        implementCall(ListSubagentReferenceItems, async (_input, { object }) => pool(object.ref).rows()),
+        implementCall(ReadSubagentTaskName, async ({ id }, { object }) => pool(object.ref).name(id)),
       ],
       channels: [implementChannel(PoolChannel, channel => {
         const runtime = pool(channel.object.ref);
-        let selected: string | null = null, timer: ReturnType<typeof setTimeout> | undefined;
-        const send = () => {
-          if (channel.signal.aborted || selected === null) return;
-          try { channel.send(runtime.process(selected)); }
-          catch (error) { channel.send({ task: null, queued: [], error: error instanceof Error ? error.message : String(error) }); }
+        let unsubscribe: (() => void) | undefined, timer: ReturnType<typeof setTimeout> | undefined;
+        const stop = () => {
+          clearTimeout(timer); timer = undefined;
+          unsubscribe?.(); unsubscribe = undefined;
         };
-        const unsubscribe = runtime.subscribe(finished => {
-          if (finished) { clearTimeout(timer); timer = undefined; send(); }
-          else timer ??= setTimeout(() => { timer = undefined; send(); }, 40);
+        channel.signal.addEventListener("abort", stop, { once: true });
+        channel.onMessage(({ id }) => {
+          stop();
+          if (id === null) return;
+          const send = () => {
+            timer = undefined;
+            if (channel.signal.aborted) return;
+            try { channel.send(runtime.process(id)); }
+            catch (error) { channel.send({ task: null, queued: [], error: error instanceof Error ? error.message : String(error) }); }
+          };
+          unsubscribe = runtime.observe(id, immediate => {
+            if (immediate) { clearTimeout(timer); send(); }
+            else timer ??= setTimeout(send, 40);
+          });
+          send();
         });
-        channel.onMessage(message => { selected = message.id; send(); });
-        channel.signal.addEventListener("abort", () => { unsubscribe(); clearTimeout(timer); }, { once: true });
       })],
     };
   });

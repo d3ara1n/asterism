@@ -1,15 +1,15 @@
 import { TooltipHint, VirtualList, ScrollArea, cn, Button, IconButton, Alert, AlertDescription, AlertTitle, InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea, Popover, PopoverContent, PopoverDescription, PopoverTrigger, Spinner, ItemGroup, ListRow, StatusIcon, Markdown, ResourceSource } from "@asterism-app/sdk/ui";
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, useIsPresent } from "motion/react";
 import { CircleSlash, Send, Square } from "lucide-react";
-import { CardHeader, IslandPanel, useI18n, useRendererCalls, useRendererObject, useRendererResourceNavigation, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
+import { CardHeader, IslandPanel, useCardPresentationActive, useI18n, useRendererCalls, useRendererObject, useRendererResourceNavigation, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
 import { referenceMarkdown, resourceUrl, type ResourceRef } from "@asterism-app/sdk/contracts";
 import { Disclosure } from "../agent/conversation/Disclosure";
 import { SlidePage } from "../shared/slide-page";
 import { SkillReferences } from "../skills/references";
 import { subagentMessages as messages } from "../messages/subagents";
 import { DetailActionsMenu } from "../shared/detail-actions-menu";
-import { PoolChannel, CancelSubagent, SteerSubagent, subagentTaskLocation, type FinishedStatus, type TaskSnapshot, type TaskSummary, type ProcessFrame } from "./contract";
+import { PoolChannel, CancelSubagent, SteerSubagent, subagentTaskLocation, type FinishedStatus, type TaskSnapshot, type TaskRow, type ProcessFrame } from "./contract";
 import { formatSubagentTaskMarkdown } from "./format";
 import { ActivityList, InstructionList } from "./ActivityTail";
 import { TaskStatus, Usage, stateOf, stateTones } from "./task-parts";
@@ -19,11 +19,11 @@ import styles from "./subagents.module.css";
 const shortcut = "⌘ / Ctrl + Enter";
 
 /** Model, usage, and submitter; elapsed time counts while the task is executing. */
-function TaskMeta({ task }: { task: TaskSnapshot }) {
+function TaskMeta({ task, connected }: { task: TaskSnapshot; connected: boolean }) {
   const i18n = useI18n();
   const from = i18n.formatMessage(messages.submittedBy, { title: task.input.submittedBy.title });
   if (task.status.phase === "queued") return <p className="type-caption">{from}</p>;
-  const live = task.status.phase === "running" && task.status.activity !== "finalizing";
+  const live = connected && task.status.phase === "running" && task.status.activity !== "finalizing";
   return <Usage usage={task.output.usage} live={live} extra={[from]} />;
 }
 
@@ -44,13 +44,13 @@ function Section({ title, children, ref }: { title: string; children: ReactNode;
   return <section ref={ref} className={shared.toolStack}><h3 className="type-label">{title}</h3>{children}</section>;
 }
 
-function TaskDetailView({ id, resource, frame, disconnected, onReconnect, ready = true, allowOpenInIsland = false, container }: {
+function TaskDetailView({ id, resource, frame, disconnected, onReconnect, ready, allowOpenInIsland = false, container }: {
   id: string;
   resource: ResourceRef;
   frame: ProcessFrame | null;
   disconnected: boolean;
-  onReconnect?: () => void;
-  ready?: boolean;
+  onReconnect(): void;
+  ready: boolean;
   allowOpenInIsland?: boolean;
   container(props: { task: TaskSnapshot | undefined; cancelAction: ReactNode; body: ReactNode }): ReactNode;
 }) {
@@ -124,7 +124,7 @@ function TaskDetailView({ id, resource, frame, disconnected, onReconnect, ready 
         pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 24;
       } }}>
       <div className={styles.detailBody}>
-        {disconnected && onReconnect && <Alert variant="destructive" className={styles.compactAlert}>
+        {disconnected && <Alert variant="destructive" className={styles.compactAlert}>
           <AlertDescription className={styles.disconnectedDescription}>
             {i18n.text(messages.disconnected)}
             <Button size="xs" variant="outline" onClick={onReconnect}>{i18n.text(messages.reconnect)}</Button>
@@ -135,7 +135,7 @@ function TaskDetailView({ id, resource, frame, disconnected, onReconnect, ready 
         {task && <>
           <Section title={i18n.text(messages.task)}>
             <Markdown>{task.input.task}</Markdown>
-            <TaskMeta task={task} />
+            <TaskMeta task={task} connected={ready} />
           </Section>
           {task.input.context && <Disclosure open={backgroundOpen} onOpenChange={setBackgroundOpen}
             header={<span className="type-label">{i18n.text(messages.background)}</span>}>
@@ -183,33 +183,41 @@ function usePoolTaskFrame(
   id: string,
   resource: ResourceRef,
   openChannel: RendererResourceOpenContext["openChannel"],
+  active = true,
 ) {
   const openChannelRef = useRef(openChannel);
   openChannelRef.current = openChannel;
   const [frame, setFrame] = useState<ProcessFrame | null>(null);
-  const [connection, setConnection] = useState(0);
-  const [disconnected, setDisconnected] = useState(false);
+  const [status, setStatus] = useState<"pending" | "ready" | "disconnected">("pending");
+  const disconnected = status === "disconnected";
 
+  // Each task page is keyed by task identity. Retain its last frame, draft and reading
+  // position during a presentation pause; a real disconnection still needs a manual retry.
   useEffect(() => {
-    setFrame(null);
-    setDisconnected(false);
+    if (disconnected) return;
+    if (!active) { setStatus("pending"); return; }
     const channel = openChannelRef.current(PoolChannel);
-    let active = true;
-    const unsubscribe = channel.onMessage(value => { if (active) setFrame(value); });
-    channel.send({ id });
-    void channel.closed.then(() => { if (active) setDisconnected(true); });
-    return () => { active = false; unsubscribe(); channel.close(); };
-  }, [id, resource.id, resource.sessionId, connection]);
+    let closed = false;
+    const unsubscribe = channel.onMessage(value => {
+      if (closed) return;
+      setFrame(value);
+      setStatus("ready");
+    });
+    void channel.closed.then(() => { if (!closed) setStatus("disconnected"); });
+    try { channel.send({ id }); }
+    catch { channel.close(); } // A failed open can return an already closed channel.
+    return () => { closed = true; unsubscribe(); channel.close(); };
+  }, [id, resource.id, resource.sessionId, active, disconnected]);
 
-  const reconnect = () => { setDisconnected(false); setConnection(value => value + 1); };
-  return { frame, disconnected, reconnect };
+  return { frame, disconnected, reconnect: () => setStatus("pending"), ready: active && status === "ready" };
 }
 
 function TaskDetail({ id, back, focus }: { id: string; back(): void; focus: boolean }) {
   const object = useRendererObject(), i18n = useI18n();
-  const { frame, disconnected, reconnect } = usePoolTaskFrame(id, object.ref, object.openChannel);
+  const presenting = useCardPresentationActive(), present = useIsPresent();
+  const { frame, disconnected, reconnect, ready } = usePoolTaskFrame(id, object.ref, object.openChannel, presenting && present);
 
-  return <TaskDetailView id={id} resource={object.ref} frame={frame} disconnected={disconnected} onReconnect={reconnect} ready={object.view.ready} allowOpenInIsland
+  return <TaskDetailView id={id} resource={object.ref} frame={frame} disconnected={disconnected} onReconnect={reconnect} ready={object.view.ready && ready} allowOpenInIsland
     container={({ task, cancelAction, body }) => {
       const name = task?.input.name;
       return <div className={cn("nodrag nopan", shared.fillColumn)}>
@@ -232,10 +240,10 @@ export function SubagentTaskIsland({
   openChannel: RendererResourceOpenContext["openChannel"];
 }) {
   const i18n = useI18n();
-  const { frame, disconnected, reconnect } = usePoolTaskFrame(id, resource, openChannel);
+  const { frame, disconnected, reconnect, ready } = usePoolTaskFrame(id, resource, openChannel);
 
   return <SkillReferences>
-    <TaskDetailView id={id} resource={resource} frame={frame} disconnected={disconnected} onReconnect={reconnect}
+    <TaskDetailView id={id} resource={resource} frame={frame} disconnected={disconnected} onReconnect={reconnect} ready={ready}
       container={({ task, cancelAction, body }) => {
         const title = task?.input.name ? `${id} · ${task.input.name}` : id;
         const description = task
@@ -248,18 +256,18 @@ export function SubagentTaskIsland({
   </SkillReferences>;
 }
 
-function activeSummary(i18n: ReturnType<typeof useI18n>, tasks: readonly TaskSummary[]) {
-  const running = tasks.filter(task => task.status.phase === "running").length;
-  const queued = tasks.filter(task => task.status.phase === "queued").length;
+function activeSummary(i18n: ReturnType<typeof useI18n>, tasks: readonly TaskRow[]) {
+  const running = tasks.filter(task => task.state === "running").length;
+  const queued = tasks.filter(task => task.state === "queued").length;
   return running + queued > 0 ? i18n.formatMessage(messages.active, { running, queued }) : undefined;
 }
 
 /** Collapsed title bar: active work in the pool. */
-export function PoolHeader({ data }: { data: { tasks: TaskSummary[] } }) {
+export function PoolHeader({ data }: { data: { tasks: TaskRow[] } }) {
   return <CardHeader summary={activeSummary(useI18n(), data.tasks)} />;
 }
 
-export function PoolCard({ data }: { data: { tasks: TaskSummary[] } }) {
+export function PoolCard({ data }: { data: { tasks: TaskRow[] } }) {
   const object = useRendererObject(), i18n = useI18n();
   const retained = object.retained.get("asterism.builtin/subagent-selection", () => ({ id: null as string | null }));
   const [selected, setSelected] = useState(retained.id);
@@ -283,7 +291,7 @@ export function PoolCard({ data }: { data: { tasks: TaskSummary[] } }) {
               </>} tooltip={task.name === undefined ? task.task : `${task.name}\n${task.task}`} onOpen={() => select(task.id)}
                 contentClassName={styles.taskRowContent}
                 description={<span className={styles.taskRowDescription}>{task.task}</span>}
-                trailing={<TaskStatus status={task.status} />} />}</VirtualList></ItemGroup>
+                trailing={<TaskStatus state={task.state} />} />}</VirtualList></ItemGroup>
             : <p className={cn("type-caption", styles.emptyPool)}>{i18n.text(messages.empty)}</p>}
         </>}
       </SlidePage>

@@ -4,7 +4,7 @@ import { useI18n, type ToolRenderProps, type ToolRendererDefinition } from "@ast
 import { inputText, toolTextTail } from "../shared/tool-preview";
 import { ActivityTail, InstructionList } from "./ActivityTail";
 import { subagentMessages as messages } from "../messages/subagents";
-import { TaskStateIcon, TaskStateText, TaskStatus, Usage } from "./task-parts";
+import { TaskStateIcon, TaskStateText, TaskStatus, Usage, stateOf } from "./task-parts";
 import type { DelegateInput, TaskSnapshot, TaskSummary, WaitEntry } from "./contract";
 import { currentActivity } from "./activity";
 import shared from "../shared/shared.module.css";
@@ -21,7 +21,7 @@ function TaskLine({ task, showStatus = true, still = false, leading }: {
       <bdi className={shared.truncateGrow}>{task.name}</bdi>
     </TooltipHint>
     <span className={cn("type-caption", shared.truncate)}>{task.role}</span>
-    {showStatus && <TaskStatus status={task.status} still={still} />}
+    {showStatus && <TaskStatus state={stateOf(task.status)} still={still} />}
   </div>;
 }
 

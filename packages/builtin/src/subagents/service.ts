@@ -1,12 +1,12 @@
 import { nanoid } from "nanoid";
 import { PluginApiError, type ObjectExecutor, type SessionExecutor, type ToolCaller } from "@asterism-app/sdk/runtime";
-import type { SessionRecord } from "@asterism-app/sdk/contracts";
+import type { RecordInfo, SessionRecord, SessionSnapshot } from "@asterism-app/sdk/contracts";
 import type { ActiveRun } from "./execution.ts";
 import type { AuditLog } from "./audit.ts";
 import { activityOf } from "./activity.ts";
 import {
   Delegation, emptyOutput, ended, summary, subagentParallelism, recentActivity, type DelegateInput, type DelegationInput, type ProcessFrame,
-  type TaskCompletion, type TaskSnapshot, type TaskSummary, type WaitEntry,
+  type TaskCompletion, type TaskSnapshot, type TaskRow, type TaskSummary, type WaitEntry,
 } from "./contract.ts";
 
 type Entry = { record: SessionRecord; input: DelegationInput; completion: TaskCompletion | null };
@@ -21,16 +21,20 @@ interface PoolDependencies {
   session: SessionExecutor;
   execute(run: ActiveRun, signal: AbortSignal): Promise<TaskCompletion>;
   audit(runId: string): AuditLog;
-  changed(): void;
+  invalidateCard(): void;
   failed(error: unknown): void;
 }
 
 /** The pool owns live execution; completed reports are always read from their Delegation records. */
 export class SubagentPoolRuntime {
+  // IDs locate records across branches; only the current timeline determines which tasks are visible.
+  private readonly recordIds = new Map<string, string>();
+  private readonly completed = new Map<string, TaskSummary>();
   private readonly jobs = new Map<string, Job>();
   private readonly queue: Job[] = [];
   private readonly active = new Set<Job>();
-  private readonly listeners = new Set<(finished: boolean) => void>();
+  private readonly listeners = new Map<string, Set<(finished: boolean) => void>>();
+  private readonly pathListeners = new Set<(snapshot: SessionSnapshot) => void>();
   private nextId = 1;
   private signal: AbortSignal | null = null;
   private closed = false;
@@ -38,33 +42,53 @@ export class SubagentPoolRuntime {
 
   constructor(private readonly deps: PoolDependencies) {}
   restore(): void {
-    const entries = this.records("session");
-    for (const entry of entries) this.nextId = Math.max(this.nextId, Number(entry.input.id.slice(4)) + 1);
-    const pending = entries.filter(entry => entry.record.pending);
-    if (pending.length) this.deps.session.commit(writer => {
-      for (const entry of pending) writer.complete(Delegation, entry.record.id, {
-        status: ended("failed", "interrupted", "The previous execution ended before its result was saved."),
-        output: emptyOutput(), finishedAt: new Date().toISOString(),
-      });
+    const interrupted: { recordId: string; completion: TaskCompletion }[] = [];
+    for (const { record, input, completion } of this.records("session")) {
+      this.nextId = Math.max(this.nextId, Number(input.id.slice(4)) + 1);
+      this.recordIds.set(input.id, record.id);
+      let result = completion;
+      if (record.pending) {
+        result = {
+          status: ended("failed", "interrupted", "The previous execution ended before its result was saved."),
+          output: emptyOutput(), finishedAt: new Date().toISOString(),
+        };
+        interrupted.push({ recordId: record.id, completion: result });
+      }
+      if (!result) throw new PluginApiError("unavailable", `Task ${input.id} has no saved result.`);
+      this.completed.set(record.id, summary({ input, ...result, createdAt: record.createdAt }));
+    }
+    if (interrupted.length) this.deps.session.commit(writer => {
+      for (const { recordId, completion } of interrupted) writer.complete(Delegation, recordId, completion);
     });
   }
-  private records(scope: "timeline" | "session"): Entry[] {
-    return this.deps.session.snapshot().records.query(Delegation, { scope }).flatMap(decoded => {
-      if (decoded.record.source?.resource?.id !== this.deps.object.ref.id) return [];
+  private records(scope: "timeline" | "session", ids?: string[]): Entry[] {
+    return this.deps.session.snapshot().records.query(Delegation, { scope, source: this.deps.object.ref.id, ids }).map(decoded => {
       if (decoded.status !== "known") throw new PluginApiError("unavailable", "A delegation record could not be decoded.");
-      return [{ record: decoded.record, input: decoded.data.input, completion: decoded.data.output }];
+      return { record: decoded.record, input: decoded.data.input, completion: decoded.data.output };
     });
   }
-  private require(id: string): Entry {
-    const entry = this.records("timeline").find(entry => entry.input.id === id);
-    if (!entry) throw new PluginApiError("not_found", `Task ${id} is not on this pool's current timeline.`);
-    return entry;
+  private index(snapshot = this.deps.session.snapshot(), ids?: string[]) {
+    return snapshot.records.index({ scope: "timeline", contracts: [Delegation.id], source: this.deps.object.ref.id, ids });
+  }
+  private visibleRecord(id: string, snapshot?: SessionSnapshot) {
+    const recordId = this.recordIds.get(id);
+    return recordId === undefined ? undefined : this.index(snapshot, [recordId])[0];
+  }
+  /** Queries return records in append order; callers address tasks in their own order. */
+  private require(ids: string[]): Entry[] {
+    const records = ids.flatMap(id => this.recordIds.get(id) ?? []);
+    const found = new Map(this.records("timeline", records).map(entry => [entry.input.id, entry]));
+    return ids.map(id => {
+      const entry = found.get(id);
+      if (!entry) throw new PluginApiError("not_found", `Task ${id} is not on this pool's current timeline.`);
+      return entry;
+    });
   }
   private snapshot(entry: Entry): TaskSnapshot {
     if (!entry.record.pending && entry.completion)
       return { input: entry.input, status: entry.completion.status, output: entry.completion.output,
         createdAt: entry.record.createdAt, finishedAt: entry.completion.finishedAt };
-    const live = this.jobs.get(entry.input.runId);
+    const live = this.jobs.get(entry.record.id);
     if (live) {
       const snapshot = structuredClone({ ...live.snapshot, createdAt: entry.record.createdAt });
       if (live.accepting && live.startedAt !== null) snapshot.output.usage.elapsedMs = Math.round(performance.now() - live.startedAt);
@@ -74,21 +98,65 @@ export class SubagentPoolRuntime {
     }
     throw new PluginApiError("unavailable", `Task ${entry.input.id} has no live execution or saved result.`);
   }
-  get taskCount(): number { return this.records("timeline").length; }
-  list(): TaskSummary[] { return this.records("timeline").map(entry => summary(this.snapshot(entry))); }
-  check(id: string): TaskSnapshot { return this.snapshot(this.require(id)); }
+  private taskSummary(record: RecordInfo): TaskSummary {
+    const live = record.pending && this.jobs.get(record.id);
+    if (live) return summary(live.snapshot);
+    const saved = this.completed.get(record.id);
+    if (!saved) throw new PluginApiError("unavailable", "A delegation summary is unavailable.");
+    return saved;
+  }
+  get taskCount(): number { return this.index().length; }
+  list(): TaskSummary[] {
+    return this.index().map(record => {
+      const value = this.taskSummary(record), live = record.pending && this.jobs.get(record.id);
+      const usage = { ...value.usage };
+      if (live && live.accepting && live.startedAt !== null) usage.elapsedMs = Math.round(performance.now() - live.startedAt);
+      return { ...value, createdAt: record.createdAt, status: { ...value.status }, usage };
+    });
+  }
+  rows(): TaskRow[] {
+    return this.index().map(record => {
+      const { id, name, role, task, status } = this.taskSummary(record);
+      return { id, ...(name === undefined ? {} : { name }), role, task, state: status.phase === "finished" ? status.outcome : status.phase };
+    });
+  }
+  name(id: string): string | null {
+    const record = this.visibleRecord(id);
+    return record ? this.taskSummary(record).name ?? null : null;
+  }
+  check(id: string): TaskSnapshot { return this.snapshot(this.require([id])[0]!); }
   process(id: string): ProcessFrame {
-    const task = this.check(id), run = this.jobs.get(task.input.runId);
-    return { task, queued: run?.accepting ? [...run.queue] : [], error: null };
+    const entry = this.require([id])[0]!, run = this.jobs.get(entry.record.id);
+    return { task: this.snapshot(entry), queued: run?.accepting ? [...run.queue] : [], error: null };
   }
   get working(): boolean { return this.queue.length > 0 || this.active.size > 0; }
-  subscribe(listener: (finished: boolean) => void): () => void {
-    this.listeners.add(listener);
-    return () => { this.listeners.delete(listener); };
+  private subscribe(id: string, listener: (finished: boolean) => void): () => void {
+    let listeners = this.listeners.get(id);
+    if (!listeners) this.listeners.set(id, listeners = new Set());
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+      if (!listeners.size) this.listeners.delete(id);
+    };
   }
-  changed(finished = false): void {
-    this.deps.changed();
-    for (const listener of this.listeners) listener(finished);
+  changed(id: string, finished = false): void {
+    this.listeners.get(id)?.forEach(listener => listener(finished));
+  }
+  /** Details follow the selected path. Ordinary appends do not change an existing task's visibility. */
+  observe(id: string, refresh: (immediate: boolean) => void): () => void {
+    let visible = !!this.visibleRecord(id);
+    const path = (snapshot: SessionSnapshot) => {
+      const next = !!this.visibleRecord(id, snapshot);
+      if (next === visible) return;
+      visible = next;
+      refresh(true);
+    };
+    this.pathListeners.add(path);
+    const unsubscribe = this.subscribe(id, finished => { if (visible) refresh(finished); });
+    return () => { this.pathListeners.delete(path); unsubscribe(); };
+  }
+  cursorChanged(snapshot: SessionSnapshot) {
+    for (const listener of this.pathListeners) listener(snapshot);
   }
 
   /** A single managed, nonbusy task binds the queue and all active runs to the resource lifetime. */
@@ -116,50 +184,63 @@ export class SubagentPoolRuntime {
     try {
       this.deps.object.commit(writer => {
         job.recordId = writer.begin(Delegation, input);
-        this.jobs.set(input.runId, job);
+        this.jobs.set(job.recordId, job);
+        this.recordIds.set(input.id, job.recordId);
       });
-    } catch (error) { this.jobs.delete(input.runId); throw error; }
+    } catch (error) { this.jobs.delete(job.recordId); this.recordIds.delete(input.id); throw error; }
     this.queue.push(job);
-    this.changed(); this.pump();
+    this.pump();
     return this.check(input.id);
   }
   /** Queued and running tasks accept input alike; queue admission is internal to the pool. */
   steer(id: string, message: string): void {
-    const entry = this.require(id), job = this.jobs.get(entry.input.runId);
+    const entry = this.require([id])[0]!, job = this.jobs.get(entry.record.id);
     if (!job?.accepting || job.controller.signal.aborted)
       throw new PluginApiError("conflict", `Task ${id} no longer accepts input.`);
     job.queue.push(message);
     job.audit.append({ type: "steering-queued", message });
-    this.changed();
+    this.changed(id);
   }
   async cancel(id: string, reason = "The task was cancelled."): Promise<TaskSummary> {
-    const entry = this.require(id), job = this.jobs.get(entry.input.runId);
-    if (job && job.snapshot.status.phase !== "finished") {
-      if (!this.abandon(job, reason)) job.controller.abort(new Error(reason));
-      await job.done;
-    }
-    return summary(this.latest(entry));
-  }
-  private latest(entry: Entry): TaskSnapshot {
-    const current = this.records("session").find(current => current.record.id === entry.record.id);
+    const entry = this.require([id])[0]!, job = this.jobs.get(entry.record.id);
+    if (!job || job.snapshot.status.phase === "finished") return summary(this.snapshot(entry));
+    if (!this.abandon(job, reason)) job.controller.abort(new Error(reason));
+    await job.done;
+    const current = this.records("session", [entry.record.id])[0];
     if (!current) throw new PluginApiError("not_found", "The delegation record is unavailable.");
-    return this.snapshot(current);
+    return summary(this.snapshot(current));
   }
-  /** Wait for every selected task to end, publishing each task's status and recent process steps as they change. */
+  /** Bind visible tasks once. A wait follows those records even if the cursor leaves their branch. */
   async wait(ids: readonly string[], signal: AbortSignal, publish: (entries: WaitEntry[]) => void = () => {}): Promise<WaitEntry[]> {
     signal.throwIfAborted();
-    const entries = [...new Set(ids)].map(id => this.require(id));
-    const read = () => entries.map(entry => waitEntry(this.latest(entry)));
-    const completion = Promise.all(entries.map(entry => this.jobs.get(entry.input.runId)?.done));
+    const tasks = this.require([...new Set(ids)]).map(entry => ({
+      recordId: entry.record.id, done: this.jobs.get(entry.record.id)?.done, value: waitEntry(this.snapshot(entry)),
+    }));
+    const read = () => {
+      const pending = tasks.filter(task => task.value.status.phase !== "finished");
+      if (pending.length) {
+        const entries = this.records("session", pending.map(task => task.recordId));
+        const byId = new Map(entries.map(entry => [entry.record.id, entry]));
+        for (const task of pending) {
+          const entry = byId.get(task.recordId);
+          if (!entry) throw new PluginApiError("not_found", "The delegation record is unavailable.");
+          task.value = waitEntry(this.snapshot(entry));
+        }
+      }
+      return tasks.map(task => task.value);
+    };
+    const completion = Promise.all(tasks.map(task => task.done));
     let timer: ReturnType<typeof setTimeout> | undefined;
     const send = () => { timer = undefined; publish(read()); };
-    // A finishing task publishes before its runtime buffers are released, so the last process steps are not lost.
-    const unsubscribe = this.subscribe(finished => {
+    // Publish the selected task's final steps before releasing its runtime buffers.
+    const updates = (finished: boolean) => {
       if (finished) { clearTimeout(timer); send(); }
       else timer ??= setTimeout(send, 40);
-    });
+    };
+    const subscriptions = tasks.filter(task => task.value.status.phase !== "finished")
+      .map(task => this.subscribe(task.value.id, updates));
     try {
-      send();
+      publish(tasks.map(task => task.value));
       await new Promise<void>((resolve, reject) => {
         const abort = () => { signal.removeEventListener("abort", abort); reject(signal.reason); };
         signal.addEventListener("abort", abort, { once: true });
@@ -168,7 +249,7 @@ export class SubagentPoolRuntime {
         });
       });
       return read();
-    } finally { unsubscribe(); clearTimeout(timer); }
+    } finally { for (const unsubscribe of subscriptions) unsubscribe(); clearTimeout(timer); }
   }
   private pump(): void {
     while (!this.closed && this.signal && this.active.size < subagentParallelism && this.queue.length) this.start(this.queue.shift()!);
@@ -204,18 +285,26 @@ export class SubagentPoolRuntime {
     job.accepting = false;
     let saved = false;
     try {
+      // The host projects the completed record during commit, before the call returns.
+      this.completed.set(job.recordId, summary({ ...job.snapshot, ...completion }));
       this.deps.session.commit(writer => { writer.complete(Delegation, job.recordId, completion); });
       Object.assign(job.snapshot, completion);
       saved = true;
     } catch (error) {
+      this.completed.delete(job.recordId);
+      job.snapshot.output = completion.output;
       job.snapshot.status = ended("failed", "finalization_failed", error instanceof Error ? error.message : String(error));
       job.snapshot.finishedAt = new Date().toISOString();
       this.deps.failed(error);
     } finally {
-      this.changed(true);
-      job.timeline = null; job.live = []; job.queue = []; job.maintenance = [];
-      if (saved) this.jobs.delete(job.snapshot.input.runId);
-      job.resolve();
+      try {
+        if (!saved) this.deps.invalidateCard();
+        this.changed(job.snapshot.input.id, true);
+      } finally {
+        job.timeline = null; job.live = []; job.queue = []; job.maintenance = [];
+        if (saved) this.jobs.delete(job.recordId);
+        job.resolve();
+      }
     }
   }
   close(): Promise<void> {

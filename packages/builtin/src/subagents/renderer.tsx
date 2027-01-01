@@ -5,10 +5,9 @@ import { subagentPoolCard as appearance } from "../shared/card-appearance";
 import { subagentMessages as messages } from "../messages/subagents";
 import {
   SubagentPool, CreateSubagentPool, PoolView, PoolList, Delegation, Delegate, Check, Wait, Steer, Cancel,
-  ListSubagentReferenceItems, ReadSubagentTask, parseSubagentTaskLocation, subagentTaskLocation,
+  ListSubagentReferenceItems, ReadSubagentTaskName, parseSubagentTaskLocation, subagentTaskLocation,
 } from "./contract";
 import { PoolCard, PoolHeader, SubagentTaskIsland } from "./PoolCard";
-import { stateOf } from "./task-parts";
 import { SkillReferences } from "../skills/references";
 import { delegateViews, checkViews, listViews, waitViews, steerViews, cancelViews } from "./tool-views";
 
@@ -26,16 +25,15 @@ export default {
           label: task.name ? `${task.id} · ${task.name}` : `${task.id} · ${task.task}`,
           location: subagentTaskLocation(task.id),
           keywords: [task.id, task.role],
-          detail: withValues(messages.state, { state: stateOf(task.status) }),
+          detail: withValues(messages.state, { state: task.state }),
         }));
       },
     },
     async open(location, { resource, calls, island, origin, focus, openChannel }) {
       const taskId = parseSubagentTaskLocation(location);
       if (!taskId) return false;
-      const task = await calls.invoke(ReadSubagentTask, { id: taskId }, { object: resource })
-        .then(frame => frame.task, () => null);
-      const label = task?.input.name ? `${taskId} · ${task.input.name}` : taskId;
+      const name = await calls.invoke(ReadSubagentTaskName, { id: taskId }, { object: resource }).catch(() => null);
+      const label = name ? `${taskId} · ${name}` : taskId;
       return island.open({
         key: `subagent-task:${resource.sessionId}:${resource.id}:${taskId}`,
         label,

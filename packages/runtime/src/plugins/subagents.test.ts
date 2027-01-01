@@ -3,13 +3,13 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { defineCreation, pluginNamespace, thinkingLevels, type Json, type ResourceRef } from "@asterism-app/sdk/contracts";
+import { defineCreation, pluginNamespace, thinkingLevels, type ChannelValue, type Json, type ModelRunObserver, type ResourceRef } from "@asterism-app/sdk/contracts";
 import { definePlugin, defineTopLevelTool, implementCreation, implementResource, type PluginContext, type PluginDefinition } from "@asterism-app/sdk/runtime";
 import { builtin } from "@asterism-app/builtin-api/contracts";
 import { agentServices, defineAgentContextTransform, type AgentToolContext } from "@asterism-app/builtin-api/runtime";
 import { BuiltinApplicationService, configureBuiltin } from "../../../../packages/builtin/src/testing.ts";
 import { pruningPrompt, summaryPrompt } from "../../../../packages/builtin/src/agent/maintenance-prompts.ts";
-import { CreateSubagentPool, Delegation, snapshotSchema, type TaskSnapshot } from "../../../../packages/builtin/src/subagents/contract.ts";
+import { CreateSubagentPool, Delegation, PoolChannel, snapshotSchema, type TaskSnapshot } from "../../../../packages/builtin/src/subagents/contract.ts";
 import { CreateNote } from "../../../../packages/builtin/src/notes/contract.ts";
 import { applicationTempRoot } from "../storage/temporary.ts";
 import type { ModelEvent, ModelInput } from "../model/contract.ts";
@@ -54,7 +54,8 @@ function inputText(input: ModelInput) {
   return input.messages.flatMap(message => message.kind === "input" || message.kind === "context"
     ? message.parts.flatMap(part => part.kind === "text" ? [part.text] : []) : []);
 }
-async function fixture(child: (input: ModelInput, signal: AbortSignal) => AsyncIterable<ModelEvent>, plugins: PluginDefinition[] = []) {
+async function fixture(child: (input: ModelInput, signal: AbortSignal) => AsyncIterable<ModelEvent>, plugins: PluginDefinition[] = [],
+  observer: ModelRunObserver = { event() {} }) {
   const root = mkdtempSync(join(tmpdir(), "asterism-pool-")); roots.push(root);
   const systemTemp = join(root, "temp");
   mkdirSync(systemTemp);
@@ -101,7 +102,7 @@ async function fixture(child: (input: ModelInput, signal: AbortSignal) => AsyncI
       access: caller, agent, interactive: true, target: { provider: "test", model: "test" }, signal, requestParentId: null,
       system: { blocks: [{ id: "test.parent", text: "Private parent context" }] },
       messages: [{ kind: "input", parts: [{ kind: "text", text: JSON.stringify({ resource_id: pool.id, tool: tool === "list" ? tool : `subagent_${tool}`, target, args }) }] }],
-      observer: { event() {} },
+      observer,
     });
     return result.tools[0]!;
   };
@@ -264,6 +265,67 @@ describe("Shared Subagent Pool", () => {
     expect((await f.invoke(pool, "wait", { ids: tasks.map(task => task.input.id) })).kind).toBe("succeeded");
     const completed = await f.check(pool, tasks[4]!.input.id);
     expect(completed).toMatchObject({ status: { outcome: "succeeded" }, output: { result: "Task report", usage: { model: "test/test", requests: 1 } } });
+  });
+
+  it("keeps a wait bound to the selected records in first-requested order after rewind", async () => {
+    const release = gate(), observing = gate();
+    const f = await fixture(async function* (input, signal) {
+      if (inputText(input).includes("Second")) await until(release, signal);
+      yield* report("Done");
+    }, [], { event(event) {
+      if (event.type === "progress" && event.blocks.some(block => block.kind === "toolcall" && block.result?.data)) observing.resolve();
+    } });
+    const pool = await f.createPool();
+    const before = f.app.sessions.tree.cursor(f.sessionId);
+    const first = await f.delegate(pool, "First");
+    const second = await f.delegate(pool, "Second");
+    const waiting = f.invoke(pool, "wait", { ids: [second.input.id, first.input.id, `tasks/${second.input.id}`] });
+    await observing.promise;
+    await f.app.sessions.execute({ type: "select", sessionId: f.sessionId, nodeId: before });
+    release.resolve();
+    expect(await waiting).toMatchObject({ kind: "succeeded", data: { tasks: [
+      { id: second.input.id, status: { outcome: "succeeded" } }, { id: first.input.id, status: { outcome: "succeeded" } },
+    ] } });
+    expect((await f.invoke(pool, "wait", { ids: [first.input.id] })).kind).toBe("rejected");
+  });
+
+  it("updates a finished detail on path changes but not when a different task completes", async () => {
+    const f = await fixture(async function* () { yield* report("Saved report"); });
+    const pool = await f.createPool();
+    const before = f.app.sessions.tree.cursor(f.sessionId);
+    const first = await f.delegate(pool, "First");
+    await f.invoke(pool, "wait", { ids: [first.input.id] });
+    const after = f.app.sessions.tree.cursor(f.sessionId);
+    const frames: ChannelValue[] = [], received = gate();
+    const channel = f.app.sessions.channels.connect(PoolChannel.id, pool, {
+      deliver(value) { frames.push(value); received.resolve(); }, ended() {},
+    });
+    try {
+      channel.receive({ id: first.input.id });
+      await received.promise;
+      const other = await f.delegate(pool, "Other");
+      await f.invoke(pool, "wait", { ids: [other.input.id] });
+      expect(frames).toHaveLength(1);
+      await f.app.sessions.execute({ type: "select", sessionId: f.sessionId, nodeId: before });
+      expect(frames.at(-1)).toMatchObject({ task: null, error: expect.any(String) });
+      await f.app.sessions.execute({ type: "select", sessionId: f.sessionId, nodeId: after });
+      expect(frames.at(-1)).toMatchObject({ task: { input: { id: first.input.id }, output: { result: "Saved report" } } });
+    } finally { channel.close({ reason: "closed" }); }
+  });
+
+  it("keeps a failed save visible to wait, check and the card even after runtime cleanup", async () => {
+    const release = gate();
+    const f = await fixture(async function* (_input, signal) { await until(release, signal); yield* report("Unsaved"); });
+    const pool = await f.createPool();
+    const task = await f.delegate(pool, "Inspect");
+    vi.spyOn(f.app.sessions.tree, "complete").mockImplementationOnce(() => { throw new Error("Cannot save"); });
+    release.resolve();
+    expect(await f.invoke(pool, "wait", { ids: [task.input.id] })).toMatchObject({
+      kind: "succeeded", data: { tasks: [{ status: { outcome: "failed", code: "finalization_failed" } }] },
+    });
+    expect(await f.check(pool, task.input.id)).toMatchObject({ status: { code: "finalization_failed" }, output: { result: "Unsaved" } });
+    const card = f.app.sessions.current(f.sessionId).workbench.objects.find(object => object.id === pool.id);
+    expect(card?.presentation.data).toMatchObject({ tasks: [{ id: task.input.id, state: "failed" }] });
   });
 
   it("preserves the saved task result when the audit cannot be written", async () => {
