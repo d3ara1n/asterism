@@ -11,7 +11,12 @@ export interface InteractiveTerminal {
   start(): Promise<void>;
   close(): Promise<void>;
   dispose(): Promise<void>;
-  attach(viewer: TerminalViewer): (message: TerminalUp) => void;
+  /** Deliver the current status and changes without a screen snapshot, input or output backpressure. */
+  attach(viewer: TerminalViewer, stream: "status"): void;
+  /** Start with an ordered screen reset. Omit the stream to also receive status frames.
+   * Acknowledge output characters for the lifetime of this attachment, including across
+   * resets. Detaching releases any outstanding acknowledgments. */
+  attach(viewer: TerminalViewer, stream?: "screen"): (message: TerminalUp) => void;
   detach(viewer: TerminalViewer): void;
   input(data: string, signal: AbortSignal): Promise<TerminalStatus>;
   read(source: TerminalReadSource, offset?: number, limit?: number): Promise<TerminalStatus & {
