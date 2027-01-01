@@ -24,6 +24,35 @@ function passiveProtocol(terminal: Terminal) {
   terminal.parser.registerDcsHandler({ final: "q", intermediates: "$" }, () => true);
   for (const code of [4, 10, 11, 12]) terminal.parser.registerOscHandler(code, data => data.includes("?"));
 }
+
+function mountTerminal(host: HTMLDivElement, cols: number, rows: number,
+  send: (message: TerminalUp) => void, onError: (error: string) => void) {
+  const terminal = new Terminal({ cols, rows, scrollback: 5000, allowProposedApi: true,
+    ...terminalTypography(), cursorBlink: false,
+    theme: { background: "#1e1e1e", foreground: "#d4d4d4", cursor: "#d4d4d4" } });
+  const fit = new FitAddon();
+  terminal.loadAddon(fit); passiveProtocol(terminal);
+  terminal.open(host);
+  // Browsers limit WebGL contexts; fall back to DOM rendering if context creation fails or the context is lost.
+  try {
+    const webgl = new WebglAddon();
+    webgl.onContextLoss(() => webgl.dispose());
+    terminal.loadAddon(webgl);
+  } catch (failure) { console.warn("Terminal WebGL rendering is unavailable; using DOM rendering.", failure); }
+  const input = terminal.onData(text => send({ type: "input", data: text }));
+  const binary = terminal.onBinary(text => send({ type: "binary", data: text }));
+  terminal.attachCustomKeyEventHandler(event => {
+    if (event.type === "keydown" && (event.metaKey || (event.ctrlKey && event.shiftKey)) && event.key.toLowerCase() === "c" && terminal.hasSelection()) {
+      void navigator.clipboard.writeText(terminal.getSelection()).catch(failure => onError(String(failure))); return false;
+    }
+    return true;
+  });
+  return { terminal, fit, dispose() {
+    input.dispose(); binary.dispose();
+    terminal.dispose();
+  } };
+}
+
 const tones: Record<TerminalState, StatusTone> = { inactive: "neutral", starting: "progress", idle: "success", running: "progress", unknown: "neutral", exited: "neutral", failed: "error" };
 
 
@@ -63,7 +92,6 @@ export function TerminalCard() {
   const { openChannel } = object;
   const [screenEnd, setScreenEnd] = useState<ChannelEnd | null>(null);
   const container = useRef<HTMLDivElement>(null);
-  const terminalRef = useRef<Terminal | null>(null);
   const pendingFocus = useRef(false);
   const [error, setError] = useState<string | null>(null), [starting, setStarting] = useState(false);
   // Open a screen only on first presentation, then preserve its parser and scroll position across pans.
@@ -75,21 +103,44 @@ export function TerminalCard() {
   useEffect(() => {
     const host = container.current;
     if (!host || !needsScreen) return;
-    const terminal = new Terminal({ cols: 100, rows: 28, scrollback: 5000, allowProposedApi: true,
-      ...terminalTypography(), cursorBlink: false,
-      theme: { background: "#1e1e1e", foreground: "#d4d4d4", cursor: "#d4d4d4" } });
-    const fit = new FitAddon();
-    terminal.loadAddon(fit); passiveProtocol(terminal);
-    terminal.open(host);
-    // Browsers limit WebGL contexts; fall back to DOM rendering if context creation fails or the context is lost.
-    try {
-      const webgl = new WebglAddon();
-      webgl.onContextLoss(() => webgl.dispose());
-      terminal.loadAddon(webgl);
-    } catch (failure) { console.warn("Terminal WebGL rendering is unavailable; using DOM rendering.", failure); }
-    terminalRef.current = terminal;
-    let focused = host.contains(document.activeElement);
+    const channel = openChannel(TerminalScreenChannel);
+    const send = (message: TerminalUp) => {
+      try { channel.send(message); } catch { /* The channel end reports the failure. */ }
+    };
+    let closed = false;
+    setScreenEnd(null);
+    void channel.closed.then(reason => {
+      if (!closed) setScreenEnd(reason);
+    });
+
+    // Host geometry and the channel outlive individual shells. A restart alone is not a resize proposal.
+    let current: ReturnType<typeof mountTerminal> | null = null;
+    let observer: ResizeObserver | undefined;
+    let scheduled = 0;
+    const fitScreen = () => {
+      cancelAnimationFrame(scheduled);
+      scheduled = requestAnimationFrame(() => {
+        if (!current || !host.clientWidth || !host.clientHeight) return;
+        const { terminal, fit } = current;
+        const size = fit.proposeDimensions();
+        if (size && (size.cols !== terminal.cols || size.rows !== terminal.rows)) send({ type: "resize", cols: size.cols, rows: size.rows });
+      });
+    };
+    const typographyObserver = new MutationObserver(() => {
+      if (!current) return;
+      const { terminal } = current;
+      const { fontFamily, fontSize } = terminalTypography();
+      if (terminal.options.fontFamily === fontFamily && terminal.options.fontSize === fontSize) return;
+      terminal.options.fontFamily = fontFamily;
+      terminal.options.fontSize = fontSize;
+      fitScreen();
+    });
+    typographyObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+
+    let focused = false;
     const syncBlink = () => {
+      if (!current) return;
+      const { terminal } = current;
       const blink = focused && document.visibilityState === "visible" && document.hasFocus();
       if (terminal.options.cursorBlink !== blink) terminal.options.cursorBlink = blink;
     };
@@ -103,59 +154,41 @@ export function TerminalCard() {
     document.addEventListener("visibilitychange", syncBlink);
     window.addEventListener("focus", syncBlink);
     window.addEventListener("blur", syncBlink);
-    if (pendingFocus.current) {
-      pendingFocus.current = false;
-      terminal.focus();
-      focused = host.contains(document.activeElement);
-    }
-    syncBlink();
-    const channel = openChannel(TerminalScreenChannel);
-    const send = (message: TerminalUp) => {
-      try { channel.send(message); } catch { /* The channel end reports the failure. */ }
-    };
-    const screen = new ScreenWriter(terminal, chars => send({ type: "ack", chars }));
-    channel.onMessage(frame => screen.receive(frame));
-    setScreenEnd(null);
-    void channel.closed.then(reason => {
-      if (terminalRef.current === terminal) setScreenEnd(reason);
-    });
-    const input = terminal.onData(text => send({ type: "input", data: text }));
-    const binary = terminal.onBinary(text => send({ type: "binary", data: text }));
-    terminal.attachCustomKeyEventHandler(event => {
-      if (event.type === "keydown" && (event.metaKey || (event.ctrlKey && event.shiftKey)) && event.key.toLowerCase() === "c" && terminal.hasSelection()) {
-        void navigator.clipboard.writeText(terminal.getSelection()).catch(failure => setError(String(failure))); return false;
+
+    let restoreFocus = false;
+    const screen = new ScreenWriter((cols, rows) => {
+      const view = mountTerminal(host, cols, rows, send, setError);
+      current = view;
+      if (!observer) {
+        observer = new ResizeObserver(fitScreen);
+        observer.observe(host);
       }
-      return true;
-    });
-    let scheduled = 0;
-    // Dimensions reported by the backend are authoritative; local dimensions are only suggestions.
-    const fitScreen = () => {
-      cancelAnimationFrame(scheduled);
-      scheduled = requestAnimationFrame(() => {
-        if (!host.clientWidth || !host.clientHeight) return;
-        const size = fit.proposeDimensions();
-        if (size && (size.cols !== terminal.cols || size.rows !== terminal.rows)) send({ type: "resize", cols: size.cols, rows: size.rows });
-      });
-    };
-    const observer = new ResizeObserver(fitScreen);
-    const typographyObserver = new MutationObserver(() => {
-      const { fontFamily, fontSize } = terminalTypography();
-      if (terminal.options.fontFamily === fontFamily && terminal.options.fontSize === fontSize) return;
-      terminal.options.fontFamily = fontFamily;
-      terminal.options.fontSize = fontSize;
-      fitScreen();
-    });
-    typographyObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
-    observer.observe(host);
+      if (pendingFocus.current || restoreFocus) {
+        pendingFocus.current = false;
+        view.terminal.focus();
+      }
+      focused = host.contains(document.activeElement);
+      syncBlink();
+      return {
+        terminal: view.terminal,
+        dispose() {
+          restoreFocus = host.contains(document.activeElement);
+          current = null;
+          view.dispose();
+        },
+      };
+    }, chars => send({ type: "ack", chars }));
+    channel.onMessage(frame => screen.receive(frame));
+
     return () => {
+      closed = true;
       host.removeEventListener("focusin", onFocusIn);
       host.removeEventListener("focusout", onFocusOut);
       document.removeEventListener("visibilitychange", syncBlink);
       window.removeEventListener("focus", syncBlink);
       window.removeEventListener("blur", syncBlink);
-      observer.disconnect(); typographyObserver.disconnect(); cancelAnimationFrame(scheduled);
-      input.dispose(); binary.dispose(); screen.dispose(); channel.close();
-      terminal.dispose(); terminalRef.current = null;
+      observer?.disconnect(); typographyObserver.disconnect(); cancelAnimationFrame(scheduled);
+      screen.dispose(); channel.close();
     };
   }, [openChannel, needsScreen]);
   const start = async () => {
@@ -163,10 +196,6 @@ export function TerminalCard() {
     pendingFocus.current = true;
     try {
       await calls.invoke(StartTerminal, {}, { object: object.ref });
-      if (terminalRef.current) {
-        pendingFocus.current = false;
-        terminalRef.current.focus();
-      }
     }
     catch (failure) {
       pendingFocus.current = false;

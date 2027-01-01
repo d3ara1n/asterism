@@ -4,14 +4,20 @@ import type { ScreenFrame } from "./contract.ts";
 /** Stay below the backend low-water mark so a partial acknowledgment cannot block resumption. */
 const ACK_CHUNK = 4096;
 
-/** One screen attachment owns a serial xterm write queue and its output acknowledgments. */
+interface Screen {
+  terminal: Pick<Terminal, "write" | "resize">;
+  dispose(): void;
+}
+
+/** The attachment owns the write queue and acknowledgments; each screen owns its parser. */
 export class ScreenWriter {
   private readonly pending: ScreenFrame[] = [];
+  private screen: Screen | null = null;
   private writing = false;
   private disposed = false;
   private pendingAck = 0;
 
-  constructor(private readonly terminal: Pick<Terminal, "write" | "reset" | "resize">,
+  constructor(private readonly open: (cols: number, rows: number) => Screen,
     private readonly acknowledge: (chars: number) => void) {}
 
   receive(frame: ScreenFrame) {
@@ -24,11 +30,21 @@ export class ScreenWriter {
     if (this.writing) return;
     while (this.pending.length) {
       const frame = this.pending.shift()!;
-      if (frame.type === "reset") this.terminal.reset();
-      if (frame.type !== "output") this.terminal.resize(frame.cols, frame.rows);
-      if (frame.type === "resize") continue;
+      if (frame.type === "inactive" || frame.type === "reset") {
+        // xterm.reset() keeps partial control sequences. Never carry them into a new screen.
+        this.screen?.dispose();
+        this.screen = null;
+        if (frame.type === "inactive") continue;
+        this.screen = this.open(frame.cols, frame.rows);
+        if (!frame.data) continue;
+      }
+      if (!this.screen) throw new Error("Terminal output or resize arrived without a screen.");
+      if (frame.type === "resize") {
+        this.screen.terminal.resize(frame.cols, frame.rows);
+        continue;
+      }
       this.writing = true;
-      this.terminal.write(frame.data, () => {
+      this.screen.terminal.write(frame.data, () => {
         if (this.disposed) return;
         this.writing = false;
         if (frame.type === "output") {
@@ -48,5 +64,7 @@ export class ScreenWriter {
   dispose() {
     this.disposed = true;
     this.pending.length = 0;
+    this.screen?.dispose();
+    this.screen = null;
   }
 }

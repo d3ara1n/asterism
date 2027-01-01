@@ -70,6 +70,21 @@ it("keeps status live without replay and gives each screen a single ordered cut 
     .toEqual(["inactive", "starting", "unknown", "exited", "inactive"]);
 });
 
+it("distinguishes an unopened or closed terminal from an empty screen and keeps the final screen on exit", async () => {
+  const { terminal, exit } = fixture();
+  const screen = viewer();
+  terminal.attach(screen, "screen");
+  await terminal.start();
+  exit();
+  await terminal.read("screen");
+  expect(screen.frames).toMatchObject([{ type: "inactive" }, { type: "reset", data: "" }]);
+  await terminal.close();
+  expect(screen.frames.at(-1)).toEqual({ type: "inactive" });
+  await terminal.start();
+  await terminal.read("screen");
+  expect(screen.frames.at(-1)).toMatchObject({ type: "reset", data: "" });
+});
+
 it("releases only the detached screen's backlog, including when a header remains", async () => {
   const { terminal, output, pause, resume } = fixture();
   await terminal.start();

@@ -370,14 +370,13 @@ export class SharedTerminal {
     // Writes already queued at a screen are acknowledged on that same attachment, even after a restart.
     this.updateBacklog();
   }
-  /** Send a snapshot on the parsing chain before allowing subsequent output onto this screen. */
+  /** An inactive attachment has no screen. A new instance starts with a snapshot on its parsing chain. */
   private replay(state: ScreenState) {
     const instance = this.instance;
     state.live = false;
     const reset = () => {
       if (this.instance !== instance || !this.screens.has(state)) return;
-      const snapshot = instance ? instance.snapshot() : { ...this.size, data: "" };
-      this.send(state.viewer, { type: "reset", ...snapshot });
+      this.send(state.viewer, instance ? { type: "reset", ...instance.snapshot() } : { type: "inactive" });
       if (state.includeStatus) this.send(state.viewer, { type: "status", status: this.status });
       state.live = true;
     };
