@@ -5,7 +5,7 @@ import { Button } from "./ui/button";
 
 export const oauthMessages = pluginNamespace("asterism.host").messages("en", defineMessages({
   reopen: { id: "oauth.browser.reopen", defaultMessage: "Reopen browser" },
-  desktopOnly: { id: "oauth.desktopOnly", defaultMessage: "OAuth sign-in uses a local loopback callback and must be completed in the desktop app." },
+  desktopOnly: { id: "oauth.desktopOnly", defaultMessage: "Complete OAuth sign-in in the desktop app." },
 }));
 
 function safeAuthorizationUrl(url: string | null | undefined): string | null {

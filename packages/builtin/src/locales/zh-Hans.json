@@ -320,6 +320,7 @@
   "usage.waiting": "等待模型响应头",
   "usage.reportedModel": "来自模型 {model} 的响应",
   "usage.zhipu": "智谱 Coding Plan",
+  "usage.xSubscription": "X 订阅",
   "usage.balance": "账户余额",
   "usage.keyBalance": "API key 预算",
   "usage.creditAllowance": "点数额度",

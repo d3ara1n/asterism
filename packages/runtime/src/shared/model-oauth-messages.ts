@@ -19,6 +19,14 @@ export const modelOAuthMessages = pluginNamespace("asterism.host").messages("en"
   savedCredentialUnreadable: { id: "provider.oauth.error.savedCredentialUnreadable", defaultMessage: "The saved OAuth credential could not be read." },
 }));
 
+export const xaiOAuthMessages = pluginNamespace("asterism.host").messages("en", defineMessages({
+  unreachable: { id: "provider.oauth.xai.unreachable", defaultMessage: "Asterism could not reach the xAI authorization service." },
+  rejected: { id: "provider.oauth.xai.rejected", defaultMessage: "xAI rejected the authorization request." },
+  invalid: { id: "provider.oauth.xai.invalid", defaultMessage: "xAI returned an incomplete or invalid authorization response." },
+  denied: { id: "provider.oauth.xai.denied", defaultMessage: "xAI authorization was declined." },
+  expired: { id: "provider.oauth.xai.expired", defaultMessage: "The xAI verification code expired. Start a new connection attempt." },
+}));
+
 export const huggingFaceOAuthMessages = pluginNamespace("asterism.host").messages("en", defineMessages({
   callbackUnavailable: { id: "provider.oauth.huggingface.callbackUnavailable", defaultMessage: "Could not open the local sign-in callback." },
   callbackDenied: { id: "provider.oauth.huggingface.callbackDenied", defaultMessage: "Hugging Face authorization was declined." },

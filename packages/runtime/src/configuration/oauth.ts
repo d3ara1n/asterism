@@ -7,8 +7,9 @@ import { ConfigurationError } from "./errors.ts";
 import { OAuthReauthorization, type ModelAuthorization, type ModelOAuthAdapter, type ModelOAuthData } from "./oauth/adapter.ts";
 import { chatgptOAuth } from "./oauth/chatgpt.ts";
 import { huggingFaceOAuth } from "./oauth/huggingface.ts";
+import { xaiOAuth } from "./oauth/xai.ts";
 
-const adapters = { chatgpt: chatgptOAuth, huggingface: huggingFaceOAuth } satisfies Record<OAuthProviderId, ModelOAuthAdapter>;
+const adapters = { chatgpt: chatgptOAuth, huggingface: huggingFaceOAuth, xai: xaiOAuth } satisfies Record<OAuthProviderId, ModelOAuthAdapter>;
 const unavailable = (message: string) => new ConfigurationError("unavailable", message);
 function failure(stage: keyof typeof messages, provider?: OAuthProviderId) {
   reportOAuthFailure(provider ? modelOAuthProviderNames[provider] : "Model", stage);
@@ -51,7 +52,7 @@ export class ModelOAuth {
       const result = started.result.catch(error => { throw report(error); });
       void result.catch(() => {});
       attempt.phase = { kind: "authorizing", result };
-      return started.url;
+      return { authorizationUrl: started.url, authorizationUserCode: started.userCode };
     } catch (error) {
       const reported = report(error);
       this.cancel(id);

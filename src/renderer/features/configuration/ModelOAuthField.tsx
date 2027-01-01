@@ -16,7 +16,7 @@ import { hostCapabilities } from "../../host";
 
 /** The draft change to the saved grant: keep it, replace it with a completed authorization, or remove it. */
 export type AuthorizationChange = { kind: "keep" } | { kind: "grant"; id: string } | { kind: "remove" };
-type AuthorizationDraft = { change: AuthorizationChange; waiting: { kind: "browser"; url: string | null } | { kind: "retry" } | null };
+type AuthorizationDraft = { change: AuthorizationChange; waiting: { kind: "browser"; url: string | null; userCode?: string } | { kind: "retry" } | null };
 const keep: AuthorizationChange = { kind: "keep" };
 
 /** The value of the save command's authorization field: undefined keeps the saved grant and null removes it. */
@@ -64,7 +64,7 @@ export function useModelOAuth() {
       if (!started.ok) { fail(errorDisplay(started.error)); return; }
       if (!started.authorizationUrl) { fail(errorMessages.unavailable); return; }
       const url = started.authorizationUrl;
-      setDraft(previous => ({ ...previous, waiting: { kind: "browser", url } }));
+      setDraft(previous => ({ ...previous, waiting: { kind: "browser", url, userCode: started.authorizationUserCode } }));
       openAuthorizationBrowser(url);
       const finished = await runtime.configuration.execute({ type: "languageModelProvider.oauth.finish", id });
       if (attempt.current !== id) return;
@@ -117,6 +117,9 @@ export function ModelOAuthField({ providerName: name, state, draft, error, onCon
     <FieldContent className="min-w-0 gap-1">
       <FieldTitle>{i18n.formatMessage(messages.oauthAccount, { provider: name })}</FieldTitle>
       <span role="status"><StatusText tone={tone}>{i18n.text(status)}</StatusText></span>
+      {draft.waiting?.kind === "browser" && draft.waiting.userCode && <p className="type-caption">
+        {i18n.text(messages.oauthUserCode)} <code className="select-all">{draft.waiting.userCode}</code>
+      </p>}
       {!oauthAvailable && <p className="type-caption">{i18n.text(oauthMessages.desktopOnly)}</p>}
       {error && <StatusText tone="error">{i18n.text(error)}</StatusText>}
     </FieldContent>

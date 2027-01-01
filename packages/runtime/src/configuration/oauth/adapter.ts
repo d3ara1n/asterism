@@ -5,6 +5,8 @@ export type ModelOAuthData = z.infer<typeof modelOAuthDataSchema>;
 
 export type ModelAuthorization = {
   url: string;
+  /** Human-readable verification code, never the device credential used for polling. */
+  userCode?: string;
   result: Promise<
     | { kind: "grant"; data: ModelOAuthData }
     | { kind: "retry"; start(signal: AbortSignal): Promise<ModelAuthorization> }

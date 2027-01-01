@@ -7,6 +7,7 @@ import { createMoonshotUsage, parseMoonshotBalance } from "./moonshot.ts";
 import { createOpenRouterUsage, parseOpenRouterKey } from "./openrouter.ts";
 import { parseStepFunBalance, parseStepFunPlan } from "./stepfun.ts";
 import { parseMiMoBalance, parseMiMoPlan } from "./mimo.ts";
+import { createXSubscriptionUsage, parseXSubscription } from "./x-subscription.ts";
 
 const deepseek = { is_available: true, balance_infos: [
   { currency: "CNY", total_balance: "12.50", granted_balance: "2.50", topped_up_balance: "10.00" },
@@ -26,6 +27,27 @@ const kimi = {
 };
 const moonshot = { code: 0, status: true, data: { available_balance: 12.345, voucher_balance: 5, cash_balance: 7.345 } };
 describe("built-in balance and plan queries", () => {
+  it("separates included X usage from prepaid spend and distinguishes missing usage from zero", () => {
+    const currentPeriod = { type: "USAGE_PERIOD_TYPE_WEEKLY", end: "2026-06-08T00:00:00Z" };
+    const config = { currentPeriod, prepaidBalance: { val: 1250 }, onDemandUsed: { val: 300 } };
+    expect(parseXSubscription({ config })).toEqual([]);
+    expect(parseXSubscription({ config: { ...config, creditUsagePercent: 0 } })).toMatchObject([{ value: { remaining: 1 } }]);
+    expect(parseXSubscription({ config: { ...config, creditUsagePercent: 42.5 } })).toMatchObject([{
+      value: { remaining: 0.575 }, window: { periodSeconds: 604800, resetAt: Date.parse(currentPeriod.end) },
+    }]);
+  });
+  it("only sends xAI OAuth tokens to Grok billing, independently of the inference host", async () => {
+    const transport = vi.fn<typeof fetch>(async () => Response.json({ config: { creditUsagePercent: 100 } }));
+    const provider = createXSubscriptionUsage(transport);
+    const context = { connection: { id: "custom", endpoint: "https://relay.test/v1" }, signal: new AbortController().signal };
+    for (const credential of [{ kind: "api_key", key: "private-key" }, { kind: "oauth", provider: "chatgpt", accessToken: "other" }] as const)
+      await expect(provider.query({ ...context, credential })).rejects.toMatchObject({ code: "credential" });
+    expect(transport).not.toHaveBeenCalled();
+    await provider.query({ ...context, credential: { kind: "oauth", provider: "xai", accessToken: "x-token" } });
+    const [url, init] = transport.mock.calls[0]!;
+    expect(String(url)).toBe("https://cli-chat-proxy.grok.com/v1/billing?format=credits");
+    expect(init).toMatchObject({ redirect: "error", headers: { Authorization: "Bearer x-token" } });
+  });
   // The official DeepSeek balance API supplies total_balance by currency; do not take only the first row or add promotional credits twice.
   it("preserves balances and arrears for each currency and rejects empty amounts as zero", () => {
     expect(usageItemsSchema.parse(parseDeepSeekBalance(deepseek))).toMatchObject([

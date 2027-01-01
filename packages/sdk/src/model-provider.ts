@@ -11,7 +11,7 @@ export const languageModelTransportSchema = z.enum(["http", "websocket-preferred
 export const languageModelCompactionSchema = z.enum(["summary", "native"]);
 export type LanguageModelCompaction = z.infer<typeof languageModelCompactionSchema>;
 export const languageModelProviderFixedFields = ["protocol", "transport", "baseUrl", "auth", "oauthProvider", "compatibility", "usage", "compaction"] as const;
-export const oauthProviderIdSchema = z.enum(["chatgpt", "huggingface"]);
+export const oauthProviderIdSchema = z.enum(["chatgpt", "huggingface", "xai"]);
 export type OAuthProviderId = z.infer<typeof oauthProviderIdSchema>;
 export type ModelCredential =
   | { kind: "none" }

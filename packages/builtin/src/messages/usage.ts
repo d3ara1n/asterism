@@ -13,6 +13,7 @@ export const usageMessages = builtin.messages("en", defineMessages({
   waiting: { id: "usage.waiting", defaultMessage: "Waiting for model response headers" },
   reportedModel: { id: "usage.reportedModel", defaultMessage: "Reported for {model}" },
   zhipu: { id: "usage.zhipu", defaultMessage: "Zhipu Coding Plan" },
+  xSubscription: { id: "usage.xSubscription", defaultMessage: "The X Subscription" },
   balance: { id: "usage.balance", defaultMessage: "Account balance" },
   keyBalance: { id: "usage.keyBalance", defaultMessage: "API key budget" },
   credits: { id: "usage.credits", defaultMessage: "credits" },

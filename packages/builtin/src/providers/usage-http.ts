@@ -18,9 +18,11 @@ export async function fetchUsageJson(context: UsageQueryContext, path: string, t
   auth: "bearer" | "raw" = "bearer"): Promise<unknown> {
   const { connection, credential, signal } = context;
   if (credential.kind !== "api_key") throw new UsageQueryError("credential");
-  const response = await transport(new URL(path, connection.endpoint), {
-    headers: { Authorization: auth === "raw" ? credential.key : `Bearer ${credential.key}`, Accept: "application/json" },
-    signal, redirect: "error",
+  return requestUsageJson(new URL(path, connection.endpoint), auth === "raw" ? credential.key : `Bearer ${credential.key}`, signal, transport);
+}
+export async function requestUsageJson(url: URL, authorization: string, signal: AbortSignal, transport: typeof fetch): Promise<unknown> {
+  const response = await transport(url, {
+    headers: { Authorization: authorization, Accept: "application/json" }, signal, redirect: "error",
   });
   if (!response.ok) {
     await response.body?.cancel();

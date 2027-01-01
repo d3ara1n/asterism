@@ -112,6 +112,39 @@ it.each(["inference-api", "profile"])("connects Hugging Face only when authorize
   } finally { service.close(); rmSync(root, { recursive: true, force: true }); }
 });
 
+it("keeps the xAI device credential out of the browser prompt and cancels a pending grant", async () => {
+  const oauth = new ModelOAuth("", new AbortController().signal);
+  const id = randomUUID();
+  vi.stubGlobal("fetch", async () => Response.json({
+    verification_uri: "https://auth.example.test/device", verification_uri_complete: "https://auth.example.test/device?code=ABCD",
+    user_code: "ABCD", device_code: "private-polling-credential", expires_in: 600,
+  }));
+  try {
+    const prompt = await oauth.start(id, "xai", null, undefined);
+    expect(prompt).toEqual({ authorizationUrl: "https://auth.example.test/device?code=ABCD", authorizationUserCode: "ABCD" });
+    const result = oauth.finish(id);
+    oauth.cancel(id);
+    await expect(result).rejects.toThrow(/cancelled/);
+  } finally { oauth.cancel(id); }
+});
+
+it("retains an unrotated xAI refresh token, replaces it on rotation and clears a revoked grant", async () => {
+  const oauth = new ModelOAuth("", new AbortController().signal);
+  const commit = vi.fn();
+  const transport = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ access_token: "first", expires_in: 3600 }))
+    .mockResolvedValueOnce(Response.json({ access_token: "second", refresh_token: "rotated", expires_in: 3600 }))
+    .mockResolvedValueOnce(Response.json({ error: "invalid_grant" }, { status: 400 }));
+  vi.stubGlobal("fetch", transport);
+  const renew = (refreshToken: string) => oauth.access("grok", "xai", { accessToken: "expired", refreshToken, expiresAt: 0 }, commit);
+  await renew("original");
+  expect(commit).toHaveBeenLastCalledWith(expect.objectContaining({ accessToken: "first", refreshToken: "original" }));
+  await renew("original");
+  expect(commit).toHaveBeenLastCalledWith(expect.objectContaining({ accessToken: "second", refreshToken: "rotated" }));
+  await expect(renew("rotated")).rejects.toThrow(/authorize again/i);
+  expect(commit).toHaveBeenLastCalledWith({ accessToken: "", refreshToken: "", expiresAt: 0 }, true);
+});
+
 it("marks an expired Hugging Face grant without a refresh token for reauthorization instead of exchanging it", async () => {
   const oauth = new ModelOAuth("", new AbortController().signal);
   const fetch = vi.fn();

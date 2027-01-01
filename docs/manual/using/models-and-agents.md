@@ -6,6 +6,8 @@ Configure shared language model connections under **Language model providers** i
 
 The **ChatGPT** connection uses an eligible ChatGPT account and plan; **OpenAI** uses an API key and separate API billing. After browser authorization, save the connection before discovering models. If the grant later needs authorization again, reconnect the existing connection to keep its configured models and Agent selections.
 
+For **xAI**, choose **The X Subscription** to sign in with an eligible Grok account. Enter or confirm the code shown in Asterism in your browser, then save the connection. The subscription usage provider sends the xAI access token to `cli-chat-proxy.grok.com` to check the remaining included allowance and reset time. A missing percentage does not mean the full allowance is available. The separate pay-as-you-go xAI preset uses an API key and reports rate limits instead.
+
 ## Choose for the work, not just the model name
 
 Consider the task's demands: reasoning depth, input material, tool use, response time, and cost. A stronger model can be worthwhile for ambiguous decisions; a simpler task may not justify the same expense. A larger context can hold more material, but it does not resolve conflicting instructions or make irrelevant material useful.
@@ -26,7 +28,7 @@ Messages requests use a 4,096-token output limit when neither the model nor the 
 
 **HTTP / SSE** sends the full context on each request. **Prefer WebSocket** can send only new input during consecutive requests, which helps when uploading a long conversation takes time. Both keep the conversation locally and request no persistent response storage. A long tool wait can let the connection expire. The next request then sends the full context without interrupting the tool.
 
-Built-in presets choose the transport and hide the setting. New connections from the OpenAI, ChatGPT, xAI, OpenCode Console and OpenCode Go presets prefer WebSocket. Other built-in presets use HTTP. Existing connections keep their saved endpoints and transport. On a custom Responses connection, **Transport** defaults to **HTTP / SSE** and applies to all its models.
+Built-in presets choose the transport and hide the setting. New OpenAI, ChatGPT, xAI, OpenCode Console and OpenCode Go connections prefer WebSocket. This applies to both xAI subscriptions and API keys. Other built-in presets use HTTP. Existing connections keep their saved endpoints and transport. On a custom Responses connection, **Transport** defaults to **HTTP / SSE** and applies to all its models.
 
 A WebSocket connection failure appears in the conversation. For five minutes, further requests on that connection use HTTP, including any retries the Agent has available. After that, the next request tries WebSocket again. If your network blocks WebSocket, use a custom connection with **HTTP / SSE** to avoid those attempts. In Agent diagnostics, open a request's timing details to see whether it used HTTP, HTTP fallback, or a full or incremental WebSocket request.
 
@@ -36,7 +38,7 @@ WebSocket responses still report token usage, but they do not carry per-request 
 
 **Summary** produces readable text that any model can use. **Native** uses the protocol's own compaction operation and requires support from the service and model. A connection test does not check compaction support.
 
-The OpenAI and Anthropic presets start with **Native**. ChatGPT, xAI, and custom connections start with **Summary**. For these connections, you can change **Context compaction** on the connection or override it for an individual model. Other built-in presets use **Summary** and hide the setting in both places. Existing connections keep their saved choices and editing rules.
+The OpenAI and Anthropic presets start with **Native**. ChatGPT, both xAI presets, and custom connections start with **Summary**. For these connections, you can change **Context compaction** on the connection or override it for an individual model. Other built-in presets use **Summary** and hide the setting in both places. Existing connections keep their saved choices and editing rules.
 
 For Responses connections, **Native** requires access to the separate HTTP `/responses/compact` endpoint even when the conversation uses WebSocket. A plan can allow conversation requests without granting access to that endpoint. If a ChatGPT or other subscription connection rejects compaction, select **Summary** to continue with ordinary model requests.
 

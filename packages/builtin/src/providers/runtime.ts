@@ -14,6 +14,7 @@ import { createCharmHyperUsage } from "./charm-hyper.ts";
 import { createKiloUsage } from "./kilo.ts";
 import { createMiniMaxUsage } from "./minimax.ts";
 import { createKimiUsage } from "./kimi.ts";
+import { createXSubscriptionUsage } from "./x-subscription.ts";
 import { openaiHeaderUsage, anthropicHeaderUsage, xaiHeaderUsage } from "./headers.ts";
 
 export const createBuiltinUsageProviders = (transport: typeof fetch = fetch) => [
@@ -25,7 +26,7 @@ export const createBuiltinUsageProviders = (transport: typeof fetch = fetch) => 
   createOpenRouterUsage(transport), createOpenCodeUsage(transport), createCommandCodeUsage(transport), createCharmHyperUsage(transport),
   createKiloUsage(transport), createMiniMaxUsage(transport), createNewApiUsage(transport),
   createSub2ApiUsage(transport),
-  createKimiUsage(transport),
+  createKimiUsage(transport), createXSubscriptionUsage(transport),
 ];
 
 /** Presets and query providers belong to the built-in plugin; they use the same contribution registration and validation as third parties. */

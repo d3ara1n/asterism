@@ -1,5 +1,6 @@
 import { defineMessages, type LanguageModelProviderPreset, type LanguageModelProviderConnection } from "@asterism-app/sdk/contracts";
 import { builtin } from "@asterism-app/builtin-api/contracts";
+import { usageMessages } from "../messages/usage.ts";
 
 const presetMessages = builtin.messages("en", defineMessages({
   mainlandChina: { id: "providerPreset.mainlandChina", defaultMessage: "Mainland China" },
@@ -215,6 +216,17 @@ export const languageModelProviderPresets: readonly LanguageModelProviderPreset[
     sources: ["https://mimo.mi.com/docs/zh-CN/tokenplan/integration/codex-configuration", "https://mimo.mi.com/docs/zh-CN/tokenplan/quick-access",
       "https://mimo.mi.com/docs/zh-CN/api/asset/credits-get"],
     verifiedOn: "2026-12-01", keywords: ["mimo", "xiaomi", "小米", "token plan"],
+  },
+  {
+    id: "x-subscription", name: "xAI", iconId: "xai", billing: "subscription", plan: usageMessages.xSubscription,
+    connection: { fixedFields: [...baseFixedFields, "oauthProvider"], protocol: "openai-responses", transport: "websocket-preferred",
+      baseUrl: "https://api.x.ai/v1", auth: "oauth", oauthProvider: "xai", compatibility: [], usage: "x-subscription" },
+    sources: ["https://docs.x.ai/x-subscription/overview", "https://auth.x.ai/.well-known/openid-configuration",
+      "https://docs.x.ai/developers/advanced-api-usage/websocket-mode", "https://docs.x.ai/developers/advanced-api-usage/context-compaction",
+      "https://github.com/earendil-works/pi/blob/main/packages/ai/src/providers/xai.ts",
+      "https://github.com/earendil-works/pi/blob/main/packages/ai/src/auth/oauth/xai.ts",
+      "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-shell/src/extensions/billing.rs"],
+    verifiedOn: "2027-01-01", keywords: ["grok", "supergrok", "x premium", "the x subscription"],
   },
   {
     id: "xai", name: "xAI", iconId: "xai", billing: "usage",

@@ -149,12 +149,12 @@ export class ConfigurationService {
   current(): ConfigurationSnapshot { this.assertOpen(); return this.snapshot(); }
   private async authorize(command: Extract<ConfigurationCommand, { type: `languageModelProvider.oauth.${string}` }>) {
     this.assertOpen();
-    let result: Pick<ConfigurationSuccess, "authorizationUrl" | "authorizationRetry"> = {};
+    let result: Pick<ConfigurationSuccess, "authorizationUrl" | "authorizationUserCode" | "authorizationRetry"> = {};
     if (command.type === "languageModelProvider.oauth.start") {
       const previous = command.connectionId ? this.store.get("languageModelProvider", command.connectionId) : null;
-      result = { authorizationUrl: await this.oauth.start(command.id, command.provider, command.connectionId,
-        previous?.oauthProvider === command.provider ? previous.oauthCredential?.data : undefined) };
-    } else if (command.type === "languageModelProvider.oauth.retry") result = { authorizationUrl: await this.oauth.retry(command.id) };
+      result = await this.oauth.start(command.id, command.provider, command.connectionId,
+        previous?.oauthProvider === command.provider ? previous.oauthCredential?.data : undefined);
+    } else if (command.type === "languageModelProvider.oauth.retry") result = await this.oauth.retry(command.id);
     else if (command.type === "languageModelProvider.oauth.finish") {
       if (await this.oauth.finish(command.id) === "retry") result = { authorizationRetry: true };
     } else this.oauth.cancel(command.id);
