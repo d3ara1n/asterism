@@ -4,7 +4,7 @@ import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { StatusIcon } from "@asterism-app/ui/ui/status";
 import { cn } from "@asterism-app/ui/utils";
 import { ArrowLeft } from "lucide-react";
-import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { fitHeader, type HeaderFit } from "./header-fit";
 
@@ -79,11 +79,10 @@ export function useHeaderSurface() {
   const [store] = useState(() => new HeaderStore());
   const [summary, setSummary] = useState<HTMLElement | null>(null);
   const [actions, setActions] = useState<HTMLElement | null>(null);
-  return { store, targets: { summary, actions }, setSummary, setActions };
+  return useMemo(() => ({ store, targets: { summary, actions }, setSummary, setActions }), [store, summary, actions]);
 }
 export function HeaderSurfaceProvider({ surface, children }: { surface: ReturnType<typeof useHeaderSurface>; children: ReactNode }) {
-  const { store, targets: { summary, actions } } = surface;
-  return <SurfaceContext.Provider value={{ store, targets: { summary, actions } }}>{children}</SurfaceContext.Provider>;
+  return <SurfaceContext.Provider value={surface}>{children}</SurfaceContext.Provider>;
 }
 
 /** A part that does not fit leaves the flow but stays measurable at its natural width. */
@@ -112,8 +111,8 @@ export function HeaderTitle({ surface, icon, kind, title }: { surface: ReturnTyp
     }, parseFloat(getComputedStyle(container).columnGap) || 0, 4);
     setFit(current => current.prefix === next.prefix && current.summary === next.summary && current.statusLabel === next.statusLabel ? current : next);
   };
-  // Text changes arrive with a render; portal content and container width changes arrive through the observer.
-  useLayoutEffect(() => { measure.current(); });
+  // Truncated text can change its scroll width without resizing its box.
+  useLayoutEffect(() => { measure.current(); }, [heading, prefix, status?.label, data?.summary]);
   useLayoutEffect(() => {
     const container = row.current;
     if (!container) return;
@@ -121,7 +120,7 @@ export function HeaderTitle({ surface, icon, kind, title }: { surface: ReturnTyp
     observer.observe(container);
     for (const element of container.querySelectorAll("[data-part]")) observer.observe(element);
     return () => observer.disconnect();
-  }, [!!status, !!data?.summary]);
+  }, [!!status, !!prefix]);
 
   return <>
     {page

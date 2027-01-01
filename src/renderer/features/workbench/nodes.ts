@@ -6,7 +6,7 @@ import { defaultCardPosition } from "./layout";
 import { cardSize } from "./sizing";
 
 /** Reconcile saved layout and content without interrupting an active gesture. */
-export function workbenchNodes(snapshot: WorkbenchSnapshot, previous: ObjectNodeType[], registry: ViewRegistry): ObjectNodeType[] {
+export function workbenchNodes(snapshot: Pick<WorkbenchSnapshot, "objects" | "views">, previous: ObjectNodeType[], registry: ViewRegistry): ObjectNodeType[] {
   const views = new Map(snapshot.views.map(view => [view.objectId, view]));
   const byId = new Map(previous.map(node => [node.id, node]));
   const nodes: ObjectNodeType[] = [];
@@ -16,7 +16,7 @@ export function workbenchNodes(snapshot: WorkbenchSnapshot, previous: ObjectNode
     const current = byId.get(object.id);
     const collapsed = view?.collapsed ?? false;
     const position = current?.dragging ? current.position : view?.position ?? defaultCardPosition;
-    const size = cardSize(registry.card(object.presentation) ?? undefined, view?.size);
+    const size = cardSize(registry.cardAppearance(object.presentation), view?.size);
     const resizing = !!current?.resizing && !collapsed;
     const width = resizing ? current.width : size.width;
     const height = collapsed ? undefined : resizing ? current.height : size.height;

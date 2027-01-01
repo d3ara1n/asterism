@@ -33,7 +33,7 @@ import { PluginsPage, PluginTabs, type PluginsTab } from "../features/plugins/Pl
 import { pluginsMessages } from "../messages/plugins";
 import { PluginIssuesNotice } from "../features/plugins/PluginIssuesNotice";
 import { readResource } from "../features/plugins/scope";
-import { RendererSettingsNavigationProvider } from "@asterism-app/sdk/renderer";
+import { RendererSettingsNavigationProvider, type RendererSettingsNavigation } from "@asterism-app/sdk/renderer";
 import { Window, Titlebar } from "./Window";
 import { UpdateDialog } from "../features/updates/UpdateDialog";
 import { UpdateIndicator } from "./UpdateIndicator";
@@ -110,6 +110,8 @@ function TitlebarPanelToggle({ value, label, tooltip = label, icon, onClick }: {
   </Tooltip>;
 }
 
+const focusMain = () => requestAnimationFrame(() => document.getElementById("page-main")?.focus({ preventScroll: true }));
+
 export function App({ controller, mainViews }: { controller: ApplicationController; mainViews: readonly RegisteredMainView[] }) {
   const i18n = useI18n();
   const browserAuth = useBrowserWebAuth();
@@ -173,8 +175,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     : view.kind === "plugin" ? i18n.text(view.entry.title)
     : session?.title ?? snapshot?.sessions.find(item => item.id === view.sessionId)?.title ?? i18n.formatMessage(commonMessages.conversation);
 
-  const focusMain = () => requestAnimationFrame(() => document.getElementById("page-main")?.focus({ preventScroll: true }));
-  const go = async (next: PageId) => {
+  const go = useCallback(async (next: PageId) => {
     if (next === "settings") setSettingsTarget(null);
     if (next === page || navigating.current) return;
     navigating.current = true;
@@ -192,8 +193,8 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
         }
       });
     } finally { navigating.current = false; }
-  };
-  const navigate = async (next: MainView, resource: ResourceRef | null = null): Promise<boolean> => {
+  }, [controller, page, view]);
+  const navigate = useCallback(async (next: MainView, resource: ResourceRef | null = null): Promise<boolean> => {
     if (navigating.current) return false;
     navigating.current = true;
     try {
@@ -224,10 +225,10 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
       focusMain();
       return true;
     } finally { navigating.current = false; }
-  };
-  const goHome = () => {
+  }, [controller, i18n, mainStrip, page, view]);
+  const goHome = useCallback(() => {
     void navigate({ kind: "home" });
-  };
+  }, [navigate]);
   const goDashboard = () => {
     void navigate({ kind: "dashboard" });
   };
@@ -239,7 +240,7 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     dashboard.focusSkill(skill);
     void navigate({ kind: "dashboard" });
   } };
-  const openSession = (sessionId: string) => navigate({ kind: "conversation", sessionId });
+  const openSession = useCallback((sessionId: string) => navigate({ kind: "conversation", sessionId }), [navigate]);
   const openSessionRef = useRef(openSession);
   openSessionRef.current = openSession;
   const visibleSessionId = page === "main" && view.kind === "conversation" ? view.sessionId : null;
@@ -553,17 +554,22 @@ export function App({ controller, mainViews }: { controller: ApplicationControll
     onDismiss: controller.clearError,
   });
 
-  return <WorkbenchStoreContext.Provider value={workbenchStore}><RendererCatalogProvider ready={ready}><UpdatesProvider><WebAccessProvider><FolderServicesProvider value={folderServices}><RendererSettingsNavigationProvider value={{ open(pluginId, pageId, location) {
-    const settings = pluginSettings.pages.get(settingsPageKey(pluginId, pageId));
-    if (!settings) throw new Error(`Plugin ${pluginId} has no available settings page ${pageId}.`);
-    if (location !== undefined && !settings.locations?.includes(location)) throw new Error(`Unknown settings location: ${location}`);
-    go("settings");
-    setSettingsTarget({ pluginId, pageId, location, sequence: ++navigation.current });
-  }, openHost(category) {
-    if (!isSettingsCategory(category)) throw new Error(`Unknown host settings page: ${category}`);
-    go("settings");
-    setSettingsTarget({ category, sequence: ++navigation.current });
-  } }}>
+  const settingsNavigation = useMemo<RendererSettingsNavigation>(() => ({
+    open(pluginId, pageId, location) {
+      const settings = pluginSettings.pages.get(settingsPageKey(pluginId, pageId));
+      if (!settings) throw new Error(`Plugin ${pluginId} has no available settings page ${pageId}.`);
+      if (location !== undefined && !settings.locations?.includes(location)) throw new Error(`Unknown settings location: ${location}`);
+      go("settings");
+      setSettingsTarget({ pluginId, pageId, location, sequence: ++navigation.current });
+    },
+    openHost(category) {
+      if (!isSettingsCategory(category)) throw new Error(`Unknown host settings page: ${category}`);
+      go("settings");
+      setSettingsTarget({ category, sequence: ++navigation.current });
+    },
+  }), [go, pluginSettings]);
+
+  return <WorkbenchStoreContext.Provider value={workbenchStore}><RendererCatalogProvider ready={ready}><UpdatesProvider><WebAccessProvider><FolderServicesProvider value={folderServices}><RendererSettingsNavigationProvider value={settingsNavigation}>
     <SessionReferences snapshot={snapshot} onOpen={openSession}>
     <PluginsProvider active={inSettings || view.kind === "plugins"}>
     <MarketplaceProvider active={!inSettings && view.kind === "plugins"}>

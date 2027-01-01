@@ -28,6 +28,17 @@ export type WorkbenchView = WorkbenchEnvironment & {
   islands: WorkbenchIslands;
 };
 
+/** Canvas cards observe their own node and island, not the graph or the strip's selection. */
+type CardActions = Pick<WorkbenchView, "ready" | "run" | "canvas">
+  & Pick<WorkbenchIslands, "openObject" | "closeObject"> & { sessionId: string };
+const CardActionsContext = createContext<CardActions | null>(null);
+export const CardActionsProvider = CardActionsContext.Provider;
+export function useCardActions(): CardActions {
+  const actions = useContext(CardActionsContext);
+  if (!actions) throw new Error("Card actions require a canvas.");
+  return actions;
+}
+
 /** Locate an object without changing the user's choice of canvas or object islands. */
 export async function locateWorkbenchObject({ islands, canvas }: WorkbenchView, id: string, options?: { focus?: boolean; expand?: boolean }) {
   if (options?.focus === false) islands.openObject(id, null, { focus: false });

@@ -1,9 +1,9 @@
 import type { CardPanelView } from "@asterism-app/sdk/renderer";
 import { pluginOf } from "@asterism-app/sdk/contracts";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import type { WorkbenchObject } from "@asterism-app/runtime/shared/workbench";
-import { ObjectServices, useObjectContext } from "../../modules/object-context";
+import { SessionObjectServices, useObjectContext } from "../../modules/object-context";
 import { SlotBoundary } from "../../modules/SlotBoundary";
 import { JsonView, useModuleViews } from "../../modules/views";
 import { useI18n } from "../../shared/i18n";
@@ -17,26 +17,26 @@ import { PluginIslandProvider } from "../plugins/scope";
 export function useObjectView(object: WorkbenchObject) {
   const i18n = useI18n();
   const registry = useModuleViews();
-  const descriptor = registry.resource(object.kind);
-  const context = useObjectContext(object);
-  const view = registry.card(object.presentation, context) ?? {
-    ...fallbackCardAppearance,
-    body: <div className="min-h-0 flex-1 select-text overflow-auto p-3"><JsonView scrollable={false} value={object.presentation.data} /></div>,
-    header: undefined,
-    panels: undefined,
-  };
-  const bind = (node: ReactNode) => <ObjectServices object={object}>
-    <PluginIslandProvider pluginId={pluginOf(object.presentation.contract.id) ?? "unknown"} ownerObjectId={object.id}>
-      {node}
-    </PluginIslandProvider>
-  </ObjectServices>;
-  const panels: CardPanelView[] | undefined = view.panels?.map(panel => ({ ...panel, body: <SlotBoundary>{bind(panel.body)}</SlotBoundary> }));
-  return {
-    descriptor, view,
-    icon: descriptor.icon,
-    kind: i18n.text(descriptor.label),
-    body: <SlotBoundary key={JSON.stringify(object.presentation.contract)}>{bind(view.body)}</SlotBoundary>,
-    panels,
-    header: <SlotBoundary fallback={null}>{bind(view.header)}</SlotBoundary>,
-  };
+  const { controller, context } = useObjectContext(object);
+  return useMemo(() => {
+    const descriptor = registry.resource(object.kind);
+    const view = registry.card(object.presentation, context) ?? {
+      ...fallbackCardAppearance,
+      body: <div className="min-h-0 flex-1 select-text overflow-auto p-3"><JsonView scrollable={false} value={object.presentation.data} /></div>,
+      header: undefined,
+      panels: undefined,
+    };
+    const bind = (node: ReactNode) => <SessionObjectServices controller={controller} object={object}>
+      <PluginIslandProvider pluginId={pluginOf(object.presentation.contract.id) ?? "unknown"} ownerObjectId={object.id}>
+        {node}
+      </PluginIslandProvider>
+    </SessionObjectServices>;
+    const panels: CardPanelView[] | undefined = view.panels?.map(panel => ({ ...panel, body: <SlotBoundary>{bind(panel.body)}</SlotBoundary> }));
+    return {
+      view, icon: descriptor.icon, kind: i18n.text(descriptor.label),
+      body: <SlotBoundary key={JSON.stringify(object.presentation.contract)}>{bind(view.body)}</SlotBoundary>,
+      panels,
+      header: view.header == null ? null : <SlotBoundary fallback={null}>{bind(view.header)}</SlotBoundary>,
+    };
+  }, [registry, object, controller, context, i18n]);
 }

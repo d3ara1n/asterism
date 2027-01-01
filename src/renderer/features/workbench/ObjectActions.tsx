@@ -18,7 +18,7 @@ import type { WorkbenchObject } from "@asterism-app/runtime/shared/workbench";
 import { useSessionActivity } from "../session/state";
 import { useDisposalWarnings } from "../session/disposal";
 import { DisposalWarningsNotice } from "../session/DisposalWarnings";
-import { useWorkbench } from "./context";
+import { useCardActions, useWorkbench } from "./context";
 import { DynamicIslandPin } from "./DynamicIslandPin";
 import type { ViewPatch } from "./ObjectCard";
 import { RenameObject } from "./RenameObject";
@@ -32,7 +32,7 @@ export function ObjectActions({ object, appearance, onView, children }: {
 }) {
   const i18n = useI18n();
   const defaultSize = cardSize(appearance);
-  const { ready } = useWorkbench();
+  const { ready } = useCardActions();
   const [dialog, setDialog] = useState<"rename" | "remove" | null>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const openingDialog = useRef(false);

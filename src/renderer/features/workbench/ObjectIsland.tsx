@@ -1,10 +1,10 @@
 import { RendererNavigationProvider } from "@asterism-app/sdk/renderer";
 import { SquareArrowLeftEnter, X } from "lucide-react";
-import { useEffect, useMemo, type ReactNode } from "react";
+import { memo, useEffect, useMemo, type ReactNode } from "react";
 
 import { objectIslandId, type WorkbenchObject } from "@asterism-app/runtime/shared/workbench";
 import { objectsMessages } from "../../messages/objects";
-import { RendererCatalogProvider } from "../../modules/object-context";
+import { WorkbenchObjectProvider } from "../../modules/object-context";
 import { useI18n } from "../../shared/i18n";
 import { IslandMenu } from "../../shared/weave/IslandMenu";
 import type { IslandSpec } from "../../shared/weave/Weave";
@@ -42,16 +42,15 @@ function ObjectIsland({ store, sessionId, objectId, onHome }: { store: Workbench
 }
 
 function IslandContent({ objectId }: { objectId: string }) {
-  const { session, ready } = useWorkbench();
+  const { session, islands } = useWorkbench();
   const object = session.objects.find(item => item.id === objectId && !item.retiring);
   // The workbench closes islands whose content left the projection; render nothing in the meantime.
-  return object ? <RendererCatalogProvider ready={ready}><IslandObject object={object} /></RendererCatalogProvider> : null;
+  return object ? <WorkbenchObjectProvider><IslandObject object={object} canvasVisible={islands.canvasVisible} /></WorkbenchObjectProvider> : null;
 }
 
-function IslandObject({ object }: { object: WorkbenchObject }) {
+const IslandObject = memo(function IslandObject({ object, canvasVisible }: { object: WorkbenchObject; canvasVisible: boolean }) {
   const i18n = useI18n();
   const island = useIsland();
-  const { islands } = useWorkbench();
   const content = useObjectView(object);
   useEffect(() => {
     island.setMeta({ label: object.title, icon: content.icon });
@@ -59,10 +58,10 @@ function IslandObject({ object }: { object: WorkbenchObject }) {
   return <IslandMenu>{(menuTrigger, renderHeader) => <ObjectSurface renderHeader={renderHeader} icon={content.icon} kind={content.kind} title={object.title} header={content.header} panels={content.panels}
     controls={<>
       {menuTrigger}
-      <IconButton label={i18n.text(islands.canvasVisible ? objectsMessages.returnToCard : objectsMessages.closeIsland)} onClick={() => { void island.close(); }}>
-        {islands.canvasVisible ? <SquareArrowLeftEnter /> : <X />}
+      <IconButton label={i18n.text(canvasVisible ? objectsMessages.returnToCard : objectsMessages.closeIsland)} onClick={() => { void island.close(); }}>
+        {canvasVisible ? <SquareArrowLeftEnter /> : <X />}
       </IconButton>
     </>}>
     {content.body}
   </ObjectSurface>}</IslandMenu>;
-}
+});

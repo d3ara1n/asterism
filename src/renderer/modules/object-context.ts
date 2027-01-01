@@ -1,4 +1,4 @@
-import { createElement, useMemo, type ReactNode } from "react";
+import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
 import { RendererCatalogsProvider, RendererModelsProvider, RendererPreferencesProvider, RendererToolsProvider, type RendererCatalogs, type RendererObjectContext } from "@asterism-app/sdk/renderer";
 import { pluginOf, resourceCall, reference, LanguageModelCatalog, ShellProfilesCatalog } from "@asterism-app/sdk/contracts";
 import { catalogLanguageModels } from "@asterism-app/runtime/shared/configuration";
@@ -30,22 +30,42 @@ export function RendererCatalogProvider({ ready, children }: { ready: boolean; c
   return createElement(RendererCatalogsProvider, { value }, children);
 }
 
-/** The host supplies coordinated session views and object capabilities to SDK cards without exposing controllers or physical nodes. */
-export function useObjectContext(object: WorkbenchObject): RendererObjectContext {
+type ObjectSession = {
+  controller: SessionController;
+  records: ReturnType<SessionController["recordSnapshot"]>;
+  view: RendererObjectContext["view"];
+};
+const ObjectSessionContext = createContext<ObjectSession | null>(null);
+
+/** Share one observation across the canvas. Layout and presentation updates keep the record snapshot intact. */
+export function WorkbenchObjectProvider({ children }: { children: ReactNode }) {
   const { controller, ready } = useWorkbench();
   const { state } = useSession(controller);
-  return useSessionObjectContext(controller, object, { ready, error: state.readError, missing: state.missing });
+  const records = controller.recordSnapshot();
+  const session = useMemo(() => ({
+    controller, records, view: { ready, error: state.readError, missing: state.missing },
+  }), [controller, records, ready, state.readError, state.missing]);
+  return createElement(ObjectSessionContext.Provider, { value: session },
+    createElement(RendererCatalogProvider, { ready, children: createElement(ObjectHistoryProvider, { children }) }));
+}
+
+/** The host supplies coordinated session views and object capabilities to SDK cards without exposing controllers or physical nodes. */
+export function useObjectContext(object: WorkbenchObject) {
+  const session = useContext(ObjectSessionContext);
+  if (!session) throw new Error("An object view requires a workbench object provider.");
+  const { controller, view, records } = session;
+  const context = useSessionObjectContext(controller, object, view, records);
+  return { controller, context };
 }
 
 export function useSessionObjectContext(controller: SessionController, object: Pick<WorkbenchObject, "id" | "kind">,
-  view: RendererObjectContext["view"]): RendererObjectContext {
-  const records = controller.recordSnapshot();
+  { ready, error, missing }: RendererObjectContext["view"], records = controller.recordSnapshot()): RendererObjectContext {
+  const { id, kind } = object;
   // Build identity-only capabilities outside this hook's closure scope: retained drafts and clients may outlive the view.
-  const capabilities = useMemo(() => objectCapabilities(controller.sessionId, object.id, object.kind),
-    [controller.sessionId, object.id, object.kind]);
-  return {
+  const capabilities = useMemo(() => objectCapabilities(controller.sessionId, id, kind), [controller.sessionId, id, kind]);
+  return useMemo<RendererObjectContext>(() => ({
     ...capabilities,
-    view,
+    view: { ready, error, missing },
     session: {
       snapshot: () => records, subscribe: controller.subscribe,
       create: (contract, input, position, options) => contentCommand(options?.content,
@@ -54,15 +74,9 @@ export function useSessionObjectContext(controller: SessionController, object: P
       refresh: controller.refresh,
     },
     invoke: (contract, input, options) => contentCommand(options?.content,
-      { kind: "resource", sessionId: controller.sessionId, objectId: object.id, resourceKind: contract.resource.kind, contractId: contract.id },
-      contentScopeId => controller.execute({ type: "resource.command", sessionId: controller.sessionId, objectId: object.id, command: resourceCall(contract, input), contentScopeId })),
-  };
-}
-
-/** Rewind navigation belongs to the workbench, not to every surface observing a session. */
-export function ObjectServices({ object, children }: { object: WorkbenchObject; children: ReactNode }) {
-  const { controller } = useWorkbench();
-  return createElement(SessionObjectServices, { controller, object, children: createElement(ObjectHistoryProvider, { children }) });
+      { kind: "resource", sessionId: controller.sessionId, objectId: id, resourceKind: contract.resource.kind, contractId: contract.id },
+      contentScopeId => controller.execute({ type: "resource.command", sessionId: controller.sessionId, objectId: id, command: resourceCall(contract, input), contentScopeId })),
+  }), [capabilities, controller, records, ready, error, missing, id]);
 }
 
 export function SessionObjectServices({ controller, object, children }: {

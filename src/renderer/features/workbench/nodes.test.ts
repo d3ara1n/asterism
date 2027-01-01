@@ -4,6 +4,7 @@ import { workbenchSnapshotSchema } from "@asterism-app/runtime/shared/workbench"
 import { defineData, present } from "@asterism-app/sdk/contracts";
 import { cardRenderer } from "@asterism-app/sdk/renderer";
 import { ViewRegistry } from "../../modules/registry";
+import { fallbackCardAppearance } from "./sizing";
 import { workbenchNodes } from "./nodes";
 
 const contract = defineData("test.card", z.null());
@@ -50,6 +51,18 @@ describe("Controlled workbench nodes", () => {
     const resized = workbenchNodes(state, [{ ...node, width: 1000, height: 1100, resizing: true }], registry);
     expect(resized[0]).toMatchObject({ width: 1000, height: 1100, data: { object: { title: "Updated" } } });
     expect(workbenchNodes(state, [{ ...resized[0], resizing: false }], registry)[0]).toMatchObject({ width: 800, height: 900 });
+  });
+
+  it("does not reuse decoded geometry across invalid and repaired projections of the same card", () => {
+    const state = snapshot();
+    state.views[0].size = null;
+    const valid = workbenchNodes(state, [], registry);
+    const object = state.objects[0];
+    state.objects[0] = { ...object, presentation: { ...object.presentation, data: "invalid" } };
+    const invalid = workbenchNodes(state, valid, registry);
+    expect(invalid[0]).toMatchObject(fallbackCardAppearance);
+    state.objects[0] = { ...object, presentation: present(contract, null) };
+    expect(workbenchNodes(state, invalid, registry)[0]).toMatchObject({ width: 560, height: 640 });
   });
 
   it("uses module minimum dimensions independently of viewport zoom", () => {

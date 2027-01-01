@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { Archive, Check, MessagesSquare, Moon } from "lucide-react";
 import type { AppSnapshot } from "@asterism-app/runtime/shared/contracts";
 import type { Folder } from "@asterism-app/runtime/shared/folders";
@@ -37,7 +37,7 @@ export function SessionReferences({ snapshot, onOpen, children }: {
       id, title, folderName: folder_id ? folders.get(folder_id) ?? null : null,
     })) ?? [];
   }, [snapshot?.sessions, snapshot?.folders]);
-  return <ReferenceSessionsProvider value={{
+  const sessions = useMemo<ComponentProps<typeof ReferenceSessionsProvider>["value"]>(() => ({
     list,
     card: sessionId => <SessionReferenceCard snapshot={snapshot} sessionId={sessionId} />,
     async open(sessionId) {
@@ -46,7 +46,8 @@ export function SessionReferences({ snapshot, onOpen, children }: {
       else if (resolved.lifecycle === "archived") toast.info(i18n.text(appMessages.sessionArchived));
       else await onOpen(resolved.session.id);
     },
-  }}>{children}</ReferenceSessionsProvider>;
+  }), [list, snapshot, i18n, onOpen]);
+  return <ReferenceSessionsProvider value={sessions}>{children}</ReferenceSessionsProvider>;
 }
 
 /**

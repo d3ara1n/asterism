@@ -1,4 +1,4 @@
-import { pluginOf, withValues, type ContractReference, type Presentation, type SessionRecord, type UiText } from "@asterism-app/sdk/contracts";
+import { pluginOf, withValues, type CardAppearance, type ContractReference, type Presentation, type SessionRecord, type UiText } from "@asterism-app/sdk/contracts";
 import type { RecordRenderer, RecordRenderContext, RecordView, CardRenderer, CardView, CreationEntry, ResourceDescription, RendererModule, RendererObjectContext, AnyToolRenderProps, ToolRenderer, ToolView } from "@asterism-app/sdk/renderer";
 import { Box } from "lucide-react";
 import { createElement, type ReactNode } from "react";
@@ -19,6 +19,7 @@ function index<T extends { contract: ContractReference }>(entries: readonly T[])
 export class ViewRegistry {
   private readonly resources = new Map<string, ResourceDescription>();
   private readonly cards: ReadonlyMap<string, CardRenderer>;
+  private readonly appearances = new WeakMap<Presentation, CardAppearance | null>();
   private readonly tools: ReadonlyMap<string, ToolRenderer>;
   private readonly records: ReadonlyMap<string, RecordRenderer>;
   /** Index creation entries separately and retain assembly order for menus and drag-and-drop arbitration. */
@@ -48,7 +49,17 @@ export class ViewRegistry {
   creation(id: string): CreationEntry | undefined {
     return this.creations.find(entry => entry.id === id);
   }
-  card(presentation: Presentation, context?: RendererObjectContext): CardView | null {
+  /** Geometry belongs to the decoded projection, including renderer-specific minima and decode failures.
+   * Keep only dimensions across layout passes, never the elements or their object context. */
+  cardAppearance(presentation: Presentation): CardAppearance | undefined {
+    const known = this.appearances.get(presentation);
+    if (known !== undefined) return known ?? undefined;
+    const view = this.cards.get(presentation.contract.id)?.resolve(presentation.data);
+    const appearance = view ? { width: view.width, height: view.height, minWidth: view.minWidth, minHeight: view.minHeight } : null;
+    this.appearances.set(presentation, appearance);
+    return appearance ?? undefined;
+  }
+  card(presentation: Presentation, context: RendererObjectContext): CardView | null {
     return this.cards.get(presentation.contract.id)?.resolve(presentation.data, context) ?? null;
   }
   /** Return null for unregistered contracts or decoding failure so the host displays an unknown record; errors from individual views are also treated as unknown. */

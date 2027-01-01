@@ -1,7 +1,7 @@
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { Handle, NodeResizeControl, Position, useEqualSelector, useInternalNodes, useNodeConnections, useUpdateNodeInternals, useViewportStore, type Node, type NodeProps } from "@xyflow/react";
 import { Grip, SquareArrowLeftEnter, SquareArrowRightExit } from "lucide-react";
-import { memo, useCallback, useEffect } from "react";
+import { memo, useCallback, useEffect, useRef } from "react";
 
 import { maximumCardDimension, objectIslandId, type WorkbenchObject } from "@asterism-app/runtime/shared/workbench";
 import { objectsMessages } from "../../messages/objects";
@@ -9,7 +9,7 @@ import { useI18n } from "../../shared/i18n";
 import { Button } from "@asterism-app/ui/ui/button";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { layoutPorts, samePorts } from "./connections";
-import { useWorkbench } from "./context";
+import { useCardActions } from "./context";
 import { useIslandOpen } from "../../shared/weave/Weave";
 import { minimumCardHeight, minimumCardWidth } from "./layout";
 import { ObjectActions } from "./ObjectActions";
@@ -33,7 +33,14 @@ export const ObjectNode = memo(function ObjectNode({
   const ports = useEqualSelector((items: typeof neighbors) =>
     layoutPorts({ id, position: { x, y }, width, height }, items, connections), samePorts)(neighbors);
   const updateNodeInternals = useUpdateNodeInternals();
-  useEffect(() => { updateNodeInternals(id); }, [id, ports, updateNodeInternals]);
+  // React Flow's shared ResizeObserver measures all handles on mount and resize.
+  // Moving a handle inside an unchanged box needs an explicit measurement.
+  const previousPorts = useRef(ports);
+  useEffect(() => {
+    if (previousPorts.current === ports) return;
+    previousPorts.current = ports;
+    updateNodeInternals(id);
+  }, [id, ports, updateNodeInternals]);
   return <>
     {/* Loose mode determines direction from the drag origin; the backend projection identifies valid receivers. */}
     {ports.map(port => <Handle key={port.id} id={port.id} type="source"
@@ -68,7 +75,7 @@ const ObjectNodeContent = memo(function ObjectNodeContent({ id, data, selected, 
 }) {
   const i18n = useI18n();
   const { object, collapsed } = data;
-  const { islands, run, session: { id: sessionId } } = useWorkbench();
+  const { openObject, closeObject, run, sessionId } = useCardActions();
   const opened = useIslandOpen(objectIslandId(object.id));
   const content = useObjectView(object);
   const onObjectView = useCallback((patch: ViewPatch) => {
@@ -85,18 +92,18 @@ const ObjectNodeContent = memo(function ObjectNodeContent({ id, data, selected, 
         onAuxClick={event => {
           if (event.button !== 1) return;
           event.preventDefault();
-          islands.openObject(object.id, event.currentTarget, { focus: false });
+          openObject(object.id, event.currentTarget, { focus: false });
         }}
         onClick={event => {
           const focus = !(event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey);
-          islands.openObject(object.id, event.currentTarget, { focus });
+          openObject(object.id, event.currentTarget, { focus });
         }}>
         <SquareArrowRightExit />
       </IconButton>}>
       {opened
         ? <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
           <p className="type-caption">{i18n.text(objectsMessages.openedInIsland)}</p>
-          <Button variant="outline" size="sm" onClick={() => islands.closeObject(object.id)}><SquareArrowLeftEnter />{i18n.text(objectsMessages.returnToCard)}</Button>
+          <Button variant="outline" size="sm" onClick={() => closeObject(object.id)}><SquareArrowLeftEnter />{i18n.text(objectsMessages.returnToCard)}</Button>
         </div>
         : content.body}
     </ObjectCard>}</ObjectActions>

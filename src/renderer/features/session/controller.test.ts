@@ -68,6 +68,25 @@ describe("Current session data", () => {
     disconnect();
   });
 
+  it("keeps card layout stable on viewport saves but accepts a changed size on the same card", () => {
+    const f = fixture(), initial = data();
+    const card = { objectId: "a", position: { x: 10, y: 20 }, collapsed: false, hidden: false, size: { width: 400, height: 600 } };
+    initial.workbench.views = [card];
+    const disconnect = f.open(initial);
+    const records = f.controller.recordSnapshot();
+    const save = (height: number) => f.notify({ kind: "session.changed", sessionId: "s", nodes: [], cursor: null, title: "Session",
+      objects: [], layout: { viewport: { x: 35, y: 0, zoom: 0.5 }, islands: [], focusedIslandId: null, canvasVisible: true,
+        views: [{ ...card, position: { ...card.position }, size: { ...card.size, height } }] } });
+    save(600);
+    const moved = f.controller.getSnapshot().data!.workbench;
+    expect(moved.viewport.zoom).toBe(0.5);
+    expect(moved.views).toBe(initial.workbench.views);
+    save(750);
+    expect(f.controller.getSnapshot().data!.workbench.views[0]?.size?.height).toBe(750);
+    expect(f.controller.recordSnapshot()).toBe(records);
+    disconnect();
+  });
+
   it("calls for different objects do not wait for one another, and failures reach only the initiating entry", async () => {
     const f = fixture(), disconnect = f.open();
     const a = f.controller.execute(command("a")), b = f.controller.execute(command("b"));

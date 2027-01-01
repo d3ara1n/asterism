@@ -13,7 +13,7 @@ import { Card } from "@asterism-app/ui/ui/card";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { cn } from "@asterism-app/ui/utils";
 import type { CardSize } from "@asterism-app/runtime/shared/workbench";
-import { useWorkbench } from "./context";
+import { useCardActions } from "./context";
 import { ObjectSurface } from "./ObjectSurface";
 import { host } from "../../host";
 
@@ -69,7 +69,7 @@ function CardOverview({ icon, kind, title, collapsed, selected, retiring }: {
   icon: ReactNode; kind: string; title: string; collapsed: boolean; selected: boolean; retiring?: boolean;
 }) {
   const id = useNodeId();
-  const { canvas } = useWorkbench();
+  const { canvas } = useCardActions();
   const i18n = useI18n();
   const present = useIsPresent();
   const reducedMotion = useReducedMotion();

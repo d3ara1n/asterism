@@ -63,7 +63,7 @@ export function useWorkbenchCanvas(setNodes: Dispatch<SetStateAction<ObjectNodeT
     // Reserve expanded dimensions for new items; measured collapsed height must not become the space limit for future expansion.
     const views = new Map(state.data?.workbench.views.map(view => [view.objectId, view]));
     const occupied = current.map(node => {
-      const appearance = registry.card(node.data.object.presentation) ?? fallbackCardAppearance;
+      const appearance = registry.cardAppearance(node.data.object.presentation);
       const size = cardSize(appearance, views.get(node.id)?.size);
       return { id: node.id, position: node.position, width: node.width ?? size.width,
         height: node.data.collapsed ? size.height : node.height ?? size.height };
@@ -122,7 +122,7 @@ export function useWorkbenchCanvas(setNodes: Dispatch<SetStateAction<ObjectNodeT
     try {
       const views = new Map(state.data.workbench.views.map(view => [view.objectId, view]));
       const positions = await arrangeObjects(current.map(node => {
-        const size = cardSize(registry.card(node.data.object.presentation) ?? fallbackCardAppearance, views.get(node.id)?.size);
+        const size = cardSize(registry.cardAppearance(node.data.object.presentation), views.get(node.id)?.size);
         return {
           id: node.id, position: node.position, width: node.width ?? node.measured?.width ?? size.width,
           height: node.data.collapsed ? node.measured?.height ?? size.height : node.height ?? node.measured?.height ?? size.height,

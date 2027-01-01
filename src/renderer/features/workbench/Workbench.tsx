@@ -12,7 +12,7 @@ import { maximumViewportZoom, objectIslandId, type Point, type WorkbenchSnapshot
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { objectsMessages } from "../../messages/objects";
 import { workbenchMessages } from "../../messages/workbench";
-import { RendererCatalogProvider } from "../../modules/object-context";
+import { WorkbenchObjectProvider } from "../../modules/object-context";
 import { useModuleViews } from "../../modules/views";
 import { useI18n } from "../../shared/i18n";
 import { openIsland } from "../../shared/weave/model";
@@ -25,7 +25,7 @@ import type { WorkbenchOperation } from "../session/controller";
 import { useWorkbenchCanvas, type LocateOptions, type WorkbenchCanvas } from "./canvas";
 import { connectionEdges, edgeSelection, type WorkbenchEdge } from "./connections";
 import { handleSizeVariables, LinkConnectionLine, linkEdgeTypes } from "./LinkEdge";
-import { WorkbenchContext, useWorkbench, type WorkbenchEnvironment, type WorkbenchIslands, type WorkbenchStore, type WorkbenchView } from "./context";
+import { CardActionsProvider, WorkbenchContext, useWorkbench, type WorkbenchEnvironment, type WorkbenchIslands, type WorkbenchStore, type WorkbenchView } from "./context";
 import { objectIslandSpec } from "./ObjectIsland";
 import { useSessionIslands } from "./session-islands";
 import { workbenchNodes } from "./nodes";
@@ -125,16 +125,14 @@ export function Workbench({ ref, controller, session, ready, run, onHome, store,
   }, [stripState.scope?.id, stripState.islands, stripState.focus, session.id]);
   const latest = useRef({ session, onHome });
   latest.current = { session, onHome };
-  const islands = useMemo<WorkbenchIslands>(() => ({
-    canvasVisible,
-    openObjects,
-    focusedObjectId,
+  const navigation = useMemo(() => ({ home: () => latest.current.onHome() }), []);
+  const islandActions = useMemo<Pick<WorkbenchIslands, "openObject" | "closeObject" | "setCanvasVisible">>(() => ({
     openObject: (objectId, origin, options) => {
       const { session } = latest.current;
       const object = session.objects.find(item => item.id === objectId);
       if (!object) return;
       const spec = objectIslandSpec({
-        store, sessionId: session.id, object, icon: registry.resource(object.kind).icon, origin, onHome: () => latest.current.onHome(),
+        store, sessionId: session.id, object, icon: registry.resource(object.kind).icon, origin, onHome: navigation.home,
       });
       if (options?.hideCanvas) {
         const current = strip.getSnapshot();
@@ -156,7 +154,12 @@ export function Workbench({ ref, controller, session, ready, run, onHome, store,
       }
       strip.focus(island.id);
     },
-  }), [canvasVisible, openObjects, focusedObjectId, island, strip, store, registry]);
+  }), [island, strip, store, registry, navigation]);
+  const islands = useMemo<WorkbenchIslands>(() => ({ ...islandActions, canvasVisible, openObjects, focusedObjectId }),
+    [islandActions, canvasVisible, openObjects, focusedObjectId]);
+  const cardActions = useMemo(() => ({
+    sessionId: session.id, ready, run, canvas, openObject: islandActions.openObject, closeObject: islandActions.closeObject,
+  }), [session.id, ready, run, canvas, islandActions]);
   // Assemble the environment by field, notifying cards and islands only when fields actually change.
   const context = useMemo<WorkbenchView>(
     () => ({ controller, session, ready, run, canvas, islands }),
@@ -169,16 +172,18 @@ export function Workbench({ ref, controller, session, ready, run, onHome, store,
   // On unmount, withdraw the environment written by this workbench so its controller and projection are no longer referenced after leaving the session; exiting islands already have their own environments captured by WorkbenchScope.
   useLayoutEffect(() => () => store.clear(latestContext.current), [store]);
 
-  return <RendererNavigationProvider value={{ home: onHome }}><RendererCatalogProvider ready={ready}><WorkbenchContext.Provider value={context}>
+  return <RendererNavigationProvider value={navigation}><WorkbenchContext.Provider value={context}>
     <div className="relative h-full">
-      {canvasVisible && <ReactFlowProvider><Canvas ref={canvasRef} session={session} run={run} writable={ready}
-        dropStatus={dropStatus} onDropItems={onDropItems} overview={overview} active={active}
-        focused={stripState.focus === null || stripState.focus === island.id} /></ReactFlowProvider>}
+      {canvasVisible && <CardActionsProvider value={cardActions}><WorkbenchObjectProvider>
+        <ReactFlowProvider><Canvas ref={canvasRef} session={session} run={run} writable={ready}
+          dropStatus={dropStatus} onDropItems={onDropItems} overview={overview} active={active}
+          focused={stripState.focus === null || stripState.focus === island.id} /></ReactFlowProvider>
+      </WorkbenchObjectProvider></CardActionsProvider>}
       {canvasVisible && session.objects.length === 0 && <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
         <p className="type-caption">{i18n.formatMessage(workbenchMessages.emptyHint)}</p>
       </div>}
     </div>
-  </WorkbenchContext.Provider></RendererCatalogProvider></RendererNavigationProvider>;
+  </WorkbenchContext.Provider></RendererNavigationProvider>;
 }
 
 function Canvas({ ref, session, run, writable, dropStatus, onDropItems, overview, active, focused }: DropHandlers & {
@@ -217,11 +222,11 @@ function Canvas({ ref, session, run, writable, dropStatus, onDropItems, overview
       if (next.transform[2] !== previous.transform[2]) sync();
     });
   }, [viewportStore]);
-  const { id: sessionId, links, pendingLinks } = session;
+  const { id: sessionId, objects: resources, views, links, pendingLinks } = session;
   const [nodes, setNodes] = useState(() => workbenchNodes(session, [], registry));
   useEffect(() => {
-    setNodes(previous => workbenchNodes(session, previous, registry));
-  }, [session, registry]);
+    setNodes(previous => workbenchNodes({ objects: resources, views }, previous, registry));
+  }, [resources, views, registry]);
   const visibleIds = useShallow((items: ObjectNodeType[]) => items.map(node => node.id))(nodes);
   const syncEdges = useCallback((previous: WorkbenchEdge[]) =>
     connectionEdges(visibleIds, [...links, ...pendingLinks ?? []], edgeStyle, writable, previous),
@@ -242,7 +247,7 @@ function Canvas({ ref, session, run, writable, dropStatus, onDropItems, overview
     const selection = edgeSelection(changes, !!selectionStore.getState().userSelectionRect);
     if (!selection.isEmpty()) setEdges(current => selection.applyTo(current));
   }, [selectionStore]);
-  const objects = useMemo(() => new Map(session.objects.map(o => [o.id, o])), [session.objects]);
+  const objects = useMemo(() => new Map(resources.map(o => [o.id, o])), [resources]);
   // The backend projects link reception; the source can be any other object.
   const isValidConnection: IsValidConnection = useCallback(({ source, target }) =>
     !!source && !!target && source !== target

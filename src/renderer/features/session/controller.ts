@@ -2,6 +2,7 @@ import type { UiText } from "@asterism-app/sdk/contracts";
 import { errorDisplay } from "../../../shared/error-display.ts";
 import { applyLive } from "@asterism-app/runtime/shared/live-patch.ts";
 import type { SessionBridge, SessionMutation, SessionResult, SessionData, SessionProgress, SessionChanged, LiveBlock } from "@asterism-app/runtime/shared/session.ts";
+import type { ObjectView, WorkbenchSnapshot } from "@asterism-app/runtime/shared/workbench.ts";
 import type { RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { SessionRecordStore } from "./records";
 
@@ -35,6 +36,28 @@ export function groupLive(previous: ReadonlyMap<string, readonly LiveBlock[]>, b
 function sameActivity(a: SessionActivity, b: SessionActivity): boolean {
   return a.timelineBusy === b.timelineBusy && a.busyObjectIds.length === b.busyObjectIds.length
     && a.busyObjectIds.every(id => b.busyObjectIds.includes(id));
+}
+
+function sameView(a: ObjectView, b: ObjectView): boolean {
+  return a.objectId === b.objectId && a.hidden === b.hidden && a.collapsed === b.collapsed
+    && a.position.x === b.position.x && a.position.y === b.position.y
+    && a.size?.width === b.size?.width && a.size?.height === b.size?.height;
+}
+
+/** Layout notifications include every card, even when only the viewport or island strip moved. */
+function updateWorkbench(current: WorkbenchSnapshot, event: Extract<SessionChanged, { kind: "session.changed" }>): WorkbenchSnapshot {
+  if (event.workbench) return event.workbench;
+  if (!event.layout && !event.objects.length && event.title === current.title) return current;
+  let objects = current.objects;
+  if (event.objects.length) {
+    const changed = new Map(event.objects.map(object => [object.id, object]));
+    objects = objects.map(object => changed.get(object.id) ?? object);
+  }
+  const next = { ...current, ...event.layout, title: event.title, objects };
+  if (event.layout && next.views.length === current.views.length && next.views.every((view, i) => sameView(view, current.views[i]!))) {
+    next.views = current.views;
+  }
+  return next;
 }
 
 /** Obtain current data on opening, then apply backend changes in order; return directly when actions complete. */
@@ -90,10 +113,7 @@ export class SessionController {
     } else if (event.kind === "session.changed") {
       const current = this.state.data;
       if (!current) return;
-      const objects = new Map(event.objects.map(object => [object.id, object]));
-      const workbench = event.workbench ?? { ...current.workbench, title: event.title,
-        objects: event.objects.length ? current.workbench.objects.map(object => objects.get(object.id) ?? object) : current.workbench.objects,
-        ...event.layout };
+      const workbench = updateWorkbench(current.workbench, event);
       const { nodes, pending } = this.records.apply(current, event.nodes, event.completed);
       this.update({ data: { ...current, title: event.title, cursor: event.cursor, workbench, nodes, pending } });
     }
