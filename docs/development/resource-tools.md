@@ -92,6 +92,6 @@ Wait ends when prompt readiness is observed, cancellation occurs, or an explicit
 
 ## Terminal transport
 
-The backend headless terminal owns parsing and automatic protocol replies. A newly attached view receives a screen reset on the output parsing chain, then ordered incremental frames.
+The backend headless terminal owns parsing and automatic protocol replies. A status subscription receives the current state and its changes independently of the screen. It does not serialize scrollback or participate in flow control. A screen subscription receives an initial reset on the output parsing chain, then ordered output and size changes. A combined subscription also receives status after its reset.
 
-View acknowledgments apply backpressure to PTY output. Hidden views release or acknowledge their frames. Visible views propose dimensions; the backend publishes the accepted dimensions to all views.
+Screens propose dimensions; the backend publishes accepted dimensions to all attached screens. Backpressure combines the backend parsing queue with the largest unacknowledged output count among attached screens. Acknowledgments cover output characters consumed by the screen, not reset payloads. The count belongs to the attachment: restarting the shell does not remove earlier writes from the screen's queue. Detaching releases the outstanding count for that screen alone.

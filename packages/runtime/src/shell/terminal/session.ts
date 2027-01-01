@@ -84,27 +84,24 @@ export class ShellInstance {
     if (this.mode === "injected") return params.at(-1) === this.nonce ? params.slice(0, -1) : null;
     return params;
   }
-  private confirm() {
-    if (this.statusValue.integration) return;
-    clearTimeout(this.watchdog);
-    this.statusValue = { ...this.statusValue, integration: true };
-  }
   private promptMark(data: string): boolean {
     const [kind, ...rest] = data.split(";");
     const params = this.trusted(rest);
     if (!params) return true;
-    this.confirm();
+    if (!this.statusValue.integration) clearTimeout(this.watchdog);
+    let state = this.statusValue.state;
+    const extra: Partial<TerminalStatus> = { integration: true };
     if (kind === "A") {
       const initial = !this.ready;
       this.ready = true;
       // Input submitted before the first prompt remains in the shell queue; the prompt cannot establish readiness.
-      if (initial && this.submittedBeforePrompt) this.setState("unknown");
-      else this.setState("idle");
-    } else if (kind === "C") this.setState("running");
+      state = initial && this.submittedBeforePrompt ? "unknown" : "idle";
+    } else if (kind === "C") state = "running";
     else if (kind === "D") {
       const code = Number(params[0]);
-      this.statusValue = { ...this.statusValue, lastExitCode: Number.isFinite(code) && params[0] !== "" ? code : null };
+      extra.lastExitCode = Number.isFinite(code) && params[0] !== "" ? code : null;
     }
+    this.setState(state, extra);
     return true;
   }
   private property(data: string): boolean {
@@ -134,7 +131,6 @@ export class ShellInstance {
           cwd: this.config.cwd, env: launch.env });
       } catch (error) { resolveExit(); throw error; }
       this.alive = true;
-      this.statusValue = { ...this.statusValue, shell: shell.executable };
       this.process.onData(data => this.receive(data));
       this.process.onExit(({ exitCode }) => {
         this.alive = false;
@@ -143,8 +139,10 @@ export class ShellInstance {
         void this.chain.then(() => { this.setState("exited", { exitCode }); resolveExit(); });
         this.hooks.aliveChanged(false);
       });
+      this.ready = launch.mode === "none";
+      this.setState(this.ready ? "unknown" : "starting", { shell: shell.executable });
       this.hooks.aliveChanged(true);
-      if (launch.mode === "none") { this.ready = true; this.setState("unknown"); return; }
+      if (this.ready) return;
       this.watchdog = setTimeout(() => {
         if (this.statusValue.integration || !this.alive) return;
         // Integration did not load (rc errors, exec replacing the shell, etc.); fall back to no state detection.
@@ -296,16 +294,17 @@ async function terminate(process: pty.IPty, exited: Promise<void>) {
   if (!await within(exited, KILL_WAIT_MS)) throw new Error("The shell process did not exit.");
 }
 
-interface ViewerState { viewer: TerminalViewer; live: boolean; unacked: number }
+interface ScreenState { viewer: TerminalViewer; includeStatus: boolean; live: boolean; unacked: number }
 
 /**
  * Reopenable terminal session; the owning plugin chooses when to start, close, and dispose it.
- * All views share one instance; each view receives a screen snapshot first, followed by subsequent output.
+ * Status observers follow the instance independently of screen snapshots and output flow control.
  */
 export class SharedTerminal {
   private instance: ShellInstance | null = null;
   private launching: Promise<void> | null = null;
-  private readonly viewers = new Set<ViewerState>();
+  private readonly statusViewers = new Set<TerminalViewer>();
+  private readonly screens = new Set<ScreenState>();
   private size = { cols: DEFAULT_COLS, rows: DEFAULT_ROWS };
   private closed = false;
   private liveShells = 0;
@@ -322,7 +321,7 @@ export class SharedTerminal {
     const previous = this.instance;
     if (previous) void previous.dispose().catch(error => this.events.log("Terminal cleanup failed.", error));
     const instance: ShellInstance = this.instance = new ShellInstance(this.config, this.settings, this.root, this.hooks(() => instance), this.size);
-    this.replay();
+    this.instanceChanged();
     const launching = this.launching = instance.start().catch((error: unknown) => {
       if (this.instance === instance) this.events.failed(error);
       throw error;
@@ -342,74 +341,86 @@ export class SharedTerminal {
       },
       output: data => {
         if (this.instance !== current()) return;
-        for (const state of this.viewers) if (state.live) { state.unacked += data.length; this.send(state, { type: "output", data }); }
+        for (const state of this.screens) if (state.live) { state.unacked += data.length; this.send(state.viewer, { type: "output", data }); }
         this.updateBacklog();
       },
       resize: (cols, rows) => {
         if (this.instance !== current()) return;
         this.size = { cols, rows };
-        for (const state of this.viewers) if (state.live) this.send(state, { type: "resize", cols, rows });
+        for (const state of this.screens) if (state.live) this.send(state.viewer, { type: "resize", cols, rows });
       },
       changed: status => {
         if (this.instance !== current()) return;
-        for (const state of this.viewers) if (state.live) this.send(state, { type: "status", status });
+        for (const viewer of this.statusViewers) this.send(viewer, { type: "status", status });
+        for (const state of this.screens) if (state.live && state.includeStatus) this.send(state.viewer, { type: "status", status });
       },
     };
   }
-  private send(state: ViewerState, frame: TerminalDown) {
-    try { state.viewer.send(frame); } catch { this.viewers.delete(state); this.updateBacklog(); }
+  private send(viewer: TerminalViewer, frame: TerminalDown) {
+    try { viewer.send(frame); } catch { this.detach(viewer); }
   }
   private updateBacklog() {
-    this.instance?.setBacklog(Math.max(0, ...[...this.viewers].map(state => state.unacked)));
+    let backlog = 0;
+    for (const screen of this.screens) backlog = Math.max(backlog, screen.unacked);
+    this.instance?.setBacklog(backlog);
   }
-  /** View resynchronization: obtains the snapshot on the output parsing chain, then delivers subsequent output in order without duplication or omission. */
-  private replay(states: Iterable<ViewerState> = this.viewers) {
-    const instance = this.instance;
-    for (const state of states) {
-      state.live = false; state.unacked = 0;
-      if (!instance) {
-        this.send(state, { type: "reset", ...this.size, data: "" });
-        this.send(state, { type: "status", status: { ...inactiveStatus } });
-        state.live = true;
-        continue;
-      }
-      void instance.enqueue(() => {
-        if (this.instance !== instance || !this.viewers.has(state)) return;
-        this.send(state, { type: "reset", ...instance.snapshot() });
-        this.send(state, { type: "status", status: instance.status });
-        state.live = true;
-      });
-    }
+  private instanceChanged() {
+    for (const viewer of this.statusViewers) this.send(viewer, { type: "status", status: this.status });
+    for (const screen of this.screens) this.replay(screen);
+    // Writes already queued at a screen are acknowledged on that same attachment, even after a restart.
     this.updateBacklog();
+  }
+  /** Send a snapshot on the parsing chain before allowing subsequent output onto this screen. */
+  private replay(state: ScreenState) {
+    const instance = this.instance;
+    state.live = false;
+    const reset = () => {
+      if (this.instance !== instance || !this.screens.has(state)) return;
+      const snapshot = instance ? instance.snapshot() : { ...this.size, data: "" };
+      this.send(state.viewer, { type: "reset", ...snapshot });
+      if (state.includeStatus) this.send(state.viewer, { type: "status", status: this.status });
+      state.live = true;
+    };
+    if (instance) void instance.enqueue(reset);
+    else reset();
   }
   /** Ends the current instance and returns to unopened; the resource object remains and can be reopened. */
   async close(): Promise<void> {
     const instance = this.instance;
     this.instance = null; this.launching = null;
-    this.replay();
+    this.instanceChanged();
     await instance?.dispose();
   }
   dispose(): Promise<void> {
     if (!this.closed) this.released();
     this.closed = true;
-    this.viewers.clear();
+    this.statusViewers.clear();
+    this.screens.clear();
     const instance = this.instance;
     this.instance = null;
     return instance?.dispose() ?? Promise.resolve();
   }
 
-  attach(viewer: TerminalViewer): (message: TerminalUp) => void {
-    const state: ViewerState = { viewer, live: false, unacked: 0 };
-    this.viewers.add(state);
-    this.replay([state]);
-    return message => this.receive(state, message);
+  attach(viewer: TerminalViewer, stream: "status"): void;
+  attach(viewer: TerminalViewer, stream?: "screen"): (message: TerminalUp) => void;
+  attach(viewer: TerminalViewer, stream?: "status" | "screen") {
+    if (stream === "status") {
+      this.statusViewers.add(viewer);
+      this.send(viewer, { type: "status", status: this.status });
+      return;
+    }
+    const state: ScreenState = { viewer, includeStatus: stream === undefined, live: false, unacked: 0 };
+    this.screens.add(state);
+    this.replay(state);
+    return (message: TerminalUp) => this.receive(state, message);
   }
   detach(viewer: TerminalViewer) {
-    for (const state of this.viewers) if (state.viewer === viewer) this.viewers.delete(state);
+    this.statusViewers.delete(viewer);
+    for (const state of this.screens) if (state.viewer === viewer) this.screens.delete(state);
     this.updateBacklog();
   }
-  private receive(state: ViewerState, message: TerminalUp) {
-    if (!this.viewers.has(state)) return;
+  private receive(state: ScreenState, message: TerminalUp) {
+    if (!this.screens.has(state)) return;
     const instance = this.instance;
     switch (message.type) {
       case "input":
@@ -429,7 +440,7 @@ export class SharedTerminal {
         state.unacked = Math.max(0, state.unacked - (Number(message.chars) || 0));
         this.updateBacklog();
         return;
-      case "refresh": this.replay([state]);
+      case "refresh": this.replay(state);
     }
   }
 

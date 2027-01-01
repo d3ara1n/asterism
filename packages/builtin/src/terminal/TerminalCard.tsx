@@ -8,9 +8,9 @@ import { Button, IconButton, ConfirmDialog, type StatusTone, cn } from "@asteris
 import { toast } from "sonner";
 import { Play, Power, RotateCcw } from "lucide-react";
 import { terminalMessages } from "../messages/terminal";
-import { CloseTerminal, StartTerminal } from "./contract";
-import type { TerminalConfig, TerminalState } from "@asterism-app/sdk/contracts";
-import { useTerminalLink } from "./link";
+import { CloseTerminal, StartTerminal, TerminalScreenChannel } from "./contract";
+import type { ChannelEnd, TerminalConfig, TerminalState, TerminalUp } from "@asterism-app/sdk/contracts";
+import { useTerminalStatus } from "./link";
 import { ScreenWriter } from "./screen-writer";
 import { terminalTypography } from "./typography";
 import shared from "../shared/shared.module.css";
@@ -30,7 +30,7 @@ const tones: Record<TerminalState, StatusTone> = { inactive: "neutral", starting
 /** Card header: instance status, working directory, and close action. Closing ends the shell while retaining the resource object for reopening. */
 export function TerminalHeader({ data }: { data: TerminalConfig }) {
   const object = useRendererObject(), calls = useRendererCalls(), i18n = useI18n();
-  const { status } = useTerminalLink(object);
+  const { status } = useTerminalStatus(object);
   const [confirming, setConfirming] = useState(false), [closing, setClosing] = useState(false);
   const close = async () => {
     setClosing(true);
@@ -59,17 +59,19 @@ export function TerminalHeader({ data }: { data: TerminalConfig }) {
 /** Card body: terminal screen and open/reopen entry point; configuration and status appear in the header. */
 export function TerminalCard() {
   const object = useRendererObject(), calls = useRendererCalls(), i18n = useI18n();
-  const { link, status, end } = useTerminalLink(object);
+  const { status, end: statusEnd } = useTerminalStatus(object);
+  const { openChannel } = object;
+  const [screenEnd, setScreenEnd] = useState<ChannelEnd | null>(null);
   const container = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const pendingFocus = useRef(false);
   const [error, setError] = useState<string | null>(null), [starting, setStarting] = useState(false);
-  // Before the first presentation the link acknowledges output without a screen;
-  // attach requests a fresh snapshot. Keep xterm and its scroll position across later pans.
+  // Open a screen only on first presentation, then preserve its parser and scroll position across pans.
   const presenting = useCardPresentationActive();
   const [attached, setAttached] = useState(status.state !== "inactive" && presenting);
   const needsScreen = status.state !== "inactive" && (presenting || attached);
   if (attached !== needsScreen) setAttached(needsScreen);
+  const end = statusEnd ?? (needsScreen ? screenEnd : null);
   useEffect(() => {
     const host = container.current;
     if (!host || !needsScreen) return;
@@ -107,10 +109,18 @@ export function TerminalCard() {
       focused = host.contains(document.activeElement);
     }
     syncBlink();
-    const screen = new ScreenWriter(terminal);
-    const detach = link.attach(screen);
-    const input = terminal.onData(text => link.send({ type: "input", data: text }));
-    const binary = terminal.onBinary(text => link.send({ type: "binary", data: text }));
+    const channel = openChannel(TerminalScreenChannel);
+    const send = (message: TerminalUp) => {
+      try { channel.send(message); } catch { /* The channel end reports the failure. */ }
+    };
+    const screen = new ScreenWriter(terminal, chars => send({ type: "ack", chars }));
+    channel.onMessage(frame => screen.receive(frame));
+    setScreenEnd(null);
+    void channel.closed.then(reason => {
+      if (terminalRef.current === terminal) setScreenEnd(reason);
+    });
+    const input = terminal.onData(text => send({ type: "input", data: text }));
+    const binary = terminal.onBinary(text => send({ type: "binary", data: text }));
     terminal.attachCustomKeyEventHandler(event => {
       if (event.type === "keydown" && (event.metaKey || (event.ctrlKey && event.shiftKey)) && event.key.toLowerCase() === "c" && terminal.hasSelection()) {
         void navigator.clipboard.writeText(terminal.getSelection()).catch(failure => setError(String(failure))); return false;
@@ -124,7 +134,7 @@ export function TerminalCard() {
       scheduled = requestAnimationFrame(() => {
         if (!host.clientWidth || !host.clientHeight) return;
         const size = fit.proposeDimensions();
-        if (size && (size.cols !== terminal.cols || size.rows !== terminal.rows)) link.send({ type: "resize", cols: size.cols, rows: size.rows });
+        if (size && (size.cols !== terminal.cols || size.rows !== terminal.rows)) send({ type: "resize", cols: size.cols, rows: size.rows });
       });
     };
     const observer = new ResizeObserver(fitScreen);
@@ -144,10 +154,10 @@ export function TerminalCard() {
       window.removeEventListener("focus", syncBlink);
       window.removeEventListener("blur", syncBlink);
       observer.disconnect(); typographyObserver.disconnect(); cancelAnimationFrame(scheduled);
-      input.dispose(); binary.dispose(); detach(); screen.dispose();
+      input.dispose(); binary.dispose(); screen.dispose(); channel.close();
       terminal.dispose(); terminalRef.current = null;
     };
-  }, [link, needsScreen]);
+  }, [openChannel, needsScreen]);
   const start = async () => {
     setStarting(true); setError(null);
     pendingFocus.current = true;
@@ -183,6 +193,6 @@ export function TerminalCard() {
       <Button size="xs" variant="secondary" disabled={starting || !object.view.ready || !!end} onClick={() => { void start(); }}><RotateCcw />{i18n.formatMessage(terminalMessages.restart)}</Button>
     </div>}
     {status.state === "unknown" && !status.integration && <p className={cn("type-caption", styles.noticeBar)}>{i18n.formatMessage(terminalMessages.noIntegration)}</p>}
-    {message && !stopped && <p className={cn("type-caption", styles.errorBar)}>{i18n.formatMessage(terminalMessages.failed, { error: message })}</p>}
+    {message && (!stopped || end) && <p className={cn("type-caption", styles.errorBar)}>{i18n.formatMessage(terminalMessages.failed, { error: message })}</p>}
   </div>;
 }

@@ -13,10 +13,12 @@ export const CreateTerminal = defineCreation(TerminalResource, {
     profile: z.string().min(1).optional().describe("Configured shell profile ID from shell_list_profile, or 'auto' for automatic selection. If omitted, the terminal inherits the shared shell selection at creation time."),
   }).describe("Create a persistent terminal shared with the user and linked Agents. Its shell starts immediately and remains alive across calls and turns until the terminal is closed, removed, or the application exits."),
 });
-/** Resource projection contains only configuration; terminal instance state is delivered through the terminal channel and stays out of session projection. */
+/** Resource projection contains only configuration; terminal instance state stays out of session projection. */
 export const TerminalView = builtin.data("terminal.card", terminalConfigSchema);
 
-export const TerminalChannel = defineChannel<TerminalUp, TerminalDown>(builtin.name("terminal.channel"));
+export const TerminalStatusChannel = defineChannel<never, TerminalStatus>(builtin.name("terminal.status"));
+export type ScreenFrame = Exclude<TerminalDown, { type: "status" }>;
+export const TerminalScreenChannel = defineChannel<TerminalUp, ScreenFrame>(builtin.name("terminal.screen"));
 export const StartTerminal = defineCall(builtin.name("terminal.start"), { scope: "object", input: z.strictObject({}), output: z.null() });
 export const CloseTerminal = defineCall(builtin.name("terminal.close"), { scope: "object", input: z.strictObject({}), output: z.null() });
 

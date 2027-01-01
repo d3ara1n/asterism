@@ -1,44 +1,38 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ScreenWriter } from "./screen-writer.ts";
 
 describe("terminal frame consumption order", () => {
-  // Verify the queue by explicitly triggering write-completion callbacks, without relying on xterm rendering or timers.
-  it("consumes old output, snapshots, dimensions, and deltas strictly in frame order, acknowledging only after writing completes", () => {
+  it("counts only completed output across a reset and resizes between writes", () => {
     const events: string[] = [];
     const writes: (() => void)[] = [];
     const writer = new ScreenWriter({
       reset: () => { events.push("reset"); },
       resize: (cols, rows) => { events.push(`resize:${cols}x${rows}`); },
-      write: (data, done) => { events.push(`write:${data}`); writes.push(done!); },
-    });
-    writer.receive({ type: "output", data: "old" }, () => events.push("ack:old"));
-    writer.receive({ type: "reset", cols: 100, rows: 28, data: "snapshot" }, () => events.push("ack:snapshot"));
-    writer.receive({ type: "resize", cols: 80, rows: 24 }, () => events.push("ack:resize"));
-    writer.receive({ type: "output", data: "+live" }, () => events.push("ack:live"));
-    expect(events).toEqual(["write:old"]);
+      write: (data, done) => { events.push(`write:${data[0]}`); writes.push(done!); },
+    }, chars => events.push(`ack:${chars}`));
+    writer.receive({ type: "output", data: "a".repeat(3000) });
+    writer.receive({ type: "reset", cols: 100, rows: 28, data: "snapshot".repeat(1000) });
+    writer.receive({ type: "resize", cols: 80, rows: 24 });
+    writer.receive({ type: "output", data: "b".repeat(2000) });
+    expect(events).toEqual(["write:a"]);
     writes.shift()!();
-    expect(events).toEqual(["write:old", "ack:old", "reset", "resize:100x28", "write:snapshot"]);
+    expect(events.slice(1)).toEqual(["reset", "resize:100x28", "write:s"]);
     writes.shift()!();
-    expect(events.slice(5)).toEqual(["ack:snapshot", "resize:80x24", "ack:resize", "write:+live"]);
+    expect(events.slice(4)).toEqual(["resize:80x24", "write:b"]);
     writes.shift()!();
-    expect(events.at(-1)).toBe("ack:live");
-    writer.dispose();
+    expect(events.slice(6)).toEqual(["ack:5000"]);
   });
 
-  // The header still holds the channel when the card is collapsed; discarded frames must also be acknowledged so the backend backlog can drain.
-  it("unmounting releases current and queued frames, and late write callbacks neither acknowledge twice nor continue writing to the screen", () => {
-    const events: string[] = [];
+  it("does not acknowledge or write queued output after its channel closes", () => {
     let complete!: () => void;
-    const writer = new ScreenWriter({
-      reset: () => { events.push("reset"); },
-      resize: () => { events.push("resize"); },
-      write: (data, done) => { events.push(`write:${data}`); complete = done!; },
-    });
-    writer.receive({ type: "output", data: "first" }, () => events.push("ack:first"));
-    writer.receive({ type: "output", data: "second" }, () => events.push("ack:second"));
+    const ack = vi.fn();
+    const write = vi.fn((_data: string | Uint8Array, done?: () => void) => { complete = done!; });
+    const writer = new ScreenWriter({ reset() {}, resize() {}, write }, ack);
+    writer.receive({ type: "output", data: "a".repeat(6000) });
+    writer.receive({ type: "output", data: "second" });
     writer.dispose();
     complete();
-    writer.dispose();
-    expect(events).toEqual(["write:first", "ack:first", "ack:second"]);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(ack).not.toHaveBeenCalled();
   });
 });

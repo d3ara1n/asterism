@@ -1,47 +1,52 @@
 import type { Terminal } from "@xterm/xterm";
-import type { TerminalDown } from "@asterism-app/sdk/contracts";
+import type { ScreenFrame } from "./contract.ts";
 
-type ScreenFrame = Exclude<TerminalDown, { type: "status" }>;
-interface PendingFrame { frame: ScreenFrame; done(): void }
+/** Stay below the backend low-water mark so a partial acknowledgment cannot block resumption. */
+const ACK_CHUNK = 4096;
 
-/** Consumes each next frame only after the previous one completes; snapshots and deltas share the same xterm write queue. */
+/** One screen attachment owns a serial xterm write queue and its output acknowledgments. */
 export class ScreenWriter {
-  private readonly pending: PendingFrame[] = [];
-  private active: PendingFrame | null = null;
+  private readonly pending: ScreenFrame[] = [];
+  private writing = false;
   private disposed = false;
+  private pendingAck = 0;
 
-  constructor(private readonly terminal: Pick<Terminal, "write" | "reset" | "resize">) {}
+  constructor(private readonly terminal: Pick<Terminal, "write" | "reset" | "resize">,
+    private readonly acknowledge: (chars: number) => void) {}
 
-  receive(frame: ScreenFrame, done: () => void) {
-    if (this.disposed) { done(); return; }
-    this.pending.push({ frame, done });
+  receive(frame: ScreenFrame) {
+    if (this.disposed) return;
+    this.pending.push(frame);
     this.drain();
   }
 
   private drain() {
-    if (this.disposed || this.active) return;
+    if (this.writing) return;
     while (this.pending.length) {
-      const next = this.pending.shift()!;
-      const { frame } = next;
+      const frame = this.pending.shift()!;
       if (frame.type === "reset") this.terminal.reset();
       if (frame.type !== "output") this.terminal.resize(frame.cols, frame.rows);
-      if (frame.type === "resize") { next.done(); continue; }
-      this.active = next;
+      if (frame.type === "resize") continue;
+      this.writing = true;
       this.terminal.write(frame.data, () => {
         if (this.disposed) return;
-        this.active = null;
-        next.done();
+        this.writing = false;
+        if (frame.type === "output") {
+          this.pendingAck += frame.data.length;
+          if (this.pendingAck >= ACK_CHUNK) {
+            this.acknowledge(this.pendingAck);
+            this.pendingAck = 0;
+          }
+        }
         this.drain();
       });
       return;
     }
   }
 
-  /** Releases unconsumed frames and acknowledges output after screen unmount, keeping the still-mounted header's channel flowing. */
+  /** Closing the screen channel releases its backlog, including unconsumed frames. */
   dispose() {
     this.disposed = true;
-    this.active?.done();
-    this.active = null;
-    for (const pending of this.pending.splice(0)) pending.done();
+    this.pending.length = 0;
   }
 }

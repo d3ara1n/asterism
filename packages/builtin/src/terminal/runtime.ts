@@ -10,8 +10,8 @@ import { ResourceNoticeRaised, type Json } from "@asterism-app/sdk/contracts";
 import { terminalMessages } from "../messages/terminal.ts";
 import { TerminalError, type InteractiveTerminal, type TerminalViewer } from "@asterism-app/sdk/runtime";
 import { keySequence } from "./keys.ts";
-import { inactiveStatus, type TerminalConfig, type TerminalDown, type TerminalImage } from "@asterism-app/sdk/contracts";
-import { TerminalResource, CreateTerminal, TerminalView, TerminalInput, TerminalRead, TerminalWait, TerminalSee, TerminalChannel,
+import { inactiveStatus, type TerminalConfig, type TerminalImage } from "@asterism-app/sdk/contracts";
+import { TerminalResource, CreateTerminal, TerminalView, TerminalInput, TerminalRead, TerminalWait, TerminalSee, TerminalStatusChannel, TerminalScreenChannel,
   StartTerminal, CloseTerminal, TerminalImageRequested, CompleteTerminalImage } from "./contract.ts";
 
 /**
@@ -124,13 +124,20 @@ export function createTerminalModule() { return defineModule(plugin => {
         return warning ? [{ resource: ref, warning }] : [];
       }),
     })],
-    channels: [implementChannel(TerminalChannel, channel => {
-      const shared = get(channel.object);
-      const viewer: TerminalViewer = { send: (frame: TerminalDown) => channel.send(frame) };
-      const receive = shared.attach(viewer);
-      channel.onMessage(receive);
-      channel.signal.addEventListener("abort", () => shared.detach(viewer), { once: true });
-    })],
+    channels: [
+      implementChannel(TerminalStatusChannel, channel => {
+        const shared = get(channel.object);
+        const viewer: TerminalViewer = { send(frame) { if (frame.type === "status") channel.send(frame.status); } };
+        shared.attach(viewer, "status");
+        channel.signal.addEventListener("abort", () => shared.detach(viewer), { once: true });
+      }),
+      implementChannel(TerminalScreenChannel, channel => {
+        const shared = get(channel.object);
+        const viewer: TerminalViewer = { send(frame) { if (frame.type !== "status") channel.send(frame); } };
+        channel.onMessage(shared.attach(viewer, "screen"));
+        channel.signal.addEventListener("abort", () => shared.detach(viewer), { once: true });
+      }),
+    ],
     calls: [
       implementCall(StartTerminal, async (_input, { object }) => {
         try { await get(object).start(); }
