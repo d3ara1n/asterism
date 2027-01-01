@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { ScrollArea, Markdown, cn, prepareCodeView } from "@asterism-app/sdk/ui";
 import { useI18n, creationEntry, cardRenderer, recordRenderer, toolRenderer, CardHeader, type RendererModule } from "@asterism-app/sdk/renderer";
 import { FileText, FilePenLine, FilePlus2, Replace, TextSearch } from "lucide-react";
@@ -14,9 +15,23 @@ import { openNoteEditor } from "./open-note";
 import { SkillReferences } from "../skills/references";
 
 import { noteCard as appearance } from "../shared/card-appearance.ts";
+import { usePresentedObservation } from "../shared/history-observation";
 import styles from "./notes.module.css";
 
 import sharedStyles from "../shared/shared.module.css";
+
+/** Only the preview follows presentation. The header and editor always observe the saved note. */
+function NoteBody({ data }: { data: { text: string | null } }) {
+  const i18n = useI18n();
+  const preview = usePresentedObservation<typeof data>(useCallback(previous =>
+    previous?.text === data.text ? previous : data, [data]));
+  if (!preview) return null;
+  return <ScrollArea className={sharedStyles.fillY} viewportClassName={styles.bodyViewport} contentClassName={styles.bodyContent}>
+    {preview.text !== null ? <SkillReferences><Markdown>{preview.text}</Markdown></SkillReferences>
+      : <p className={cn("type-body", sharedStyles.muted)}>{i18n.formatMessage(textMessages.contentUnavailable)}</p>}
+  </ScrollArea>;
+}
+
 export default {
   prepare: prepareCodeView,
   resources: [{
@@ -33,10 +48,7 @@ export default {
   cards: [cardRenderer(NoteView, {
     ...appearance,
     Header: ({ data }) => <CardHeader actions={<NoteActions data={data} />} />,
-    Body: ({ data }) => { const i18n = useI18n(); return <ScrollArea className={sharedStyles.fillY} viewportClassName={styles.bodyViewport} contentClassName={styles.bodyContent}>
-      {data.text !== null ? <SkillReferences><Markdown>{data.text}</Markdown></SkillReferences>
-        : <p className={cn("type-body", sharedStyles.muted)}>{i18n.formatMessage(textMessages.contentUnavailable)}</p>}
-    </ScrollArea>; },
+    Body: NoteBody,
   })],
   tools: [
     toolRenderer(NoteGrep, {

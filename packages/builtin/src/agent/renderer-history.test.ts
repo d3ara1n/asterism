@@ -28,6 +28,7 @@ function fixture(onRead?: () => void, mode: "summary" | "pruning" | "empty-pruni
     ...fixed,
     records: {
       index: fixed.records.index,
+      lastInfo: fixed.records.lastInfo,
       async all(query) {
         const records = fixed.records.all(query);
         read.push(...records.map(record => record.id));

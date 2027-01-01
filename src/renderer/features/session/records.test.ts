@@ -43,6 +43,10 @@ describe("Remote record observations", () => {
       node("fork", "a", event("test/body", { text: "Other branch" }))]);
     const snapshot = f.snapshot(undefined, "b");
     expect(snapshot.records.index({ scope: "session" }).map(info => info.id)).toEqual(["a", "b", "fork"]);
+    // IDs restrict membership, not ordering. Looking up a tip must not request its body.
+    expect(snapshot.records.lastInfo({ scope: "timeline", ids: ["fork", "b", "a"] })?.id).toBe("b");
+    expect(snapshot.records.lastInfo({ scope: "session", ids: ["fork", "b", "a"] })?.id).toBe("fork");
+    expect(snapshot.records.lastInfo({ scope: "timeline", ids: ["fork"] })).toBeNull();
     expect(f.requests).toEqual([]);
     const [first, second] = await Promise.all([
       snapshot.records.all({ scope: "timeline", from: "b" }),
@@ -63,7 +67,8 @@ describe("Remote record observations", () => {
     const current = f.snapshot();
     expect((await current.records.all({ scope: "timeline" }))[0]).toMatchObject({ pending: false, data: { output: "Answer" } });
     expect((await old.records.all({ scope: "timeline" }))[0]).toMatchObject({ pending: true, data: { output: null } });
-    expect(old.records.index({ scope: "timeline" })[0]?.pending).toBe(true);
+    expect(old.records.lastInfo({ scope: "timeline" })?.pending).toBe(true);
+    expect(current.records.lastInfo({ scope: "timeline" })?.pending).toBe(false);
     expect(f.requests).toEqual([["operation"]]);
   });
 

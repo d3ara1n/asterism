@@ -85,12 +85,11 @@ export function AlarmCard({ data }: { data: AlarmData | null }) {
   // The draft outlives the editing flag so the back keeps its content while turning away.
   const [editing, setEditing] = useState(false), [draft, setDraft] = useState<AlarmSettings | null>(null);
   if (!data) return <p className={cn("type-caption", styles.unavailable)}>{i18n.text(messages.unavailable)}</p>;
-  const value = draft ?? settingsOf(data);
   return <FlipCard flipped={editing}
     front={<AlarmFront data={data} disabled={disabled} error={editing ? null : error}
       onEnabled={enabled => { void run(() => object.invoke(SetAlarmEnabled, { enabled })); }}
       onEdit={() => { setDraft(settingsOf(data)); setEditing(true); }} />}
-    back={<AlarmBack value={value} onChange={setDraft} disabled={disabled || !editing} error={editing ? error : null}
+    back={draft && <AlarmBack value={draft} onChange={setDraft} disabled={disabled || !editing} error={editing ? error : null}
       onCancel={() => setEditing(false)}
-      onSubmit={async () => { if (await run(() => object.invoke(ConfigureAlarm, value))) setEditing(false); }} />} />;
+      onSubmit={async () => { if (await run(() => object.invoke(ConfigureAlarm, draft))) setEditing(false); }} />} />;
 }

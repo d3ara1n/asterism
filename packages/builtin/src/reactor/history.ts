@@ -36,7 +36,7 @@ export function observeRuns(previous: RunObservation | null, snapshot: RendererS
   if (previous && previous.source === source && previous.selected === selected) {
     if (previous.snapshot === snapshot) return previous;
     if (retainsTimeline(previous.snapshot, snapshot)
-      && snapshot.records.index({ ...query, edge: "last" })[0]?.id === previous.last
+      && snapshot.records.lastInfo(query)?.id === previous.last
       && (!previous.pending.length || snapshot.records.index({ ...query, ids: previous.pending }).every(record => record.pending))) {
       return previous;
     }

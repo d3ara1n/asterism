@@ -69,8 +69,8 @@ export function reconcileExternalNote(state: NoteSyncState, latestText: string):
 }
 
 /**
- * Cheap synchronous fingerprint of timeline records that can affect a note's text, title, or availability.
- * Unrelated layout changes and other objects' records leave this fingerprint unchanged.
+ * Each immutable tip identifies its prefix. Lifecycle records are written by the host,
+ * not by the note, so their source cannot be used to select the affected object.
  */
 export function noteSyncFingerprint(
   snapshot: RendererSessionSnapshot | null,
@@ -78,14 +78,12 @@ export function noteSyncFingerprint(
   projectedText: string | null,
 ): string {
   if (!snapshot) return `none|${projectedText === null ? "0" : "1"}`;
-  const changes = snapshot.records.index({ scope: "timeline", source: noteId, contracts: [NoteChanged.id] });
-  const lifecycle = snapshot.records.index({
+  const change = snapshot.records.lastInfo({ scope: "timeline", source: noteId, contracts: [NoteChanged.id] });
+  const lifecycle = snapshot.records.lastInfo({
     scope: "timeline",
     contracts: [ResourceCreated.id, ResourceRenamed.id, ResourceRemoved.id],
   });
-  const changeTip = changes.at(-1)?.id ?? "";
-  const lifecycleTip = lifecycle.at(-1)?.id ?? "";
-  return `${snapshot.id}|${changes.length}:${changeTip}|${lifecycle.length}:${lifecycleTip}|${projectedText === null ? "0" : "1"}`;
+  return JSON.stringify([snapshot.id, change?.id, lifecycle?.id, projectedText !== null]);
 }
 
 interface NoteObserverEntry {

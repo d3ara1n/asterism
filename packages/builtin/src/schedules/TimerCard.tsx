@@ -1,13 +1,13 @@
 import { ScrollArea, cn, Button, IconButton, Toggle, WheelPicker } from "@asterism-app/sdk/ui";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { Bell, Pause, Pencil, Play, Repeat, RotateCcw } from "lucide-react";
-import { useI18n } from "@asterism-app/sdk/renderer";
+import { useCardPresentationActive, useI18n } from "@asterism-app/sdk/renderer";
 import { scheduleMessages as messages } from "../messages/schedules";
 import { ConfigureTimer, ControlTimer, timerSettingsSchema, type TimerData, type TimerSettings } from "./contract";
 import { FlipCard } from "./FlipCard";
 import { BackFooter, MessageInput, MessageLine, ScheduleError, formatDuration, pad2, useScheduleAction } from "./shared";
-import { timerPhase, type TimerPhase } from "./time";
+import { remainingAt, timerPhase, type TimerPhase } from "./time";
 import shared from "../shared/shared.module.css";
 import styles from "./schedules.module.css";
 
@@ -17,9 +17,10 @@ const ringTone: Record<TimerPhase, string> = {
 
 /** Re-renders just after each displayed second changes until the deadline passes. */
 function useRemainingMs(data: TimerData): number {
+  const presenting = useCardPresentationActive();
   const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (data.nextAt === null) return;
+  useLayoutEffect(() => {
+    if (!presenting || data.nextAt === null) return;
     const deadline = data.nextAt;
     let clock: ReturnType<typeof setTimeout>;
     const tick = () => {
@@ -27,10 +28,18 @@ function useRemainingMs(data: TimerData): number {
       setNow(current);
       if (left > 0) clock = setTimeout(tick, (left % 1000 || 1000) + 5);
     };
-    tick();
-    return () => clearTimeout(clock);
-  }, [data.nextAt]);
-  return data.nextAt === null ? data.remainingMs : Math.max(0, data.nextAt - now);
+    const sync = () => {
+      clearTimeout(clock);
+      if (document.visibilityState === "visible") tick();
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      clearTimeout(clock);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [presenting, data.nextAt]);
+  return remainingAt(data, now);
 }
 
 function Ring({ data, phase }: { data: TimerData; phase: TimerPhase }) {
@@ -115,12 +124,11 @@ export function TimerCard({ data }: { data: TimerData | null }) {
   // The draft outlives the editing flag so the back keeps its content while turning away.
   const [editing, setEditing] = useState(false), [draft, setDraft] = useState<TimerSettings | null>(null);
   if (!data) return <p className={cn("type-caption", styles.unavailable)}>{i18n.text(messages.unavailable)}</p>;
-  const value = draft ?? settingsOf(data);
   return <FlipCard flipped={editing}
     front={<TimerFront data={data} disabled={disabled} error={editing ? null : error}
       onControl={action => { void run(() => object.invoke(ControlTimer, { action })); }}
       onEdit={() => { setDraft(settingsOf(data)); setEditing(true); }} />}
-    back={<TimerBack value={value} onChange={setDraft} disabled={disabled || !editing} error={editing ? error : null}
+    back={draft && <TimerBack value={draft} onChange={setDraft} disabled={disabled || !editing} error={editing ? error : null}
       onCancel={() => setEditing(false)}
-      onSubmit={async () => { if (await run(() => object.invoke(ConfigureTimer, value))) setEditing(false); }} />} />;
+      onSubmit={async () => { if (await run(() => object.invoke(ConfigureTimer, draft))) setEditing(false); }} />} />;
 }

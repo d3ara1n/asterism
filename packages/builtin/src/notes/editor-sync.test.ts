@@ -1,8 +1,26 @@
 import { describe, expect, it, vi } from "vitest";
+import { ResourceRenamed } from "@asterism-app/sdk/contracts";
+import { event, node } from "@asterism-app/runtime/session/test-nodes.ts";
 import { parseEditorText } from "../editor/text-format.ts";
-import { hasLiveNoteObserver, mountNoteObserver, reconcileExternalNote, subscribeNoteObserver, updateNoteObserver } from "./editor-sync.ts";
+import { historyFixture } from "../shared/history-fixture.ts";
+import { Note, NoteChanged } from "./contract.ts";
+import { hasLiveNoteObserver, mountNoteObserver, noteSyncFingerprint, reconcileExternalNote, subscribeNoteObserver, updateNoteObserver } from "./editor-sync.ts";
 
 describe("note editor external reconciliation", () => {
+  it("ignores another note's edits but observes a different edit branch and host-written title changes", () => {
+    const change = (id: string, parent: string | null, note: string) => node(id, parent,
+      event(NoteChanged.id, { kind: "snapshot", text: id }, { source: {
+        plugin: "asterism.builtin", resource: { id: note, kind: Note.kind, sessionId: "s" },
+      } }));
+    const initial = change("initial", null, "a");
+    const edit = change("first", initial.id, "a");
+    const fingerprint = (...nodes: typeof initial[]) => noteSyncFingerprint(historyFixture(nodes).remote, "a", "saved");
+    const before = fingerprint(initial, edit);
+    expect(fingerprint(initial, edit, change("other", edit.id, "b"))).toBe(before);
+    expect(fingerprint(initial, edit, change("fork", initial.id, "a"))).not.toBe(before);
+    expect(fingerprint(initial, edit, node("rename", edit.id, event(ResourceRenamed.id, { id: "a", title: "New" })))).not.toBe(before);
+  });
+
   it("silently auto-syncs clean buffers and preserves CRLF format changes", () => {
     const initial = parseEditorText("line1\nline2");
     const result = reconcileExternalNote({

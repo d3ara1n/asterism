@@ -145,6 +145,10 @@ export class SessionRecordStore {
         get: async (contract, id, options) => (await resources(options)).get(contract, id),
       }, records: {
         index: query => Object.freeze(select(query).map(info => infos.get(info.id)!)),
+        lastInfo(query) {
+          const [info] = select({ ...query, edge: "last", limit: 1 });
+          return info ? infos.get(info.id)! : null;
+        },
         all,
         query: async (contract, query, options) => contract.decodeAll(await all(contractQuery(query, contract), options)),
         first: (contract, query, options) => lookup(contract, query, "first", options),

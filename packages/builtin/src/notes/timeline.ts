@@ -63,10 +63,10 @@ function lastSnapshot(records: readonly DecodedNoteChange[]): { index: number; t
  */
 export function foldNoteState(baseText: string, snapshot: SessionSnapshot, noteId: string): FoldedNote | null {
   if (baseText.length > MAX_NOTE_LENGTH) return null;
-  const index = snapshot.records.index({ scope: "timeline", source: noteId, contracts: [NoteChanged.id] });
-  if (!index.length) return { text: baseText, deltaChain: 0 };
+  const tip = snapshot.records.lastInfo({ scope: "timeline", source: noteId, contracts: [NoteChanged.id] });
+  if (!tip) return { text: baseText, deltaChain: 0 };
 
-  const tipId = index.at(-1)!.id;
+  const tipId = tip.id;
   const cacheKey = `${snapshot.id}:${noteId}`;
   const cached = foldedCache.get(cacheKey);
   if (cached !== undefined && cached.tipId === tipId && cached.baseText === baseText) {
@@ -83,14 +83,12 @@ export function foldNoteState(baseText: string, snapshot: SessionSnapshot, noteI
   if (tailAnchor) {
     return remember(cacheKey, { tipId, baseText, state: replay(tailAnchor.text, tail, tailAnchor.index + 1) });
   }
-  if (tail.length === index.length) {
+  if (tail.length < windowLimit) {
     return remember(cacheKey, { tipId, baseText, state: replay(baseText, tail, 0) });
   }
 
-  const all = snapshot.records.query(NoteChanged, { scope: "timeline", source: noteId });
-  const anchor = lastSnapshot(all);
-  if (anchor) {
-    return remember(cacheKey, { tipId, baseText, state: replay(anchor.text, all, anchor.index + 1) });
-  }
-  return remember(cacheKey, { tipId, baseText, state: replay(baseText, all, 0) });
+  // An unanchored full window can omit earlier deltas. Read only the missing prefix.
+  const prefix = snapshot.records.query(NoteChanged, { scope: "timeline", source: noteId, before: tail[0]!.record.id });
+  const anchor = lastSnapshot(prefix);
+  return remember(cacheKey, { tipId, baseText, state: replay(anchor?.text ?? baseText, [...prefix, ...tail], anchor ? anchor.index + 1 : 0) });
 }
