@@ -1,11 +1,12 @@
 import type { Decoded, Json, RecordContract, RecordQuery, SessionRecord, RecordInfo } from "@asterism-app/sdk/contracts";
 import type { RendererSessionSnapshot, RecordReadOptions } from "@asterism-app/sdk/renderer";
 import type { SessionBridge, SessionData, SessionNode, SessionNodeInfo } from "@asterism-app/runtime/shared/session";
-import { applySessionNodes, sessionTimeline } from "@asterism-app/runtime/shared/session-timeline";
+import { applySessionNodes } from "@asterism-app/runtime/shared/session-timeline";
 import { nodeInfo } from "@asterism-app/runtime/session/view";
-import { selectNodes, contractQuery } from "@asterism-app/runtime/session/query";
+import { contractQuery } from "@asterism-app/runtime/session/query";
 import { toRecord, toRecordInfo, recordNode, snapshotResources } from "@asterism-app/runtime/plugins/records";
 import { foldWorkbench, workbenchRecordIds } from "@asterism-app/runtime/session/fold";
+import { SessionRecordIndex } from "./record-index";
 
 interface Read {
   info: SessionNodeInfo;
@@ -23,22 +24,35 @@ export class SessionRecordStore {
   private readonly pendingBodies = new WeakMap<SessionNode, SessionRecord>();
   private readonly pending = new Map<string, Promise<SessionRecord>>();
   private observation: { state: SnapshotState; snapshot: RendererSessionSnapshot } | null = null;
+  private current: { nodes: SessionNodeInfo[]; index: SessionRecordIndex } | null = null;
   private queued: Read[] = [];
   constructor(private readonly bridge: SessionBridge, private readonly sessionId: string) {}
+
+  /** Only apply() extends an existing baseline. A full replacement leaves old observations intact. */
+  private indexFor(nodes: SessionNodeInfo[]): SessionRecordIndex {
+    if (this.current?.nodes === nodes) return this.current.index;
+    const index = new SessionRecordIndex();
+    index.append(nodes);
+    this.current = { nodes, index };
+    return index;
+  }
 
   /** Append and completion belong to one record update; completed bodies replace pending observations in the new state only. */
   apply(current: RecordState, appended: readonly SessionNode[], completed: readonly SessionNode[] = []): RecordState {
     if (!appended.length && !completed.length) return current;
     const added = appended.map((node, index) => nodeInfo(node, current.nodes.length + index + 1));
-    const positions = new Map([...current.nodes, ...added].map(node => [node.id, node.sequence]));
-    const replaced = completed.map(node => nodeInfo(node, positions.get(node.id)!));
+    const index = this.indexFor(current.nodes);
+    index.append(added);
+    const replaced = completed.map(node => nodeInfo(node, index.sequence(node.id)));
     const pending = new Map(current.pending.map(node => [node.id, node]));
     for (const node of [...appended, ...completed]) {
       if (node.pending) pending.set(node.id, node);
       else pending.delete(node.id);
-      this.remember(node, positions.get(node.id)!);
+      this.remember(node, index.sequence(node.id));
     }
-    return { nodes: applySessionNodes(current.nodes, added, replaced), pending: [...pending.values()] };
+    const nodes = applySessionNodes(current.nodes, added, replaced);
+    this.current = { nodes, index };
+    return { nodes, pending: [...pending.values()] };
   }
 
   /** Views of the same observation share one snapshot; layout and object presentation updates leave it intact. */
@@ -99,27 +113,17 @@ export class SessionRecordStore {
     }
   }
 
+  private info(node: SessionNodeInfo): RecordInfo {
+    let value = this.infos.get(node);
+    if (!value) { value = toRecordInfo(node); this.infos.set(node, value); }
+    return value;
+  }
+
   private captureSnapshot(data: SnapshotState): RendererSessionSnapshot {
     const { sessionId, title, cursor, nodes, pending: capturedPending } = data;
-    const timeline = sessionTimeline(nodes, cursor);
-    const byId = new Map(nodes.map(info => [info.id, info]));
-    const timelineIds = new Set(timeline.map(info => info.id));
-    const pending = new Map(capturedPending.map(node => [node.id, this.remember(node, byId.get(node.id)!.sequence)]));
-    const infos = new Map(nodes.map(info => {
-      let value = this.infos.get(info);
-      if (!value) { value = toRecordInfo(info); this.infos.set(info, value); }
-      return [info.id, value];
-    }));
-    const select = (query: RecordQuery) => {
-      if (query.ids && query.from === undefined && query.before === undefined) {
-        const candidates = [...new Set(query.ids)].flatMap(id => {
-          const info = byId.get(id);
-          return info && (query.scope === "session" || timelineIds.has(id)) ? [info] : [];
-        }).sort((a, b) => a.sequence - b.sequence);
-        return selectNodes(candidates, query);
-      }
-      return selectNodes(query.scope === "session" ? nodes : timeline, query);
-    };
+    const index = this.indexFor(nodes);
+    const pending = new Map(capturedPending.map(node => [node.id, this.remember(node, index.sequence(node.id))]));
+    const select = (query: RecordQuery) => index.select(nodes, cursor, query);
     const all = async (query: RecordQuery, options?: RecordReadOptions): Promise<readonly SessionRecord[]> => {
       options?.signal?.throwIfAborted();
       const selected = select(query), result: SessionRecord[] = [];
@@ -144,10 +148,10 @@ export class SessionRecordStore {
         linkedTo: async (receiver, options) => (await resources(options)).linkedTo(receiver),
         get: async (contract, id, options) => (await resources(options)).get(contract, id),
       }, records: {
-        index: query => Object.freeze(select(query).map(info => infos.get(info.id)!)),
-        lastInfo(query) {
+        index: query => Object.freeze(select(query).map(node => this.info(node))),
+        lastInfo: query => {
           const [info] = select({ ...query, edge: "last", limit: 1 });
-          return info ? infos.get(info.id)! : null;
+          return info ? this.info(info) : null;
         },
         all,
         query: async (contract, query, options) => contract.decodeAll(await all(contractQuery(query, contract), options)),

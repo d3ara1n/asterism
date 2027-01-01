@@ -7,40 +7,20 @@ import type { ConversationFeedback } from "../feedback.ts";
 import { conversationRecordIds } from "./history-window.ts";
 
 type HistoryRead = "conversation" | "steps" | "measurements";
-type TimelineIndex = {
-  path: readonly RecordInfo[];
-  bySource: Map<string, RecordInfo[]>;
-  positions: Map<string, RecordInfo>;
+const observedContracts = {
+  conversation: conversationRecordIds,
+  steps: [AgentInputMessage.id, ...executionRecordIds],
+  measurements: [ContextPruning.id, ContextCheckpoint.id, ...executionRecordIds],
 };
 
-/** All mounted readers of one observation share the metadata scan, never record bodies. */
-const indexes = new WeakMap<RendererSessionSnapshot, TimelineIndex>();
-export function timelineIndex(snapshot: RendererSessionSnapshot): TimelineIndex {
-  const known = indexes.get(snapshot);
+/** Only actual readers need the full path for checkpoint boundaries. Observers do not own it. */
+const paths = new WeakMap<RendererSessionSnapshot, WeakRef<readonly RecordInfo[]>>();
+export function timelinePath(snapshot: RendererSessionSnapshot): readonly RecordInfo[] {
+  const known = paths.get(snapshot)?.deref();
   if (known) return known;
   const path = snapshot.records.index({ scope: "timeline" });
-  const bySource = new Map<string, RecordInfo[]>();
-  const positions = new Map<string, RecordInfo>();
-  for (const record of path) {
-    positions.set(record.id, record);
-    const source = record.source?.resource?.id;
-    if (!source || !conversationRecordIds.includes(record.contract.id)) continue;
-    const list = bySource.get(source);
-    if (list) list.push(record);
-    else bySource.set(source, [record]);
-  }
-  const index = { path, bySource, positions };
-  indexes.set(snapshot, index);
-  return index;
-}
-
-function contributes(record: RecordInfo, read: HistoryRead, group: string | null) {
-  const contract = record.contract.id;
-  // Measurements search executions and pruning across groups, but only ungrouped checkpoints.
-  if (read === "measurements") return executionRecordIds.includes(contract) || contract === ContextPruning.id
-    || (contract === ContextCheckpoint.id && record.group === undefined);
-  if ((record.group ?? null) !== group) return false;
-  return read === "conversation" || contract === AgentInputMessage.id || executionRecordIds.includes(contract);
+  paths.set(snapshot, new WeakRef(path));
+  return path;
 }
 
 /** A record fixes its ancestry. Only pending results can change inside that prefix.
@@ -48,20 +28,20 @@ function contributes(record: RecordInfo, read: HistoryRead, group: string | null
 export function observeHistory(previous: HistoryObservation | null, snapshot: RendererSessionSnapshot | null, source: string,
   read: HistoryRead, group: string | null = null, feedback: readonly ConversationFeedback[] = []): HistoryObservation | null {
   if (!snapshot) return null;
-  const { bySource, positions } = timelineIndex(snapshot);
+  const records = snapshot.records.index({ scope: "timeline", source, contracts: observedContracts[read],
+    group: read === "measurements" ? undefined : group });
   let last: RecordInfo | undefined;
   const pending: string[] = [];
-  for (const record of bySource.get(source) ?? []) {
-    if (!contributes(record, read, group)) continue;
+  for (const record of records) {
+    // Measurements use executions and pruning across groups, but only ungrouped checkpoints.
+    if (read === "measurements" && record.contract.id === ContextCheckpoint.id && record.group !== undefined) continue;
     last = record;
     if (record.pending) pending.push(record.id);
   }
-  if (read === "conversation") {
-    for (const entry of feedback) {
-      const anchor = entry.afterNodeId === null ? undefined : positions.get(entry.afterNodeId);
-      if (group !== null && (anchor?.source?.resource?.id !== source || anchor.group !== group)) continue;
-      if (anchor && (!last || anchor.sequence > last.sequence)) last = anchor;
-    }
+  if (read === "conversation" && feedback.length) {
+    const ids = feedback.flatMap(entry => entry.afterNodeId === null ? [] : [entry.afterNodeId]);
+    const anchor = snapshot.records.lastInfo({ scope: "timeline", ids, ...(group === null ? {} : { source, group }) });
+    if (anchor && (!last || anchor.sequence > last.sequence)) last = anchor;
   }
   return observeRecords(previous, snapshot, JSON.stringify([source, read, group, last?.id, pending]));
 }

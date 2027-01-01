@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SessionRecordStore } from "./records";
 import { nodeInfo } from "@asterism-app/runtime/session/view";
-import { event, node } from "@asterism-app/runtime/session/test-nodes";
+import { agentSource, created, event, node, removed } from "@asterism-app/runtime/session/test-nodes";
 import type { SessionBridge, SessionNode } from "@asterism-app/runtime/shared/session";
 
 function fixture(nodes: SessionNode[]) {
@@ -70,6 +70,42 @@ describe("Remote record observations", () => {
     expect(old.records.lastInfo({ scope: "timeline" })?.pending).toBe(true);
     expect(current.records.lastInfo({ scope: "timeline" })?.pending).toBe(false);
     expect(f.requests).toEqual([["operation"]]);
+  });
+
+  it("keeps the session upper bound distinct from the path when alternating delayed reads across a fork", async () => {
+    const root = node("root", null, created("a", "Reader"));
+    const left = node("left", root.id, removed("a"));
+    const right = node("right", root.id, created("b", "Writer"));
+    const { store } = fixture([root, left, right]);
+    const initial = { sessionId: "s", title: "Session", nodes: [nodeInfo(root, 1), nodeInfo(left, 2)], pending: [] };
+    const before = store.snapshot({ ...initial, cursor: left.id });
+    const rewind = store.snapshot({ ...initial, cursor: root.id });
+    const fork = store.snapshot({ ...initial, ...store.apply(initial, [right]), cursor: right.id });
+    const query = { scope: "timeline" as const, contracts: [root.contract, left.contract] };
+    expect(fork.records.lastInfo(query)?.id).toBe("right");
+    expect(rewind.records.lastInfo(query)?.id).toBe("root");
+    expect(rewind.records.index({ scope: "session", ids: ["right", "left"] }).map(r => r.id)).toEqual(["left"]);
+    const reading = before.resources.all();
+    expect(fork.records.index({ ...query, source: null }).map(r => r.id)).toEqual(["root", "right"]);
+    expect(before.records.lastInfo(query)?.id).toBe("left");
+    expect(() => fork.records.index({ ...query, from: "left", ids: [] })).toThrow("outside the selected scope");
+    expect(await reading).toEqual([]);
+    expect((await fork.resources.all()).map(r => r.title)).toEqual(["Reader", "Writer"]);
+  });
+
+  it("uses each observation's operation state even when the indexed path was built before completion", async () => {
+    const op = node("op", null, { ...event("test/tool", "Running", { source: agentSource("a") }), pending: true });
+    const done = { ...op, data: "Result", pending: false };
+    const { store } = fixture([done]);
+    const state = { sessionId: "s", title: "Session", cursor: op.id, nodes: [nodeInfo(op, 1)], pending: [op] };
+    const first = store.snapshot(state);
+    const query = { scope: "timeline" as const, source: "a", contracts: [op.contract] };
+    expect(first.records.lastInfo(query)?.pending).toBe(true);
+    const next = store.snapshot({ ...state, ...store.apply(state, [], [done]) });
+    expect(next.records.lastInfo(query)).toMatchObject({ sequence: 1, pending: false });
+    expect((await next.records.all(query))[0]?.data).toBe("Result");
+    expect((await first.records.all(query))[0]?.data).toBe("Running");
+    expect(first.records.lastInfo(query)?.pending).toBe(true);
   });
 
   // A failed transfer is not an empty query and must not leave a permanently rejected cache entry.

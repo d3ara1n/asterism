@@ -6,7 +6,7 @@ import { turnStartRead } from "../input-message";
 import { agentStepsRead, type AgentStepsSnapshot, type StepsPrefixCache } from "../steps/projection";
 import { readRecordsAsync, type RecordRead } from "../../shared/record-reading";
 import { belongsToConversation, conversationRecordIds, type ConversationHistoryWindow } from "./history-window";
-import { timelineIndex } from "./history-observation";
+import { timelinePath } from "./history-observation";
 import { inputPreview, type InputPreview } from "./navigation";
 import { projectConversation, type ConversationProjection } from "./timeline";
 
@@ -17,7 +17,7 @@ const stepsRefreshLimit = 64;
 /** Reading windows belong to the conversation view; history and diagnostics choose their own generic record ranges. */
 export function readConversation(snapshot: RendererSessionSnapshot, window: ConversationHistoryWindow, signal?: AbortSignal, manualThrough?: string | null) {
   const { source, group, positions, query: conversation } = window;
-  const index = group === null ? timelineIndex(snapshot).path : snapshot.records.index(positions);
+  const index = group === null ? timelinePath(snapshot) : snapshot.records.index(positions);
   function* read(): RecordRead<ConversationReading> {
     // A run has its own complete history: compaction affects model input, not the review boundary.
     const { checkpoint, start } = group === null
