@@ -214,8 +214,8 @@ export default defineModule(plugin => {
 
     return {
       goal: state.goal,
-      counts: computeCounts(state.tasks),
-      groups: summarizeGroups(state),
+      counts: computeCounts(state.tasks, taskMap),
+      groups: summarizeGroups(state, taskMap),
       tasks,
       totalTasks: state.tasks.length,
     };

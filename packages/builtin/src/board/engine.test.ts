@@ -4,7 +4,7 @@ import {
   computeTargetedNotifications, createInitialBoardState, type ActorResolver,
 } from "./engine.ts";
 import {
-  buildBlocksMap, buildTaskMap, computeCounts, deriveTaskState, droppedTaskId, formatBoardTaskMarkdown, taskDragPayload,
+  buildBlocksMap, buildTaskMap, computeCounts, deriveTaskState, droppedTaskId, formatBoardTaskMarkdown, summarizeGroups, taskDragPayload,
   type BoardActor, type BoardTask,
 } from "./model.ts";
 
@@ -63,6 +63,13 @@ describe("Board DAG engine and targeted notifications", () => {
 
     const counts = computeCounts(planned.state.tasks);
     expect(counts).toMatchObject({ total: 2, todo: 2, ready: 1, waiting: 1, blocked: 1 });
+
+    // The prerequisite is outside the frontend group. A group-local lookup would keep the UI blocked forever.
+    const done = applyBoardUpdate(planned.state, "T-1", { status: "done" }, user, "2026-12-09T10:05:00Z", resolveActor);
+    expect(summarizeGroups(done.state)).toMatchObject([
+      { id: "G-1", counts: { total: 1, done: 1 } },
+      { id: "G-2", counts: { total: 1, ready: 1, blocked: 0 } },
+    ]);
 
     // Only actionable assigned task (T-1) notifies Neon; blocked T-2 does NOT wake Neon prematurely.
     const notifications = computeTargetedNotifications({

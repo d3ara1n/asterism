@@ -5,7 +5,7 @@ import type { z } from "zod";
 import type { VirtualizerHandle } from "virtua";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { Bell, BellOff, CornerUpLeft, Hash, Link2, List, MessageSquare, RefreshCw, Send, Settings, X } from "lucide-react";
-import { CardHeader, cardRenderer, creationEntry, recordRenderer, useI18n, useRendererCalls, useRendererObject, useRendererSettings,
+import { CardHeader, cardRenderer, creationEntry, recordRenderer, useCardPresentationActive, useI18n, useRendererCalls, useRendererObject, useRendererSettings,
   type CreationInputProps, type I18n, type RendererModule, type RendererReceipt } from "@asterism-app/sdk/renderer";
 import { messagingText, referenceMarkdown, resourceUrl, type MessagingConversation, type MessagingConnectionInfo, type MessagingMessage } from "@asterism-app/sdk/contracts";
 import { MessageAttachments } from "../shared/attachments";
@@ -31,6 +31,16 @@ const addressTarget = (connectionId: string, address: { conversationId: string; 
 function receiptError(i18n: I18n, receipt: RendererReceipt) {
   return receipt.ok ? null : receipt.error.display ? i18n.text(receipt.error.display) : receipt.error.message;
 }
+
+/** A memoized query identifies one observation. Manual refresh and connection loss bypass presentation. */
+function useMessagingRead<T extends object>(query: T | null) {
+  const presenting = useCardPresentationActive();
+  const [request, setRequest] = useState(() => presenting && query ? { query } : null);
+  if (!query && request) setRequest(null);
+  if (query && presenting && request?.query !== query) setRequest({ query });
+  return { request, presenting, refresh: () => { if (query) setRequest({ query }); } };
+}
+
 /**
  * Pending operations keyed by their target: an entry ignores repeated input while it runs,
  * and other controls stay usable, so one action does not disable the whole view.
@@ -121,10 +131,11 @@ function ConversationsCard({ data }: { data: z.infer<typeof ConversationsView.sc
   };
   const selected = data.connections.find(connection => connection.id === selectedId) ?? null;
   const focusedIndex = data.connections.findIndex(connection => connection.id === focusedId);
+  const subscriptions = useMemo(() => new Set(data.subscriptions.map(subscriptionKey)), [data.subscriptions]);
   const notify = (target: SubscriptionTarget, title: string, label: string) => {
     const key = subscriptionKey(target);
     return <NotifyToggle label={label} pending={operations.pending(key)}
-      pressed={data.subscriptions.some(value => subscriptionKey(value) === key)}
+      pressed={subscriptions.has(key)}
       onChange={enabled => void operations.run(key, () => object.invoke(ConfigureSubscription, { target, enabled, title }))} />;
   };
 
@@ -166,28 +177,31 @@ function ConnectionConversations({ connection, back, notify, error }: {
   const calls = useRendererCalls(), i18n = useI18n();
   const [dialogs, setDialogs] = useState<MessagingConversation[] | null>(null);
   const [loading, setLoading] = useState(true), [loadError, setLoadError] = useState<string | null>(null);
-  const [revision, setRevision] = useState(0);
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
-  const focusedIndex = dialogs?.findIndex(dialog => subscriptionKey(addressTarget(connection.id, dialog)) === focusedKey) ?? -1;
+  const focusedIndex = useMemo(() => focusedKey && dialogs
+    ? dialogs.findIndex(dialog => subscriptionKey(addressTarget(connection.id, dialog)) === focusedKey) : -1,
+    [focusedKey, dialogs, connection.id]);
   const usable = connection.enabled && connection.status !== "unavailable";
-  // Reload on each observed event, status change, and explicit refresh; the current list stays visible meanwhile.
+  const query = useMemo(() => usable ? { connectionId: connection.id } : null,
+    [usable, connection.id, connection.latest, connection.status]);
+  const { request, refresh } = useMessagingRead(query);
   useEffect(() => {
     setLoadError(null);
-    if (!usable) { setDialogs(null); setLoading(false); return; }
+    if (!request) { setDialogs(null); setLoading(false); return; }
     const controller = new AbortController();
     setLoading(true);
-    calls.invoke(BrowseConversations, { connectionId: connection.id }, { signal: controller.signal }).then(result => {
+    calls.invoke(BrowseConversations, request.query, { signal: controller.signal }).then(result => {
       if (!controller.signal.aborted && result.kind === "conversations") setDialogs(result.conversations);
     }, error => { if (!controller.signal.aborted) setLoadError(error instanceof Error ? error.message : i18n.text(messages.failed)); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [calls, connection.id, connection.latest, connection.status, revision, usable]);
+  }, [calls, request]);
   return <>
     <CardHeader page={{ title: connection.name, backLabel: i18n.text(messages.back), onBack: back }}
       status={connection.status === "connected" ? undefined : { tone: statusTone[connection.status], label: connectionStatusText(i18n, connection) }}
       summary={connection.identity ?? undefined} actions={<>
       <StatefulIconButton label={i18n.text(messages.refresh)} busy={loading && !!dialogs} disabled={!usable}
-        onClick={() => { if (!loading) setRevision(revision + 1); }}>
+        onClick={() => { if (!loading) refresh(); }}>
         <RefreshCw />
       </StatefulIconButton>
       {notify({ connectionId: connection.id }, connection.name, i18n.formatMessage(messages.subscribeConnection, { name: connection.name }))}
@@ -219,7 +233,7 @@ const entrance = { duration: 0.22, ease: [0.23, 1, 0.32, 1] } as const;
 
 function ChatCard({ data }: { data: z.infer<typeof ChatView.schema> }) {
   const object = useRendererObject(), calls = useRendererCalls(), i18n = useI18n(), operations = useOperations(), reducedMotion = useReducedMotion();
-  const [items, setItems] = useState<ChatMessage[] | null>(null), [truncated, setTruncated] = useState(false), [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [text, setText] = useState(""), [replyTo, setReplyTo] = useState<MessagingMessage | null>(null);
   // Each successful send asks the timeline to return to the newest message, which it then follows as the reload arrives.
   const [follow, setFollow] = useState(0);
@@ -228,18 +242,22 @@ function ChatCard({ data }: { data: z.infer<typeof ChatView.schema> }) {
   const composer = useRef<HTMLTextAreaElement>(null);
   const status = data.connection?.status ?? "unavailable";
   const usable = !!data.connection?.enabled && status !== "unavailable";
-  // Reload on mount, on each observed event for this conversation, and when the connection becomes usable.
+  const query = useMemo(() => usable ? { resource: object.ref } : null,
+    [object.ref, data.connectionId, data.latest, status === "connected", usable]);
+  const { request, presenting } = useMessagingRead(query);
+  const [page, setPage] = useState<{ request: NonNullable<typeof request>; items: ChatMessage[]; truncated: boolean } | null>(null);
   useEffect(() => {
     setLoadError(null);
-    if (!usable) { setItems(null); setTruncated(false); setReplyTo(null); return; }
+    if (!request) { setPage(null); setReplyTo(null); setExternalJump(null); return; }
     const controller = new AbortController();
-    calls.invoke(ReadChat, null, { object: object.ref, signal: controller.signal }).then(result => {
-      if (!controller.signal.aborted) { setItems(result.messages); setTruncated(result.truncated); }
+    calls.invoke(ReadChat, null, { object: request.query.resource, signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setPage({ request, items: result.messages, truncated: result.truncated });
     }, error => { if (!controller.signal.aborted) setLoadError(error instanceof Error ? error.message : i18n.text(messages.failed)); });
     return () => controller.abort();
-  }, [calls, object.ref.id, data.connectionId, data.latest, status === "connected", usable]);
-  usePendingResourceJump(object.ref, !usable || (items !== null && loadError === null), id => {
-    if (!usable || items === null) {
+  }, [calls, request]);
+  // A retained page can still be read, but cannot establish that a newly referenced message is absent.
+  usePendingResourceJump(object.ref, presenting && (!usable || (page?.request === request && loadError === null)), id => {
+    if (!usable) {
       toast.info(i18n.text(messages.jumpNotFound));
       return;
     }
@@ -259,8 +277,8 @@ function ChatCard({ data }: { data: z.infer<typeof ChatView.schema> }) {
   const reply = (message: MessagingMessage) => { setReplyTo(message); composer.current?.focus(); };
   return <div className={cn("nodrag nopan", shared.fillColumn)}>
     <div className={styles.timelineHost}>
-      {items ? <MessageScrollerProvider autoScroll defaultScrollPosition="end" scrollEdgeThreshold={liveEdgeThreshold}>
-        <ChatTimeline items={items} truncated={truncated} externalJump={externalJump} follow={follow} usable={usable} nameOf={nameOf} onReply={reply} />
+      {page ? <MessageScrollerProvider autoScroll defaultScrollPosition="end" scrollEdgeThreshold={liveEdgeThreshold}>
+        <ChatTimeline items={page.items} truncated={page.truncated} externalJump={externalJump} follow={follow} usable={usable} nameOf={nameOf} onReply={reply} />
       </MessageScrollerProvider>
         : usable && !loadError && <div className={shared.centeredFill}><Spinner aria-hidden="true" /></div>}
     </div>

@@ -9,9 +9,10 @@ import {
 import { toast } from "sonner";
 import { boardMessages as messages } from "../messages/board";
 import { SlidePage } from "../shared/slide-page";
+import { usePresentedObservation } from "../shared/history-observation";
 import { ReadBoardState, type BoardCardData, type BoardFullView, type BoardUpdateArgs } from "./contract";
 import {
-  buildBlocksMap, buildTaskMap, deriveTaskState,
+  buildBlocksMap, buildTaskMap, deriveTaskState, tasksByGroup,
   type BoardGroup, type BoardState, type BoardStatus, type BoardTask, type BoardTaskDerived,
 } from "./model";
 import { GroupsDialog, NewTaskDialog } from "./BoardDialogs";
@@ -187,24 +188,25 @@ function BoardMainPage({
   );
 
   const swimlaneRows = useMemo(() => {
-    if (!retained.swimlanes || state.groups.length === 0) return [];
+    if (!isWide || !retained.swimlanes || state.groups.length === 0) return [];
+    const grouped = tasksByGroup(filteredTasks);
     const lanes: SwimlaneRow[] = [];
     for (const group of state.groups) {
       if (effectiveGroupFilter !== "__all__" && effectiveGroupFilter !== group.id) continue;
       lanes.push({
         id: group.id,
         title: `${group.id} · ${group.title}`,
-        tasks: filteredTasks.filter(task => task.groupId === group.id),
+        tasks: grouped.get(group.id) ?? [],
       });
     }
     if (effectiveGroupFilter === "__all__" || effectiveGroupFilter === "__ungrouped__") {
-      const ungrouped = filteredTasks.filter(task => task.groupId === null);
+      const ungrouped = grouped.get(null) ?? [];
       if (ungrouped.length || effectiveGroupFilter === "__ungrouped__") {
         lanes.push({ id: "__ungrouped__", title: i18n.text(messages.ungrouped), tasks: ungrouped });
       }
     }
     return lanes;
-  }, [retained.swimlanes, state.groups, effectiveGroupFilter, filteredTasks, i18n]);
+  }, [isWide, retained.swimlanes, state.groups, effectiveGroupFilter, filteredTasks, i18n]);
 
   const filterLabels = [
     retained.quickFilter !== "all" ? i18n.text(quickFilterLabels[retained.quickFilter]) : null,
@@ -373,6 +375,7 @@ export function BoardCard({ data }: { data: BoardCardData }) {
   const [opened, setOpened] = useState<{ composer: ComposerMode | null } | null>(null);
   const direction = useRef<1 | -1>(1);
   const loadedRef = useRef(false);
+  const observed = usePresentedObservation(() => data);
 
   const patchRetained = (patch: Partial<RetainedBoardView>) => {
     Object.assign(retainedRef, patch);
@@ -380,6 +383,7 @@ export function BoardCard({ data }: { data: BoardCardData }) {
   };
 
   useEffect(() => {
+    if (!observed) return;
     const controller = new AbortController();
     void calls.invoke(ReadBoardState, {}, { object: object.ref, signal: controller.signal }).then(
       result => {
@@ -396,7 +400,7 @@ export function BoardCard({ data }: { data: BoardCardData }) {
       },
     );
     return () => controller.abort();
-  }, [calls, object.ref, data.latestRecordId, data.counts.total, data.groupCount, data.recipientStamp, data.unavailable, i18n]);
+  }, [calls, object.ref, observed?.latestRecordId, observed?.counts.total, observed?.groupCount, observed?.recipientStamp, observed?.unavailable, i18n]);
 
   const selectTask = (id: string | null, composer: ComposerMode | null = null) => {
     direction.current = id === null ? -1 : 1;

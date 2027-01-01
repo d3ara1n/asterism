@@ -80,6 +80,10 @@ The terminal title bar and body share a status channel. Only a mounted xterm scr
 
 Note cards defer Markdown previews until first presentation and keep the displayed document and scroll container while dormant. The editor continues observing saved changes independently. Timer and Alarm cards mount their editing controls on the first edit and keep them through subsequent flips. Only a presented Timer in a visible document schedules countdown ticks; it recalculates from the deadline on return. Backend scheduling is independent of these views.
 
+Board and Todo cards defer automatic body reads while dormant. Returning to detail uses the current change marker, so panning alone does not reset Todo pagination. Independent task islands follow their own subscriptions. Shared list changes, notification routing and Board history are independent of card presentation.
+
+Conversations and Chat defer automatic reads of observed conversations and messages, not provider activity, delivery, sending or manual refresh. An old message page stays visible during a reload, but a Chat reference waits for the current page before resolving its target. When a connection becomes unavailable or disabled, Chat clears the page and reply target without clearing the draft.
+
 Browser diagnostics belong to the page, not to an image viewer. The page retains Console and Network entries and their error counts even without an open panel. Each active diagnostics panel subscribes to its own ordered channel. A snapshot establishes the retained rows; subsequent events append, evict, replace or clear rows. The panel applies every event but publishes one list per animation frame at most. Request headers and bodies remain separate, on-demand reads. Neither image refresh nor navigation controls subscribe to log traffic.
 
 Each card places handles using its connections and neighboring nodes. Native paths connect the endpoints without routing around unrelated cards. Box selection selects cards and highlights their links. Only explicitly selected edges are deletion targets; the session projection determines when a link leaves the graph.

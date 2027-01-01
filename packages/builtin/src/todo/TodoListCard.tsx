@@ -7,6 +7,7 @@ import { CardHeader, useI18n, useRendererObject } from "@asterism-app/sdk/render
 import { toast } from "sonner";
 import { todoMessages as messages } from "../messages/todo";
 import { SlidePage } from "../shared/slide-page";
+import { usePresentedObservation } from "../shared/history-observation";
 import type { TodoListCardData } from "./contract";
 import type { TodoList, TodoSummary } from "./model";
 import { DeleteListConfirm } from "./DeleteListConfirm";
@@ -94,6 +95,8 @@ export function TodoListCard({ data }: { data: TodoListCardData }) {
   const object = useRendererObject(), i18n = useI18n();
   const retained = object.retained.get("asterism.builtin/todo-view", () => ({ id: null as string | null, filter: "open" as TodoFilterKey }));
   const [selected, setSelected] = useState(retained.id), [filter, setFilter] = useState(retained.filter);
+  // Only automatic refresh follows presentation. Keep list availability, filter actions and pagination live.
+  const latest = usePresentedObservation(() => data.latest);
   /** Focus moves into the details only when the user opens them, not when a retained selection is restored. */
   const [opened, setOpened] = useState(false);
   const direction = useRef<1 | -1>(1);
@@ -102,11 +105,12 @@ export function TodoListCard({ data }: { data: TodoListCardData }) {
     retained.id = id; setSelected(id); setOpened(id !== null);
   };
   if (!data.list) return <EmptyState className={styles.emptyState} icon={<ListX />} label={i18n.text(messages.unavailable)} />;
+  if (latest === null) return null;
   return <div className={cn("nodrag nopan", styles.cardRoot)}>
     <AnimatePresence initial={false} mode="popLayout" custom={direction.current}>
       <SlidePage key={selected ? `task:${selected}` : "list"} direction={direction.current}>
-        {selected ? <TaskDetail id={selected} latest={data.latest} focus={opened} back={() => select(null)} />
-          : <ListPage list={data.list} latest={data.latest} filter={filter} onOpen={select}
+        {selected ? <TaskDetail id={selected} latest={latest} focus={opened} back={() => select(null)} />
+          : <ListPage list={data.list} latest={latest} filter={filter} onOpen={select}
             onFilter={value => { retained.filter = value; setFilter(value); }} />}
       </SlidePage>
     </AnimatePresence>

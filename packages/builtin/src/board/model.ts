@@ -264,11 +264,7 @@ export function buildBlocksMap(tasks: readonly BoardTask[]): Map<string, string[
   return map;
 }
 
-export function deriveTaskState(
-  task: BoardTask,
-  taskMap: ReadonlyMap<string, BoardTask>,
-  blocks: ReadonlyMap<string, readonly string[]>,
-): BoardTaskDerived {
+function taskReadiness(task: BoardTask, taskMap: ReadonlyMap<string, BoardTask>) {
   const terminal = task.status === "done" || task.status === "cancelled";
   const isDependencyBlocked = !terminal && task.blockedBy.some(depId => {
     const dep = taskMap.get(depId);
@@ -276,17 +272,29 @@ export function deriveTaskState(
   });
   const isBlocked = !terminal && (isDependencyBlocked || task.blocker !== null);
   const isReady = task.status === "todo" && !isBlocked;
-  return {
-    isDependencyBlocked,
-    isBlocked,
-    isReady,
-    blocks: [...(blocks.get(task.id) ?? [])],
-  };
+  return { isDependencyBlocked, isBlocked, isReady };
 }
 
-export function computeCounts(tasks: readonly BoardTask[], allTasks: readonly BoardTask[] = tasks): BoardCounts {
-  const taskMap = buildTaskMap(allTasks);
-  const blocks = buildBlocksMap(allTasks);
+export function deriveTaskState(
+  task: BoardTask,
+  taskMap: ReadonlyMap<string, BoardTask>,
+  blocks: ReadonlyMap<string, readonly string[]>,
+): BoardTaskDerived {
+  return { ...taskReadiness(task, taskMap), blocks: [...(blocks.get(task.id) ?? [])] };
+}
+
+/** Preserve task order within each group, including the ungrouped lane. */
+export function tasksByGroup(tasks: readonly BoardTask[]) {
+  const groups = new Map<string | null, BoardTask[]>();
+  for (const task of tasks) {
+    const group = groups.get(task.groupId);
+    if (group) group.push(task);
+    else groups.set(task.groupId, [task]);
+  }
+  return groups;
+}
+
+export function computeCounts(tasks: readonly BoardTask[], taskMap: ReadonlyMap<string, BoardTask> = buildTaskMap(tasks)): BoardCounts {
   const counts: BoardCounts = {
     total: tasks.length,
     todo: 0,
@@ -300,24 +308,24 @@ export function computeCounts(tasks: readonly BoardTask[], allTasks: readonly Bo
   };
   for (const task of tasks) {
     counts[task.status]++;
-    const derived = deriveTaskState(task, taskMap, blocks);
+    const derived = taskReadiness(task, taskMap);
     if (task.status === "todo") {
       if (derived.isReady) counts.ready++;
       else counts.waiting++;
     }
-    if (derived.isBlocked && task.status !== "done" && task.status !== "cancelled") {
-      counts.blocked++;
-    }
+    if (derived.isBlocked) counts.blocked++;
   }
   return counts;
 }
 
-export function summarizeGroups(state: BoardState): BoardGroupSummary[] {
+export function summarizeGroups(state: BoardState, taskMap: ReadonlyMap<string, BoardTask> = buildTaskMap(state.tasks)): BoardGroupSummary[] {
+  // Group membership scopes the counts, not the dependencies that determine readiness.
+  const groups = tasksByGroup(state.tasks);
   return state.groups.map(group => ({
     id: group.id,
     title: group.title,
     description: group.description,
-    counts: computeCounts(state.tasks.filter(task => task.groupId === group.id), state.tasks),
+    counts: computeCounts(groups.get(group.id) ?? [], taskMap),
   }));
 }
 

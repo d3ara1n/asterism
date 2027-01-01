@@ -73,15 +73,15 @@ function lastSnapshot(records: readonly DecodedBoardChange[]): { index: number; 
 
 /**
  * Reconstruct a Board's state at the snapshot's timeline cursor from timeline-scoped BoardChanged records.
- * Returns null if any BoardChanged record on the active path cannot be decoded.
+ * Returns null if a change needed after the last usable snapshot cannot be decoded.
  */
 export function foldBoardState(baseGoal: string | null, snapshot: SessionSnapshot, boardId: string): FoldedBoard | null {
-  const index = snapshot.records.index({ scope: "timeline", source: boardId, contracts: [BoardChanged.id] });
-  if (!index.length) {
+  const tip = snapshot.records.lastInfo({ scope: "timeline", source: boardId, contracts: [BoardChanged.id] });
+  if (!tip) {
     return { state: emptyBoardState(baseGoal), deltaChain: 0, latestRecordId: null };
   }
 
-  const tipId = index.at(-1)!.id;
+  const tipId = tip.id;
   const cacheKey = `${snapshot.id}:${boardId}`;
   const cached = foldedCache.get(cacheKey);
   if (cached !== undefined && cached.tipId === tipId && cached.baseGoal === baseGoal) {
@@ -98,16 +98,14 @@ export function foldBoardState(baseGoal: string | null, snapshot: SessionSnapsho
   if (tailAnchor) {
     return remember(cacheKey, { tipId, baseGoal, folded: replay(tail, tailAnchor.index + 1, tailAnchor.state, tipId) });
   }
-  if (tail.length === index.length) {
+  if (tail.length < windowLimit) {
     return remember(cacheKey, { tipId, baseGoal, folded: replay(tail, 0, emptyBoardState(baseGoal), tipId) });
   }
 
-  const all = snapshot.records.query(BoardChanged, { scope: "timeline", source: boardId });
-  const anchor = lastSnapshot(all);
-  if (anchor) {
-    return remember(cacheKey, { tipId, baseGoal, folded: replay(all, anchor.index + 1, anchor.state, tipId) });
-  }
-  return remember(cacheKey, { tipId, baseGoal, folded: replay(all, 0, emptyBoardState(baseGoal), tipId) });
+  const prefix = snapshot.records.query(BoardChanged, { scope: "timeline", source: boardId, before: tail[0]!.record.id });
+  const anchor = lastSnapshot(prefix);
+  return remember(cacheKey, { tipId, baseGoal,
+    folded: replay([...prefix, ...tail], anchor ? anchor.index + 1 : 0, anchor?.state ?? emptyBoardState(baseGoal), tipId) });
 }
 
 function eventHeadline(item: BoardNotificationItem): string {
