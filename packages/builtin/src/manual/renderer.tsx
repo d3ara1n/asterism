@@ -11,29 +11,29 @@ import { prepareCodeView } from "@asterism-app/sdk/ui";
 import { textReadViews } from "../text-view";
 import { listViews } from "../filesystem/list-view";
 import { findViews, grepViews } from "../filesystem/search-view";
-import { FileTreeBody, FileTreeActions, FileTreeChanges } from "../filesystem/FileTree";
+import { deferTreeView, FileTreeBody, FileTreeActions, FileTreeChanges } from "../filesystem/FileTree";
 import { useTreeStore } from "../filesystem/tree-store";
 import { fileOpener } from "../filesystem/open-file";
 
 const ManualFile = lazy(() => import("./ManualFile"));
-const useManualTree = () => useTreeStore("asterism.builtin/manual-tree", (calls, ref) => ({
+const useManualTree = (part: "header" | "body") => useTreeStore("asterism.builtin/manual-tree", part, (calls, ref) => ({
   children: (path, signal) => calls.invoke(ManualChildren, { path }, { object: ref, signal }),
 }));
 
 function ManualBody() {
-  const { store, state } = useManualTree();
+  const { store, state } = useManualTree("body");
   return <FileTreeBody store={store} state={state} />;
 }
 
 function ManualHeader() {
-  const { store, state } = useManualTree();
+  const { store, state } = useManualTree("header");
   return <CardHeader summary={state.changes ? <FileTreeChanges state={state} /> : undefined} actions={<FileTreeActions store={store} state={state} />} />;
 }
 
 export default {
   prepare: prepareCodeView,
   resources: [{ kind: Manual.kind, label: messages.title, icon: <BookOpen size={16} />, card: appearance, referenceTargets: fileReferenceProvider(SearchManualReferences), open: fileOpener(ManualFile) }],
-  cards: [cardRenderer(ManualView, { ...appearance, Body: ManualBody, Header: ManualHeader })],
+  cards: [cardRenderer(ManualView, { ...appearance, Body: deferTreeView(ManualBody), Header: deferTreeView(ManualHeader) })],
   creations: [creationEntry(CreateManual, {
     id: "asterism.builtin/manual.open", label: messages.title, icon: <BookOpen size={16} />,
     group: "resources", triggers: { menu: { initialInput: {} } },

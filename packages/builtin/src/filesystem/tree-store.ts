@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useIsPresent } from "motion/react";
 import { FileTree, type FileTreeDirectoryHandle, type FileTreeLabelsOption, type FileTreeRenameEvent } from "@pierre/trees";
-import { useRendererCalls, useRendererObject, type RendererObjectContext } from "@asterism-app/sdk/renderer";
+import { useCardPresentationActive, useRendererCalls, useRendererObject, type RendererObjectContext } from "@asterism-app/sdk/renderer";
 import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
 import { failureDisplay } from "@asterism-app/sdk/ui";
 import type { DirectoryWatchEvent, GitSummary } from "./contract.ts";
@@ -24,8 +24,6 @@ export interface TreeSource {
 }
 
 export interface TreeState {
-  /** The first root read is in progress. */
-  loading: boolean;
   mode: "files" | "changes";
   changeView: ChangeViewMode;
   changeFilter: ChangeFilterMode;
@@ -86,6 +84,7 @@ export class TreeStore {
   readonly canSearch: boolean;
   private readonly gitRefreshListeners = new Set<() => void>();
   private users = 0;
+  private presentations = 0;
   private disposed = false;
   private renaming = false;
   private renameErrorHandler: ((error: UiText) => void) | undefined;
@@ -93,13 +92,16 @@ export class TreeStore {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
   private searchController: AbortController | null = null;
-  private invalidated = new Set<string>();
-  /** null queues a full listing read, independent of addressed watcher invalidations. */
+  /** A first read or watch gap requires all listings; otherwise retain only affected tree keys. */
+  private invalidated: Set<string> | null = null;
+  private searchDue = false;
+  private gitTreeDue = false;
+  /** Explicit reads survive a change of presentation. null queues a full listing read. */
   private queuedListings: Set<string> | null = new Set();
   private state: TreeState = {
     mode: "files", changeView: "list", changeFilter: "all", stagedCount: 0, unstagedCount: 0,
     query: "", git: undefined, gitRefreshing: false, gitFailure: null, changes: null,
-    loading: true, refreshing: false, error: null, failure: null, watchFailure: null,
+    refreshing: false, error: null, failure: null, watchFailure: null,
     empty: false, noMatches: false, changeNoMatches: false,
     searchResults: null, searchLoading: false, searchLimited: false, searchError: null,
     hasExpanded: false,
@@ -145,12 +147,16 @@ export class TreeStore {
   }
 
   private remapCachedPaths(from: string, to: string) {
+    const move = (path: string) => remapTreePath(path, from, to);
+    const remap = (paths: Set<string>) => new Set([...paths].map(move));
     this.children = renameTreeChildren(this.children, from, to);
-    this.expanded = new Set([...this.expanded].map(path => remapTreePath(path, from, to)));
-    this.rendered = new Set([...this.rendered].map(path => remapTreePath(path, from, to)));
-    this.pending = new Set([...this.pending].map(path => remapTreePath(path, from, to)));
-    this.failed = new Set([...this.failed].map(path => remapTreePath(path, from, to)));
-    this.visible = this.visible.map(path => remapTreePath(path, from, to));
+    this.expanded = remap(this.expanded);
+    this.rendered = remap(this.rendered);
+    this.pending = remap(this.pending);
+    this.failed = remap(this.failed);
+    this.visible = this.visible.map(move);
+    if (this.invalidated) this.invalidated = remap(this.invalidated);
+    if (this.queuedListings) this.queuedListings = remap(this.queuedListings);
   }
 
   private async commitRename({ sourcePath, destinationPath, isFolder }: FileTreeRenameEvent) {
@@ -161,6 +167,13 @@ export class TreeStore {
     const slash = destinationPath.lastIndexOf("/");
     const nextName = slash < 0 ? destinationPath : destinationPath.slice(slash + 1);
     const parent = parentOf(from);
+    // A listing already being read under the old name cannot refresh the renamed subtree.
+    const reconcile = new Set([parent]);
+    if (isFolder && this.state.refreshing) {
+      for (const path of this.children.keys()) {
+        if (path.startsWith(from)) reconcile.add(remapTreePath(path, from, to));
+      }
+    }
     // FileTreeController calls onRename right before its own optimistic model.move(from, to); mirror the move in cached state now.
     this.remapCachedPaths(from, to);
     this.renaming = true;
@@ -169,7 +182,7 @@ export class TreeStore {
       await source.rename(sourcePath, nextName, signal);
       if (signal.aborted) return;
       this.watch?.refresh();
-      void this.refreshFiles(new Set([parent]));
+      void this.refreshFiles(reconcile);
     } catch (error) {
       if (signal.aborted) return;
       this.applying = true;
@@ -230,7 +243,7 @@ export class TreeStore {
     this.observe();
   }
 
-  /** The header, body and diff share a view channel. Only snapshots survive the last consumer. */
+  /** The title and body share a watch, independent of whether listings are currently presented. */
   acquire(source: TreeSource | undefined = this.source) {
     if (this.disposed || !source) return () => {};
     this.source = source;
@@ -239,10 +252,6 @@ export class TreeStore {
       this.controller = new AbortController();
       const { signal } = this.controller;
       this.watch = source.watch?.(event => { if (!signal.aborted) this.receive(event); });
-      void this.refreshFiles();
-      if (this.canSearch && this.state.mode === "files" && this.state.query.trim()) {
-        this.scheduleSearch(this.state.query, false);
-      }
     }
     return () => {
       if (--this.users > 0) return;
@@ -251,19 +260,40 @@ export class TreeStore {
     };
   }
 
+  /** Only presented bodies consume automatic listing and path-search invalidations. */
+  present() {
+    if (++this.presentations === 1) {
+      this.syncGitTree();
+      this.syncFiles();
+      if (this.state.mode === "files" && this.expanded.size && !this.state.refreshing) this.observe();
+    }
+    return () => {
+      if (--this.presentations > 0) return;
+      clearTimeout(this.timer);
+      this.timer = undefined;
+      if (this.searchTimer !== undefined) {
+        clearTimeout(this.searchTimer);
+        this.searchTimer = undefined;
+        this.searchDue = true;
+      }
+    };
+  }
+
   private receive(event: DirectoryWatchEvent) {
     switch (event.type) {
       case "filesChanged":
+        if (this.state.mode !== "files") return;
         this.requestListings(event.parents);
-        if (this.canSearch && this.state.mode === "files" && this.state.query.trim()) {
-          this.scheduleSearch(this.state.query, false);
-        }
+        if (this.canSearch && this.state.query.trim()) this.searchDue = true;
+        this.syncFiles();
         return;
       case "watchReady":
         if (this.state.watchFailure) {
           this.setState({ watchFailure: null });
           // Cover changes during the gap before the recovered subscriptions were installed.
-          void this.refreshFiles();
+          this.invalidated = null;
+          if (this.canSearch && this.state.query.trim()) this.searchDue = true;
+          this.syncFiles();
         }
         return;
       case "watchError": this.setState({ watchFailure: messages.directoryWatchFailed }); return;
@@ -272,15 +302,12 @@ export class TreeStore {
       case "gitStatus": {
         const summary = event.summary;
         const files = summary?.files ?? [];
-        if (!sameChanges(this.state.git?.files ?? [], files)) {
-          this.changeTree?.update(files, this.state.changeFilter);
-          this.model.setGitStatus(files);
-        }
+        this.gitTreeDue ||= !sameChanges(this.state.git?.files ?? [], files);
         const stagedCount = files.filter(file => file.staged != null).length;
         const unstagedCount = files.filter(file => file.unstaged != null).length;
         const changes = summary && (summary.added > 0 || summary.removed > 0) ? { added: summary.added, removed: summary.removed } : null;
         this.setState({ git: summary, stagedCount, unstagedCount, gitRefreshing: false, gitFailure: null, changes });
-        this.updateChangeFilter();
+        this.syncGitTree();
         break;
       }
     }
@@ -288,18 +315,46 @@ export class TreeStore {
     for (const listener of this.gitRefreshListeners) listener();
   }
 
+  private syncGitTree() {
+    if (!this.gitTreeDue || !this.presentations) return;
+    this.gitTreeDue = false;
+    const files = this.state.git?.files ?? [];
+    this.changeTree?.update(files, this.state.changeFilter);
+    this.model.setGitStatus(files);
+    this.updateChangeFilter();
+  }
+
+  private tracks(path: string) {
+    return !path || this.children.has(path) || this.pending.has(path) || this.failed.has(path);
+  }
+
   private requestListings(parents: readonly string[]) {
-    if (this.state.mode === "changes") return;
-    for (const parent of parents) this.invalidated.add(parent);
-    if (this.timer === undefined) this.timer = setTimeout(() => {
-      this.timer = undefined;
-      const paths = this.invalidated;
-      this.invalidated = new Set();
-      void this.refreshFiles(paths);
-    }, 1000);
+    if (!this.invalidated) return;
+    for (const parent of parents) {
+      // Watch parents are relative paths; tree directory keys have a trailing slash except at root.
+      const path = parent ? `${parent}/` : "";
+      if (this.tracks(path)) this.invalidated.add(path);
+    }
+    if (this.presentations && this.invalidated.size && this.timer === undefined) {
+      this.timer = setTimeout(() => {
+        this.timer = undefined;
+        this.syncFiles();
+      }, 1000);
+    }
+  }
+
+  private syncFiles() {
+    if (!this.presentations || this.state.mode !== "files") return;
+    if (this.searchDue) this.scheduleSearch(this.state.query, false);
+    // A running read can finish after the card goes dormant. Keep automatic work out of the explicit queue.
+    if (this.state.refreshing || this.timer !== undefined || this.invalidated?.size === 0) return;
+    const paths = this.invalidated;
+    this.invalidated = new Set();
+    void this.refreshFiles(paths ?? undefined);
   }
 
   private cancelSearch() {
+    this.searchDue = false;
     clearTimeout(this.searchTimer);
     this.searchTimer = undefined;
     this.searchController?.abort();
@@ -368,7 +423,8 @@ export class TreeStore {
     this.source = undefined;
     clearTimeout(this.timer);
     this.timer = undefined;
-    this.invalidated.clear();
+    this.invalidated = null;
+    this.searchDue = this.canSearch && !!this.state.query.trim();
     this.queuedListings = new Set();
     this.children.clear();
     this.pending.clear();
@@ -380,7 +436,7 @@ export class TreeStore {
       this.model.setGitStatus(this.state.git?.files ?? []);
     } finally { this.applying = false; }
     this.visible = [];
-    this.setState({ loading: true, refreshing: false, gitRefreshing: false, gitFailure: null, error: null, failure: null,
+    this.setState({ refreshing: false, gitRefreshing: false, gitFailure: null, error: null, failure: null,
       watchFailure: null, empty: false, noMatches: false, searchLoading: false, searchError: null });
   }
 
@@ -407,12 +463,13 @@ export class TreeStore {
   private async refreshFiles(parents?: ReadonlySet<string>) {
     const source = this.source;
     if (!this.controller || !source) return;
+    if (!parents) this.invalidated = new Set();
     if (this.state.refreshing) {
       if (!parents) this.queuedListings = null;
       else if (this.queuedListings) for (const path of parents) this.queuedListings.add(path);
       return;
     }
-    const paths = parents ? [...parents].filter(path => !path || this.children.has(path) || this.pending.has(path) || this.failed.has(path))
+    const paths = parents ? [...parents].filter(path => this.tracks(path))
       : [...new Set(["", ...this.children.keys(), ...this.pending, ...this.failed])];
     if (!paths.length) return;
     paths.sort((a, b) => depth(a) - depth(b));
@@ -442,12 +499,13 @@ export class TreeStore {
     for (const path of failed) if (!listedIn(next, path)) failed.delete(path);
     this.children = next;
     this.failed = failed;
-    this.setState({ loading: false, refreshing: false, error, failure: failed.size ? failure : null });
+    this.setState({ refreshing: false, error, failure: failed.size ? failure : null });
     this.sync();
     const queued = this.queuedListings;
     this.queuedListings = new Set();
     if (queued === null) void this.refreshFiles();
     else if (queued.size) void this.refreshFiles(queued);
+    else this.syncFiles();
   }
 
   private updateChangeFilter() {
@@ -526,7 +584,7 @@ export class TreeStore {
     if ((this.expanded.size > 0) !== prevHasExpanded) {
       this.setState({ hasExpanded: this.expanded.size > 0 });
     }
-    if (this.state.mode === "files") {
+    if (this.presentations && this.state.mode === "files") {
       for (const path of this.rendered) {
         if (this.expanded.has(path) && !this.children.has(path) && !this.pending.has(path) && !this.failed.has(path)) void this.load(path);
       }
@@ -556,13 +614,17 @@ export class TreeStore {
 const disposeTreeStore = (store: TreeStore) => store.dispose();
 
 /** Retained UI intent survives session switches; effects own active reads and native subscriptions. */
-export function useTreeStore(key: string, createSource: (calls: Calls, ref: ResourceRef, object: RendererObjectContext) => TreeSource) {
+export function useTreeStore(key: string, part: "header" | "body",
+  createSource: (calls: Calls, ref: ResourceRef, object: RendererObjectContext) => TreeSource) {
   const object = useRendererObject();
   const calls = useRendererCalls();
   const store = object.retained.get(key, () => new TreeStore(createSource(calls, object.ref, object)), disposeTreeStore);
   const present = useIsPresent();
   useEffect(() => present ? store.acquire(createSource(calls, object.ref, object)) : undefined,
     [present, store, calls, object.ref.sessionId, object.ref.id, object.ref.kind, object.openChannel]);
+  const presenting = useCardPresentationActive();
+  const needsTree = present && presenting && part === "body";
+  useEffect(() => needsTree ? store.present() : undefined, [needsTree, store]);
   const state = useSyncExternalStore(store.subscribe, store.getState);
   return { store, state };
 }

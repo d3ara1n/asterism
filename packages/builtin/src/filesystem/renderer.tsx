@@ -19,7 +19,7 @@ import { DirectoryInput } from "./creation";
 import { execToolRenderer } from "./exec-view";
 import { useTreeStore } from "./tree-store";
 import { subscribeDirectoryWatch } from "./directory-watch-hub";
-import { FileTreeBody, FileTreeActions, FileTreeChanges } from "./FileTree";
+import { deferTreeView, FileTreeBody, FileTreeActions, FileTreeChanges } from "./FileTree";
 import { searchToolRenderers } from "./search-view";
 import { listViews } from "./list-view";
 import { inspectPathRenderer } from "./inspection-view";
@@ -76,7 +76,7 @@ function CopyHeader(props: TransferProps) {
 const moveViews = { input: { headerRenderer: MoveHeader }, execution: { headerRenderer: MoveHeader }, result: { headerRenderer: MoveHeader } };
 const copyViews = { input: { headerRenderer: CopyHeader }, execution: { headerRenderer: CopyHeader }, result: { headerRenderer: CopyHeader } };
 
-const useDirectoryTree = () => useTreeStore("asterism.builtin/directory-tree", (calls, ref, object) => ({
+const useDirectoryTree = (part: "header" | "body") => useTreeStore("asterism.builtin/directory-tree", part, (calls, ref, object) => ({
   children: (path, signal) => calls.invoke(DirectoryChildren, { path }, { object: ref, signal }),
   watch: receive => subscribeDirectoryWatch(ref, () => object.openChannel(DirectoryWatch), receive),
   rename: (path, name, signal) => calls.invoke(RenameDirectoryEntry, { path, name }, { object: ref, signal }),
@@ -84,7 +84,7 @@ const useDirectoryTree = () => useTreeStore("asterism.builtin/directory-tree", (
 }));
 
 function DirectoryTreeHeader() {
-  const { store, state } = useDirectoryTree();
+  const { store, state } = useDirectoryTree("header");
   const { ref } = useRendererObject();
   return <CardHeader summary={state.changes ? <FileTreeChanges state={state} /> : undefined} actions={<>
     <FileTreeActions store={store} state={state} />
@@ -93,7 +93,7 @@ function DirectoryTreeHeader() {
 }
 
 function DirectoryTreeBody({ data }: { data: { path: string } }) {
-  const { store, state } = useDirectoryTree();
+  const { store, state } = useDirectoryTree("body");
   return <FileTreeBody store={store} state={state} rowMenu directoryPath={data.path} />;
 }
 
@@ -108,8 +108,8 @@ export default {
   }],
   cards: [cardRenderer(DirectoryView, {
     ...appearance,
-    Body: DirectoryTreeBody,
-    Header: DirectoryTreeHeader,
+    Body: deferTreeView(DirectoryTreeBody),
+    Header: deferTreeView(DirectoryTreeHeader),
   })],
   tools: [
     inspectPathRenderer,

@@ -1,5 +1,5 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { setReferenceDrag, useI18n, useRendererCalls, useRendererResourceNavigation, useRendererObject, useRendererIsland } from "@asterism-app/sdk/renderer";
+import { useEffect, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
+import { setReferenceDrag, useCardPresentationActive, useI18n, useRendererCalls, useRendererResourceNavigation, useRendererObject, useRendererIsland } from "@asterism-app/sdk/renderer";
 import { FileTree } from "@pierre/trees/react";
 import { CircleCheck, FilePlus2, FolderMinus, FolderPlus, GitBranch, GitCompare, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -23,6 +23,16 @@ import type { DirectoryDiffScope } from "./diff-hunks";
 import shared from "../shared/shared.module.css";
 import styles from "./filesystem.module.css";
 import gitStyles from "./git.module.css";
+
+/** Defer the store, header actions and tree UI together. Keep mounted controls and drafts across pans. */
+export function deferTreeView<P extends object>(View: ComponentType<P>) {
+  return function TreeView(props: P) {
+    const presenting = useCardPresentationActive();
+    const [started, setStarted] = useState(presenting);
+    if (presenting && !started) setStarted(true);
+    return presenting || started ? <View {...props} /> : null;
+  };
+}
 
 /** Compact passive Git branch + optional linked-worktree indicator (kept exported for non-interactive contexts). */
 export function GitBranchBadge({ git }: { git: Pick<GitSummary, "branch" | "head" | "linkedWorktree"> }) {
@@ -52,7 +62,7 @@ export function FileTreeChanges({ state }: { state: TreeState }) {
 /** Header actions: collapse expanded folders and refresh loaded directories. */
 export function FileTreeActions({ store, state }: { store: TreeStore; state: TreeState }) {
   const i18n = useI18n();
-  const busy = state.loading || state.refreshing || state.gitRefreshing;
+  const busy = state.refreshing || state.gitRefreshing;
   return <>
     {state.mode === "files" && state.hasExpanded && <IconButton label={i18n.text(filesystemMessages.collapseAll)}
       onClick={() => store.collapseAll()}>
