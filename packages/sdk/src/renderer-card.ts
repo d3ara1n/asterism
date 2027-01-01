@@ -28,6 +28,17 @@ export function useRendererCard(): RendererCard {
   return card;
 }
 
+const CardPresentation = createContext(true);
+export const RendererCardPresentationProvider = CardPresentation.Provider;
+
+/** Whether the host needs live detail presentation. Canvas cards can become active before
+ * entering the viewport. Overview and distant cards stay mounted but can defer visual work
+ * until active again. Other surfaces default to active. This does not describe resource
+ * execution, focus, document visibility or intersection of a particular element. */
+export function useCardPresentationActive(): boolean {
+  return useContext(CardPresentation);
+}
+
 export type CardStatusTone = "success" | "warning" | "error" | "progress" | "neutral";
 
 /**
