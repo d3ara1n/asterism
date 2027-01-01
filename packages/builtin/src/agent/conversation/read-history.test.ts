@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { RecordQuery, SessionRecord, ToolOutcome } from "@asterism-app/sdk/contracts";
-import type { RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
+import type { SessionRecord, ToolOutcome } from "@asterism-app/sdk/contracts";
 import { ContextCheckpoint, ToolExecution } from "@asterism-app/builtin-api/contracts";
-import { sessionSnapshot } from "@asterism-app/runtime/plugins/records";
-import { nodeView } from "@asterism-app/runtime/session/view";
+import { historyFixture as fixture } from "../../shared/history-fixture";
 import { agentSource, call, event, message, node, text } from "@asterism-app/runtime/session/test-nodes";
 import { ConversationHistoryWindow } from "./history-window";
 import { observeHistory } from "./history-observation";
@@ -13,16 +11,6 @@ import { UpdateStepsResult } from "../steps/contract";
 
 const completion = { finishReason: "stop", rawFinishReason: null, providerResponseId: null,
   usage: { input: 100, output: 10, total: 110, cacheRead: 50, cacheWrite: null, reasoning: null } };
-function fixture(nodes: ReturnType<typeof node>[]) {
-  const snapshot = sessionSnapshot(nodeView("s", "", nodes, nodes.at(-1)?.id ?? null));
-  const reads: string[] = [];
-  const remote = { ...snapshot, records: { ...snapshot.records, async all(query: RecordQuery) {
-    const records = snapshot.records.all(query);
-    reads.push(...records.map(record => record.id));
-    return records;
-  } } } as unknown as RendererSessionSnapshot;
-  return { remote, reads };
-}
 
 describe("Agent history dependencies", () => {
   it("reuses all three reads across another Agent's reply, but includes a later feedback anchor on that reply", async () => {

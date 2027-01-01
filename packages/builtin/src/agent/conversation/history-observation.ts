@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useCallback } from "react";
 import type { RecordInfo } from "@asterism-app/sdk/contracts";
-import { useCardPresentationActive, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
+import type { RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { AgentInputMessage, ContextCheckpoint, ContextPruning, executionRecordIds } from "@asterism-app/builtin-api/contracts";
+import { observeRecords, usePresentedObservation, type HistoryObservation } from "../../shared/history-observation.ts";
 import type { ConversationFeedback } from "../feedback.ts";
 import { conversationRecordIds } from "./history-window.ts";
 
@@ -42,12 +43,10 @@ function contributes(record: RecordInfo, read: HistoryRead, group: string | null
   return read === "conversation" || contract === AgentInputMessage.id || executionRecordIds.includes(contract);
 }
 
-type Observation = { snapshot: RendererSessionSnapshot; key: string };
-
 /** A record fixes its ancestry. Only pending results can change inside that prefix.
  * Feedback can also require positions beyond the last record written by this Agent. */
-export function observeHistory(previous: Observation | null, snapshot: RendererSessionSnapshot | null, source: string,
-  read: HistoryRead, group: string | null = null, feedback: readonly ConversationFeedback[] = []): Observation | null {
+export function observeHistory(previous: HistoryObservation | null, snapshot: RendererSessionSnapshot | null, source: string,
+  read: HistoryRead, group: string | null = null, feedback: readonly ConversationFeedback[] = []): HistoryObservation | null {
   if (!snapshot) return null;
   const { bySource, positions } = timelineIndex(snapshot);
   let last: RecordInfo | undefined;
@@ -64,21 +63,13 @@ export function observeHistory(previous: Observation | null, snapshot: RendererS
       if (anchor && (!last || anchor.sequence > last.sequence)) last = anchor;
     }
   }
-  const key = JSON.stringify([snapshot.id, source, read, group, last?.id, pending]);
-  const tip = previous?.snapshot.position.nodeId;
-  if (previous?.key === key && (tip == null || positions.has(tip))) return previous;
-  return { snapshot, key };
+  return observeRecords(previous, snapshot, JSON.stringify([source, read, group, last?.id, pending]));
 }
 
 /** The fixed read handle lives only with the mounted reader, not with retained window state. */
 export function useHistoryObservation(snapshot: RendererSessionSnapshot | null, source: string,
   read: HistoryRead, group: string | null = null, feedback?: readonly ConversationFeedback[]) {
-  const presenting = useCardPresentationActive();
-  const [previous, setPrevious] = useState<Observation | null>(null);
-  // Keep an existing reading window mounted. A card that starts dormant has no read
-  // until it approaches the viewport; on return, compare directly with the current path.
-  const observation = useMemo(() => presenting ? observeHistory(previous, snapshot, source, read, group, feedback) : previous,
-    [presenting, previous, snapshot, source, read, group, feedback]);
-  if (previous !== observation) setPrevious(observation);
+  const observation = usePresentedObservation<HistoryObservation>(useCallback(previous =>
+    observeHistory(previous, snapshot, source, read, group, feedback), [snapshot, source, read, group, feedback]));
   return observation?.snapshot ?? null;
 }

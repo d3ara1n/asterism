@@ -74,7 +74,7 @@ The canvas derives detail activity from the active page, zoom and transformed ca
 
 Below the detail zoom threshold, a card shows its kind icon and title over the inert, still-mounted surface. Only the fixed body skips rendering after the fade. The title bar remains measurable for folded cards, and handles stay outside the skipped region. The overlay compensates for viewport scale inside the card bounds, so fitting labels never moves cards or link endpoints. Double-clicking an overview card or navigating to a single card's expanded content prioritizes detail zoom over fitting an oversized card in full. Framing the graph or a selection still fits the entire target.
 
-Inactive Agent conversations keep their reading window and displayed live tail. They defer new history observations and resume from the current path and live blocks, not a queue of intermediate views. Browser viewers require both active presentation and an intersecting stage in a visible document.
+Agent, Room and Reactor cards defer new history observations while inactive. A mounted reader keeps its last observation and resumes from the current path rather than replaying intermediate views. Agent conversations also keep their displayed live tail. These presentation decisions do not suspend execution, message delivery or the card's independent status projection. Browser viewers require both active presentation and an intersecting stage in a visible document.
 
 The terminal title bar and body share a status channel. Only a mounted xterm screen owns a [screen subscription](resource-tools.md#terminal-transport). First presentation creates the screen; subsequent pans and overview transitions retain its parser and local scroll position. Folding removes the screen and its subscription while the title bar continues to follow shell state.
 
@@ -180,7 +180,13 @@ Messages use structured sender data to distinguish user input, incoming Agent me
 
 Agent conversations and Rooms share a bidirectional windowed record reader. Approaching an edge loads adjacent records; above the high watermark, distant chunks evict from one side toward the low watermark while protecting the visible range and neighboring chunks. Locating a turn or Room message reference outside the window loads the target neighborhood directly on the active branch. Rooms also virtualize their resident rows.
 
-Mounted Agent readers share a timeline metadata index but select their observations independently. The conversation follows its own group and any positions needed for feedback. Steps follows ungrouped inputs and execution records. The context meter follows executions and pruning across groups and ungrouped checkpoints. An unrelated append can reuse the previous read: the last relevant record fixes its ancestry, and pending record IDs distinguish completions within that prefix. Leaving the observed path requires a fresh read. Only mounted readers hold these snapshots; the retained reading window stores no session handles.
+An unrelated append can reuse a previous read: the last relevant record fixes its ancestry, and pending record IDs distinguish completions within that prefix. Leaving the observed path requires a fresh read. Only mounted readers hold these snapshots; the retained reading window stores no session handles.
+
+Mounted Agent readers share a timeline metadata index but select their observations independently. The conversation follows its own group and any positions needed for feedback. Steps follows ungrouped inputs and execution records. The context meter follows executions and pruning across groups and ungrouped checkpoints.
+
+Room messages are immutable, so the last message on the selected path identifies the message history independently of topic and membership changes. Pagination and reference jumps can still move the window within that history. A pending jump waits for active presentation and the current read before resolving its target.
+
+The Reactor list observes grouped inputs, executions, tool operations and run endings across the resource. Details scope this selection to one run. Readers check outstanding tool IDs for in-place completions even when another run owns the latest record. Mounted previews read only their selected bodies; only the list groups runs by local calendar day.
 
 The Agent conversation uses the record window as its only scrolling window. All unfolded items in it participate in normal document flow. Moving an item outside the viewport does not unmount its Markdown, previews, or interactive widgets. Text selection and browser find cover mounted content. Eviction and folding can unmount items; retained item choices survive independently of component-local state.
 

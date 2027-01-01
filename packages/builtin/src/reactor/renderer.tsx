@@ -1,16 +1,17 @@
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Zap, Square, Wrench, Link2, User } from "lucide-react";
 import { toast } from "sonner";
 import { withValues, type ModelLiveBlock } from "@asterism-app/sdk/contracts";
 import { CancelRun, CreateReactor, Reactor, type AgentMessageSender } from "@asterism-app/builtin-api/contracts";
-import { CardHeader, cardRenderer, creationEntry, recordRenderer, useI18n, useRendererModels, useRendererObject,
+import { CardHeader, cardRenderer, creationEntry, recordRenderer, useCardPresentationActive, useI18n, useRendererModels, useRendererObject,
   useRendererResources, useRendererTools, useSessionRead, type RendererModule, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount, Button, cn, commonMessages, EmptyState, IconButton, ListRow,
   NumberFlow, PanelList, Popover, PopoverContent, PopoverDescription, PopoverTrigger, Skeleton, StatusBadge,
   useVisibleClock, type PanelListEntry } from "@asterism-app/sdk/ui";
 import { SkillReferences } from "../skills/references";
 import { agentCard } from "../shared/card-appearance";
+import { observeRecords, usePresentedObservation, type HistoryObservation } from "../shared/history-observation";
 import { SlidePage } from "../shared/slide-page";
 import { RunTimeline } from "../agent/conversation/Conversation";
 import { MessageTimestamp } from "../agent/conversation/MessageTimestamp";
@@ -24,7 +25,7 @@ import { reactorMessages as messages } from "../messages/reactor";
 import { subagentMessages } from "../messages/subagents";
 import { ReactorInput, SettingsAction } from "./configuration";
 import { ReactorView, RunEnded, type ReactorCardData } from "./contract";
-import { blockKey, daysBefore, indexRuns, recentTools, runSummary, summarySelection, type RunIndex, type ToolUse } from "./history";
+import { blockKey, daysBefore, observeRuns, recentTools, runSummary, summarySelection, type RunIndex, type RunObservation, type ToolUse } from "./history";
 import shared from "../shared/shared.module.css";
 import styles from "./reactor.module.css";
 
@@ -37,15 +38,11 @@ const visibleTools = 3;
  * Read preview bodies only for mounted rows. The list itself needs only the session index.
  * The read follows the run's own records, so appends elsewhere in the session do not reread a settled run.
  */
-function useSummary(run: RunIndex, live?: Live) {
-  const object = useRendererObject();
-  const { ids, key } = summarySelection(run);
-  const observation = useMemo(() => ({
-    snapshot: object.session.snapshot(),
-    read: async (snapshot: RendererSessionSnapshot, signal: AbortSignal) =>
-      runSummary(await snapshot.records.all({ scope: "timeline", ids }, { signal })),
-  }), [key]);
-  const read = useSessionRead(observation.snapshot, observation.read, { key: run.id, keepPrevious: true });
+function useSummary(snapshot: RendererSessionSnapshot, run: RunIndex, live?: Live) {
+  const { ids, key } = useMemo(() => summarySelection(run), [run]);
+  const observation = usePresentedObservation<HistoryObservation>(useCallback(previous => observeRecords(previous, snapshot, key), [snapshot, key]));
+  const read = useSessionRead(observation?.snapshot ?? null, useCallback(async (snap, signal) =>
+    runSummary(await snap.records.all({ scope: "timeline", ids }, { signal })), [key]), { key: run.id, keepPrevious: true });
   const state: RunState | null = live ? live.startedAt === null ? "queued" : "running"
     : read.status === "ready" ? read.data.result?.reason ?? "interrupted" : null;
   return { read, state };
@@ -130,9 +127,11 @@ function SourceIcon({ sender }: { sender: AgentMessageSender | null }) {
   return sender.kind === "user" ? <User /> : catalog.get(sender.resource.kind).icon;
 }
 
-function RunRow({ run, live, select }: { run: RunIndex; live?: Live; select(): void }) {
+type RunProps = { snapshot: RendererSessionSnapshot; run: RunIndex; live?: Live };
+
+function RunRow({ snapshot, run, live, select }: RunProps & { select(): void }) {
   const i18n = useI18n();
-  const { read, state } = useSummary(run, live);
+  const { read, state } = useSummary(snapshot, run, live);
   const blocks = useRunBlocks(run.id, state === "running");
   const calls = read.data ? runTools(read.data.tools, blocks) : [];
   const toolList = useToolList(calls);
@@ -189,9 +188,9 @@ function Cancel({ id }: { id: string }) {
   </Popover>;
 }
 
-function RunPage({ run, live, back, focus }: { run: RunIndex; live?: Live; back(): void; focus: boolean }) {
+function RunPage({ snapshot, run, live, back, focus }: RunProps & { back(): void; focus: boolean }) {
   const i18n = useI18n();
-  const { read, state } = useSummary(run, live);
+  const { read, state } = useSummary(snapshot, run, live);
   return <>
     <CardHeader page={{ title: read.data?.source ?? run.id, backLabel: i18n.text(messages.back), onBack: back, autoFocus: focus }}
       status={state ? { tone: tones[state], label: i18n.formatMessage(messages.state, { state }) } : undefined}
@@ -204,16 +203,19 @@ function RunPage({ run, live, back, focus }: { run: RunIndex; live?: Live; back(
 }
 
 /** Runs keep arrival order, newest first, under a heading for each local calendar day of arrival. */
-function useRunEntries(runs: ReadonlyMap<string, RunIndex>): PanelListEntry<RunIndex>[] {
-  const i18n = useI18n(), now = useVisibleClock(60_000);
-  return useMemo(() => {
+function RunList({ snapshot, runs, live, select }: {
+  snapshot: RendererSessionSnapshot; runs: ReadonlyMap<string, RunIndex>; live: ReadonlyMap<string, Live>; select(id: string): void;
+}) {
+  const i18n = useI18n(), now = useVisibleClock(60_000, useCardPresentationActive());
+  const today = new Date(now).setHours(0, 0, 0, 0);
+  const entries = useMemo(() => {
     const entries: PanelListEntry<RunIndex>[] = [];
     let day: number | null = null;
     for (const run of [...runs.values()].reverse()) {
-      const at = Date.parse(run.input.createdAt), days = daysBefore(at, now);
+      const at = Date.parse(run.input.createdAt), days = daysBefore(at, today);
       if (days !== day) {
         day = days;
-        const date = new Date(at), sameYear = date.getFullYear() === new Date(now).getFullYear();
+        const date = new Date(at), sameYear = date.getFullYear() === new Date(today).getFullYear();
         const key = `day:${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
         entries.push({ kind: "heading", key, title: days === 0 ? i18n.text(messages.today) : days === 1 ? i18n.text(messages.yesterday)
           : i18n.formatDate(at, { month: "short", day: "numeric", weekday: "short", ...(sameYear ? {} : { year: "numeric" }) }) });
@@ -221,7 +223,9 @@ function useRunEntries(runs: ReadonlyMap<string, RunIndex>): PanelListEntry<RunI
       entries.push({ kind: "item", key: run.id, item: run });
     }
     return entries;
-  }, [runs, now, i18n]);
+  }, [runs, today, i18n]);
+  return <PanelList entries={entries} state={runs.size ? undefined : <EmptyState icon={<Zap />} label={i18n.text(messages.empty)} />}
+    renderItem={item => <RunRow snapshot={snapshot} run={item} live={live.get(item.id)} select={() => select(item.id)} />} />;
 }
 
 function Header({ data }: { data: ReactorCardData }) {
@@ -236,8 +240,11 @@ function Body({ data }: { data: ReactorCardData }) {
   const retained = object.retained.get("asterism.builtin/reactor.selection", () => ({ id: null as string | null }));
   const [selected, setSelected] = useState(retained.id);
   const direction = useRef<1 | -1>(1), focus = useRef(false);
-  const runs = useMemo(() => indexRuns(snapshot?.records.index({ scope: "timeline", source: object.ref.id }) ?? []), [snapshot, object.ref.id]);
-  const entries = useRunEntries(runs);
+  const source = object.ref.id;
+  const observation = usePresentedObservation<RunObservation>(useCallback(previous => observeRuns(previous, snapshot, source, selected),
+    [snapshot, source, selected]));
+  if (!observation) return null;
+  const { runs } = observation;
   const live = new Map(data.live.map(run => [run.id, run]));
   const select = (id: string | null) => {
     direction.current = id === null ? -1 : 1;
@@ -249,12 +256,11 @@ function Body({ data }: { data: ReactorCardData }) {
   return <div className={cn("nodrag nopan", styles.card)}>
     <AnimatePresence initial={false} mode="popLayout" custom={direction.current}>
       <SlidePage key={selected ?? "list"} direction={direction.current}>
-        {run ? <RunPage run={run} live={live.get(run.id)} back={() => select(null)} focus={focus.current} />
+        {run ? <RunPage snapshot={observation.snapshot} run={run} live={live.get(run.id)} back={() => select(null)} focus={focus.current} />
           : selected ? <>
             <CardHeader page={{ title: selected, backLabel: i18n.text(messages.back), onBack: () => select(null) }} />
             <EmptyState icon={<Zap />} label={i18n.text(messages.unavailable)} />
-          </> : <PanelList entries={entries} state={runs.size ? undefined : <EmptyState icon={<Zap />} label={i18n.text(messages.empty)} />}
-            renderItem={item => <RunRow run={item} live={live.get(item.id)} select={() => select(item.id)} />} />}
+          </> : <RunList snapshot={observation.snapshot} runs={runs} live={live} select={select} />}
       </SlidePage>
     </AnimatePresence>
   </div>;

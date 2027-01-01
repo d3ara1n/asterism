@@ -5,7 +5,8 @@ import { agentSource, call as tool, event, message, node, text, thinking } from 
 import { savedTimeline } from "../agent/conversation/timeline.ts";
 import type { NewNode } from "@asterism-app/runtime/shared/session.ts";
 import { RunEnded } from "./contract.ts";
-import { daysBefore, indexRuns, recentTools, runSummary, summarySelection } from "./history.ts";
+import { historyFixture } from "../shared/history-fixture.ts";
+import { daysBefore, indexRuns, observeRuns, recentTools, runSummary, summarySelection } from "./history.ts";
 
 const input = message("r", "Review this change", true, {
   kind: "event", resource: { sessionId: "s", id: "repo", kind: "example/github" }, name: "Repository",
@@ -69,6 +70,33 @@ it("refreshes a run on tool completion and ending, not on another run's input", 
 });
 
 const call = (name: string, implementation: string | null = null) => ({ name, implementation });
+
+it("observes an earlier run's tool completion without rebuilding the other run's detail", () => {
+  const a = node("a", null, { ...input, group: "a" });
+  const b = node("b", "tool", { ...input, group: "b" });
+  const operation = (value: NewNode) => node("tool", "a", { ...value, source: agentSource("r"), group: "a" });
+  const before = historyFixture([a, operation(pending), b]).remote;
+  const after = historyFixture([a, operation(settled), b]).remote;
+  const list = observeRuns(null, before, "r", null)!;
+  const detail = observeRuns(null, before, "r", "b")!;
+  const next = observeRuns(list, after, "r", null)!;
+  expect(next.runs.get("a")!.tools[0]!.pending).toBe(false);
+  expect(observeRuns(detail, after, "r", "b")).toBe(detail);
+  const other = node("other", "b", { ...input, source: agentSource("other"), group: "a" });
+  expect(observeRuns(next, historyFixture([a, operation(settled), b, other]).remote, "r", null)).toBe(next);
+});
+
+it("retains a selected run across interleaved inputs but observes its ending and removal from the path", () => {
+  const a = node("a", null, { ...input, group: "a" });
+  const b = node("b", "a", { ...input, group: "b" });
+  const finish = node("end", "b", { ...end, source: agentSource("r"), group: "a" });
+  const detail = observeRuns(null, historyFixture([a]).remote, "r", "a")!;
+  expect(observeRuns(detail, historyFixture([a, b]).remote, "r", "a")).toBe(detail);
+  const finished = observeRuns(detail, historyFixture([a, b, finish]).remote, "r", "a")!;
+  expect(finished.runs.get("a")?.end?.id).toBe("end");
+  const branch = historyFixture([node("fork", null, { ...input, group: "b" })]).remote;
+  expect(observeRuns(finished, branch, "r", "a")!.runs.has("a")).toBe(false);
+});
 
 it("moves a repeated tool to the front and counts hidden distinct tools rather than calls", () => {
   const { shown, hidden } = recentTools([call("read"), call("grep"), call("exec"), call("read"), call("write"), call("write")], 3);

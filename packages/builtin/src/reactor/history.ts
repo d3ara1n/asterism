@@ -1,5 +1,7 @@
 import type { RecordInfo, SessionRecord } from "@asterism-app/sdk/contracts";
 import { AgentInputMessage, displayInputParts, Execution, inputSummary, ToolExecution } from "@asterism-app/builtin-api/contracts";
+import type { RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
+import { retainsTimeline } from "../shared/history-observation.ts";
 import { RunEnded } from "./contract.ts";
 import type { InlineFeedback } from "../agent/feedback.ts";
 import { isFinalReply } from "../agent/response-messages.ts";
@@ -12,6 +14,36 @@ export interface RunIndex {
   tools: RecordInfo[];
   /** Only executions after the last tool operation can belong to the final reply. */
   tail: RecordInfo[];
+}
+
+const runContracts = [AgentInputMessage.id, Execution.id, ToolExecution.id, RunEnded.id];
+
+export interface RunObservation {
+  snapshot: RendererSessionSnapshot;
+  source: string;
+  selected: string | null;
+  last: string | undefined;
+  pending: string[];
+  runs: ReadonlyMap<string, RunIndex>;
+}
+
+/** A matching tip fixes the ancestry of all runs in this selection. Only operations
+ * pending at the previous observation can have changed inside that prefix. */
+export function observeRuns(previous: RunObservation | null, snapshot: RendererSessionSnapshot | null,
+  source: string, selected: string | null): RunObservation | null {
+  if (!snapshot) return null;
+  const query = { scope: "timeline" as const, source, contracts: runContracts, group: selected ?? undefined };
+  if (previous && previous.source === source && previous.selected === selected) {
+    if (previous.snapshot === snapshot) return previous;
+    if (retainsTimeline(previous.snapshot, snapshot)
+      && snapshot.records.index({ ...query, edge: "last" })[0]?.id === previous.last
+      && (!previous.pending.length || snapshot.records.index({ ...query, ids: previous.pending }).every(record => record.pending))) {
+      return previous;
+    }
+  }
+  const records = snapshot.records.index(query);
+  return { snapshot, source, selected, last: records.at(-1)?.id, runs: indexRuns(records),
+    pending: records.filter(record => record.pending).map(record => record.id) };
 }
 
 /** A run starts with one grouped input. Positions of other runs may interleave arbitrarily. */

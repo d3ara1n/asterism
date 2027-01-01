@@ -1,11 +1,20 @@
 import type { RecordInfo } from "@asterism-app/sdk/contracts";
 import type { RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { RecordResidencyWindow, type RecordWindowRange } from "../shared/record-window.ts";
+import { observeRecords, type HistoryObservation } from "../shared/history-observation.ts";
 import { RoomMessage, type RoomRecordEntry } from "./contract.ts";
 
 export interface RoomWindowReading extends RecordWindowRange {
   readonly messages: readonly RoomRecordEntry[];
   readonly index: readonly RecordInfo[];
+}
+
+/** Messages are immutable appends. Resolve the tip on the same path as the window:
+ * a canvas node's presentation can still belong to the previous render. */
+export function observeRoom(previous: HistoryObservation | null, snapshot: RendererSessionSnapshot | null, roomId: string) {
+  if (!snapshot) return null;
+  const latest = snapshot.records.index({ scope: "timeline", source: roomId, contracts: [RoomMessage.id], edge: "last" })[0];
+  return observeRecords(previous, snapshot, JSON.stringify([roomId, latest?.id]));
 }
 
 /** Reads the active Room residency window directly from the session's frontend record store. */
@@ -15,6 +24,7 @@ export async function readRoomWindow(
   window: RecordResidencyWindow,
   signal?: AbortSignal,
 ): Promise<RoomWindowReading> {
+  signal?.throwIfAborted();
   const index = snapshot.records.index({ scope: "timeline", source: roomId, contracts: [RoomMessage.id] });
   const range = window.observe(index);
   if (!range.from) return { messages: [], index, ...range };
