@@ -120,13 +120,18 @@ export interface RecordQuery {
   readonly edge?: "first" | "last";
   readonly limit?: number;
 }
+/** Synchronous history metadata on both runtime and renderer snapshots. */
+export interface RecordIndex {
+  /** Identities, ancestry, and provenance without materializing record bodies. */
+  index(query: RecordQuery): readonly RecordInfo[];
+  /** Last match in append order, or null. Reads no body and includes pending operations. */
+  lastInfo(query: Omit<RecordQuery, "edge" | "limit">): RecordInfo | null;
+}
 /** An observation handle fixed at one read position; reads records on demand and does not switch to the latest state after await. */
 export interface SessionView {
   readonly id: string;
   readonly title: string;
-  readonly records: {
-    /** Identities, ancestry, and provenance without materializing record bodies. */
-    index(query: RecordQuery): readonly RecordInfo[];
+  readonly records: RecordIndex & {
     all(query: RecordQuery): readonly SessionRecord[];
     /** The earliest matching record; returns unknown if it cannot be decoded, without skipping it. */
     first<D extends Json>(contract: RecordContract<D>, query: RecordQuery): Decoded<D> | null;

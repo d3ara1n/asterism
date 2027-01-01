@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Decoded, RecordContract, RecordInfo, RecordQuery, SessionRecord } from "./records.ts";
+import type { Decoded, RecordContract, RecordIndex, RecordQuery, SessionRecord } from "./records.ts";
 import type { Json } from "./json.ts";
 import type { SessionSnapshot, ResourceSnapshot, ResourceRef } from "./workspace.ts";
 import type { ResourceContract } from "./module-contract.ts";
@@ -13,8 +13,7 @@ export interface RendererSessionSnapshot extends Omit<SessionSnapshot, "records"
     get<S extends Json>(contract: ResourceContract<S>, id: string, options?: RecordReadOptions): Promise<
       { status: "known"; resource: ResourceSnapshot<S> } | { status: "unknown"; resource: ResourceSnapshot; reason: "invalid_data" } | null>;
   };
-  readonly records: {
-    index(query: RecordQuery): readonly RecordInfo[];
+  readonly records: RecordIndex & {
     all(query: RecordQuery, options?: RecordReadOptions): Promise<readonly SessionRecord[]>;
     query<D extends Json>(contract: RecordContract<D>, query: RecordQuery, options?: RecordReadOptions): Promise<Decoded<D>[]>;
     first<D extends Json>(contract: RecordContract<D>, query: RecordQuery, options?: RecordReadOptions): Promise<Decoded<D> | null>;

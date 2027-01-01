@@ -18,6 +18,22 @@ A snapshot fixes the evidence being read, not the destination of future writes. 
 
 Read another domain's history through its original public contract. Unreadable evidence is not absent evidence. Restoring an object's current presence does not mean it was just created; observe committed creation facts for historical reactions and attachment lifetimes for present work.
 
+### Read the latest matching record
+
+Use `snapshot.records.lastInfo(query)` when you need only metadata such as the ID, timestamp or pending state. It returns a `RecordInfo` or `null` synchronously in both runtime and renderer code, without fetching or decoding the body. For example, to find the last change made by one resource across two contracts:
+
+```ts
+const latest = snapshot.records.lastInfo({
+  scope: "timeline",
+  source: resource.id,
+  contracts: [ItemAdded.id, ItemRemoved.id],
+});
+```
+
+“Last” means append order, not the largest timestamp or the last ID supplied in a filter. `timeline` follows the selected branch; `session` includes other branches up to the snapshot's saved position. The same `source`, `group`, `contracts`, `ids`, `from` (inclusive) and `before` (exclusive) filters apply as for `records.index(query)`. Use `index` for multiple matches, including a tail page with `edge: "last"` and `limit`.
+
+Use `records.last(contract, query)` for the decoded body of the last match for one contract. The renderer awaits that read. An undecodable match returns `unknown`, not an older record. A pending operation can complete without a new ID, so a view tracking outcomes must also check pending records on the next snapshot.
+
 ## Evolve a saved format without changing the fact
 
 Use a codec when the current stored representation differs from what domain code should see. Check that round trips preserve meaning. If a distributed encoding needs to change, prefer a startup migration over keeping old encodings in the codec, even when those encodings are easy to decode. A migration converts the saved data before plugin setup so ordinary readers and writers need only the current format.
