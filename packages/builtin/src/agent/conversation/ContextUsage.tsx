@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { modelReference } from "@asterism-app/sdk/contracts";
 import { useI18n, useRendererCatalogs, useRendererObject, useSessionRead } from "@asterism-app/sdk/renderer";
 import { LanguageModelCatalog } from "@asterism-app/sdk/contracts";
@@ -6,6 +6,7 @@ import { useAgentModelSelection } from "@asterism-app/builtin-api/renderer";
 import { cn, formatCount, ProgressRing, commonMessages } from "@asterism-app/sdk/ui";
 import { contextMessages as messages } from "../../messages/context";
 import { readAgentMeasurements } from "../renderer-history";
+import { useHistoryObservation } from "./history-observation";
 import { diagnosticModel } from "../diagnostics/cost";
 import { percent } from "../panel-kit";
 import { WindowMeter } from "../context/WindowMeter";
@@ -16,11 +17,15 @@ import styles from "./blocks.module.css";
 /** Conversation measurements share their source with the context panel; the ring stays unmeasured until a saved request reports input. */
 export function ContextUsage() {
   const i18n = useI18n();
-  const object = useRendererObject();
-  const snapshot = object.session.snapshot();
-  const configuration = useRendererCatalogs().get(LanguageModelCatalog);
+  const { ref, session } = useRendererObject();
+  const snapshot = useHistoryObservation(session.snapshot(), ref.id, "measurements");
+  const catalogs = useRendererCatalogs();
+  const configuration = useMemo(() => catalogs.get(LanguageModelCatalog), [catalogs]);
   const { model: current } = useAgentModelSelection();
-  const read = useSessionRead(snapshot, useCallback((snapshot, signal) => readAgentMeasurements(snapshot, object.ref.id, signal, current ?? undefined), [object.ref.id, current]), { keepPrevious: true });
+  const protocol = current?.protocol, compaction = current?.compaction;
+  const read = useSessionRead(snapshot, useCallback((snapshot, signal) => readAgentMeasurements(snapshot, ref.id, signal,
+    protocol !== undefined && compaction !== undefined ? { protocol, compaction } : undefined),
+  [ref.id, protocol, compaction]), { keepPrevious: true });
   const result = read.data;
   const usage = result?.usage;
   const measured = usage ? diagnosticModel({ model: usage.model, modelScope: usage.scope }, configuration?.languageModels ?? []) : null;

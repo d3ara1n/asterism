@@ -3,6 +3,7 @@ import { useRendererModels, useSessionRead, type RendererSessionSnapshot } from 
 import { AgentInputMessage } from "@asterism-app/builtin-api/contracts";
 import type { ConversationFeedback } from "../feedback";
 import { readConversationView } from "./read-history";
+import { useHistoryObservation } from "./history-observation";
 import { belongsToConversation, type ConversationHistoryWindow, type ConversationLocateResult } from "./history-window";
 import type { EvictionSide, RecordEvictOptions } from "../../shared/record-window";
 import { conversationOutput, displayedTimeline, conversationTimeline, withLive } from "./timeline";
@@ -12,12 +13,13 @@ const noBlocks = [] as const;
 /** Owns the reading window and handoff from live output to saved records. */
 export function useConversationHistory(snapshot: RendererSessionSnapshot | null, window: ConversationHistoryWindow,
   running: boolean, feedback: readonly ConversationFeedback[], manualThrough: string | null) {
-  const read = useSessionRead(snapshot,
+  const { source, group } = window;
+  const observation = useHistoryObservation(snapshot, source, "conversation", group, feedback);
+  const read = useSessionRead(observation,
     useCallback((snapshot, signal) => readConversationView(snapshot, window, signal, manualThrough), [window, manualThrough]),
     { keepPrevious: true });
   const { data, status, retry } = read;
   const later = data?.later ?? false;
-  const { group } = window;
   const models = useRendererModels();
   // Historical windows never observe a live tail. Filter by run before retaining blocks across reads.
   const blocks = useMemo(() => later ? noBlocks : models.blocks.filter(block => (block.group ?? null) === group),
@@ -29,17 +31,21 @@ export function useConversationHistory(snapshot: RendererSessionSnapshot | null,
   // Adjust only when an observed input changes; React restarts this component with the new immutable state.
   if (output !== observed) setObserved(output);
   const { live, slots, updates } = output;
+  // A projection decode can recreate the feedback array. Notices are append-only; maintenance
+  // keeps its identity when it changes from running to its final status.
+  const feedbackKey = useMemo(() => JSON.stringify(feedback.map(item =>
+    [item.id, item.afterNodeId, "operation" in item ? item.status : null])), [feedback]);
   const saved = useMemo(() => data ? conversationTimeline(data.projection, live.active, feedback) : null,
-    [data, live.active, feedback]);
+    [data, live.active, feedbackKey]);
   const items = useMemo(() => saved ? displayedTimeline(withLive(saved, slots)) : [], [saved, slots]);
   // A retained read can still end at the previous input while a new turn is already working.
   const hasFooter = useMemo(() => {
     if (!saved?.tail) return false;
-    if (!running || !data || !snapshot) return true;
-    const latest = snapshot.records.index({ ...window.query, contracts: [AgentInputMessage.id], edge: "last", limit: 1 })[0];
+    if (!running || !data || !observation) return true;
+    const latest = observation.records.index({ ...window.query, contracts: [AgentInputMessage.id], edge: "last", limit: 1 })[0];
     const shown = data.index.findLast(record => belongsToConversation(record, window.source, window.group) && record.contract.id === AgentInputMessage.id);
     return latest?.id === shown?.id;
-  }, [saved?.tail, running, snapshot, data, window]);
+  }, [saved?.tail, running, observation, data, window]);
 
   const loadEarlier = useCallback(() => {
     if (!data?.earlier || status === "loading") return false;

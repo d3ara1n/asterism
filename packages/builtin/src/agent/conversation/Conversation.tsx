@@ -1,7 +1,7 @@
 import { StatusIcon, EmptyState, ScrollArea, failureDisplay, commonMessages, cn, useDelayedBusy } from "@asterism-app/sdk/ui";
 import { MessageSquare, RotateCw } from "lucide-react";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
-import { AgentTimeline, StreamingRowsProvider } from "./ConversationTimeline";
+import { AgentTimeline, MessageSourceProvider, StreamingRowsProvider } from "./ConversationTimeline";
 import { rowIndexAt } from "./navigation";
 import { MessageEditing } from "./MessageEditing";
 import { ConversationSharing } from "./share/ConversationSharing";
@@ -22,6 +22,7 @@ import { atBottom, useOutputFollow } from "./output-follow";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { useConversationHistory } from "./use-conversation-history";
+import { useHistoryObservation } from "./history-observation";
 import { readAgentSteps } from "./read-history";
 import { ConversationHistoryWindow } from "./history-window";
 import { TimelineViewState } from "./view-state";
@@ -332,10 +333,10 @@ function Timeline({ viewState, historyWindow, running, feedback, manualThrough, 
             <span className={styles.retryAction}><RotateCw aria-hidden="true" size={12} />{i18n.text(commonMessages.retry)}</span>
           </ConversationSeam></div>}
         </div>
-        <StreamingRowsProvider value={updates}>
+        <MessageSourceProvider><StreamingRowsProvider value={updates}>
           <AgentTimeline rows={rows} scroll={scroll} viewState={viewState} items={timeline} entering={entering} owners={processOwners}
             reducedMotion={reducedMotion} isFollowing={isFollowing} onLayout={onLayout} onToggleProcess={toggleProcess} />
-        </StreamingRowsProvider>
+        </StreamingRowsProvider></MessageSourceProvider>
         <div className={styles.timelineTail}>
           {later && activeLoadingDirection === "later" && (
             <div className={styles.edgeLoading} role="status">
@@ -385,7 +386,8 @@ function AgentConversationFrame({ children, historyWindow, items, earlier, edge,
   const { executionState } = interaction;
   const composer = useRef<ComposerEditorHandle>(null);
   const composerHidden = useComposerHidden();
-  const steps = useSessionRead(object.session.snapshot(),
+  const stepsSnapshot = useHistoryObservation(object.session.snapshot(), historyWindow.source, "steps");
+  const steps = useSessionRead(stepsSnapshot,
     useCallback((snapshot, signal) => readAgentSteps(snapshot, historyWindow.source, historyWindow.stepsPrefix, signal), [historyWindow]),
     { keepPrevious: true });
   const send = async () => {

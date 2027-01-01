@@ -2,7 +2,8 @@ import { useContext, useRef, useState, type ReactElement, type ReactNode } from 
 import { Copy, FileText, Link2, MoreHorizontal, Pencil, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { Agent } from "@asterism-app/builtin-api/contracts";
-import { useI18n, useRendererObject, useRendererResourceNavigation } from "@asterism-app/sdk/renderer";
+import type { ResourceRef } from "@asterism-app/sdk/contracts";
+import { useI18n, useRendererResourceNavigation } from "@asterism-app/sdk/renderer";
 import { IconButton, Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, ActionMenu, ActionMenuContent, ActionMenuGroup, ActionMenuItem, ActionMenuTarget, ActionMenuTrigger, JsonView, ScrollArea, cn } from "@asterism-app/sdk/ui";
 import { commonMessages } from "../../messages/common";
 import { conversationMessages as messages } from "../../messages/conversation";
@@ -20,12 +21,11 @@ import styles from "./timeline.module.css";
 type Message = Extract<TimelineItem, { kind: "message" }>;
 
 /** The message surface and its footer share one object menu; the composer remains outside this scope. */
-export function MessageFooter({ node, text, children }: {
-  node: Message; text: string; children: (footer: ReactNode) => ReactElement;
+export function MessageFooter({ resource, node, text, children }: {
+  resource: ResourceRef; node: Message; text: string; children: (footer: ReactNode) => ReactElement;
 }) {
   const i18n = useI18n();
-  const object = useRendererObject();
-  const agent = object.ref.kind === Agent.kind;
+  const agent = resource.kind === Agent.kind;
   const navigation = useRendererResourceNavigation();
   const share = useContext(ConversationShareContext);
   const edit = useContext(EditMessageContext);
@@ -45,8 +45,8 @@ export function MessageFooter({ node, text, children }: {
   const copyReference = async () => {
     setCopying(true);
     try {
-      const title = (await navigation.resolve(object.ref).catch(() => null))?.title ?? i18n.text(commonMessages.kindAgent);
-      await navigator.clipboard.writeText(formatAgentTurnReference(object.ref.id, node.id, title, text));
+      const title = (await navigation.resolve(resource).catch(() => null))?.title ?? i18n.text(commonMessages.kindAgent);
+      await navigator.clipboard.writeText(formatAgentTurnReference(resource.id, node.id, title, text));
       toast.success(i18n.text(editorMessages.referenceCopied));
     } catch (error) {
       console.error("Turn reference could not be copied.", error);

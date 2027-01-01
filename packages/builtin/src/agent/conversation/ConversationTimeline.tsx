@@ -1,6 +1,6 @@
-import { RendererViewStateProvider, useI18n, useRendererObject, useRendererViewState, type RendererViewStateEntry, type ContentReader } from "@asterism-app/sdk/renderer";
+import { RendererViewStateProvider, useI18n, useRendererObject, useRendererViewState, type RendererViewStateEntry, type RendererObjectContext } from "@asterism-app/sdk/renderer";
 import { Info } from "lucide-react";
-import { createContext, memo, PureComponent, use, useState, type RefObject } from "react";
+import { createContext, memo, PureComponent, use, useMemo, useState, type ReactNode, type RefObject } from "react";
 import { motion } from "motion/react";
 
 import { Notice } from "./Notice";
@@ -37,10 +37,19 @@ const messageSurface: Record<Extract<TimelineItem, { kind: "message" }>["sender"
 export function ConversationTimeline({ items, viewState }: { items: readonly TimelineItem[]; viewState?: TimelineViewState }) {
   const [local] = useState(() => new TimelineViewState());
   const store = viewState ?? local;
-  return <>{items.map(node => {
+  return <MessageSourceProvider>{items.map(node => {
     const key = timelineKey(node);
     return <NodeView key={key} node={node} entry={store.entry(key)} />;
-  })}</>;
+  })}</MessageSourceProvider>;
+}
+
+const MessageSource = createContext<Pick<RendererObjectContext, "ref" | "content"> | null>(null);
+
+/** Attachment reads and copy-reference actions depend on object identity, not the session cursor. */
+export function MessageSourceProvider({ children }: { children: ReactNode }) {
+  const { ref, content } = useRendererObject();
+  const value = useMemo(() => ({ ref, content }), [ref, content]);
+  return <MessageSource value={value}>{children}</MessageSource>;
 }
 
 const StreamingRows = createContext<ConversationOutput["updates"]>(new Map());
@@ -151,10 +160,9 @@ const NodeView = memo(function NodeView({ node, entry }: { node: TimelineItem; e
 
 function NodeContent({ node }: { node: TimelineItem }) {
   const i18n = useI18n();
-  const object = useRendererObject();
   const streaming = generating(node);
   switch (node.kind) {
-    case "message": return <MessageNode node={node} content={object.content} />;
+    case "message": return <MessageNode node={node} />;
     case "text": {
       const line = blockLine(node);
       return <article className={styles.textBlock}>
@@ -173,15 +181,17 @@ function NodeContent({ node }: { node: TimelineItem }) {
   }
 }
 /** Attachments sit beside the text surface on the sender's side; a files-only message carries the landing highlight on its attachments. */
-function MessageNode({ node, content }: { node: Extract<TimelineItem, { kind: "message" }>; content: ContentReader }) {
+function MessageNode({ node }: { node: Extract<TimelineItem, { kind: "message" }> }) {
+  const source = use(MessageSource);
+  if (!source) throw new Error("Conversation messages require a message source.");
   const user = node.sender.kind === "user";
   const parts = displayInputParts(node);
   const files = parts.filter((part): part is InputFile => part.kind !== "text");
   const texts = parts.flatMap(part => part.kind === "text" && part.text ? [part.text] : []);
-  return <MessageFooter node={node} text={texts.join("\n")}>{footer => <article
+  return <MessageFooter resource={source.ref} node={node} text={texts.join("\n")}>{footer => <article
     className={cn(styles.message, user ? styles.messageUser : styles.messageIncoming)}>
     <MessageSender sender={node.sender} />
-    <MessageAttachments parts={files} content={content} align={user ? "end" : "start"} {...(texts.length ? {} : { "data-message-surface": "" })} />
+    <MessageAttachments parts={files} content={source.content} align={user ? "end" : "start"} {...(texts.length ? {} : { "data-message-surface": "" })} />
     {texts.length > 0 && <div data-message-surface="" className={cn(styles.messageSurface, messageSurface[node.sender.kind])}>
       {texts.map((text, index) => <Markdown key={index}>{text}</Markdown>)}
     </div>}

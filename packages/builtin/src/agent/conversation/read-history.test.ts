@@ -6,6 +6,7 @@ import { sessionSnapshot } from "@asterism-app/runtime/plugins/records";
 import { nodeView } from "@asterism-app/runtime/session/view";
 import { agentSource, call, event, message, node, text } from "@asterism-app/runtime/session/test-nodes";
 import { ConversationHistoryWindow } from "./history-window";
+import { observeHistory } from "./history-observation";
 import { readAgentSteps, readConversation, readConversationView } from "./read-history";
 import { conversationTimeline, withLive } from "./timeline";
 import { UpdateStepsResult } from "../steps/contract";
@@ -22,6 +23,59 @@ function fixture(nodes: ReturnType<typeof node>[]) {
   } } } as unknown as RendererSessionSnapshot;
   return { remote, reads };
 }
+
+describe("Agent history dependencies", () => {
+  it("reuses all three reads across another Agent's reply, but includes a later feedback anchor on that reply", async () => {
+    const input = node("input", null, message("a", "Inspect"));
+    const initial = fixture([input]).remote;
+    const { remote, reads } = fixture([input, node("other", input.id, text("b", "other", 0, "Done"))]);
+    for (const read of ["conversation", "steps", "measurements"] as const) {
+      const observation = observeHistory(null, initial, "a", read);
+      expect(observeHistory(observation, remote, "a", read)?.snapshot).toBe(initial);
+    }
+    const feedback = [{ id: "notice", afterNodeId: "other", level: "info", code: "info", message: "Here" }] as const;
+    const previous = observeHistory(null, initial, "a", "conversation");
+    const selected = observeHistory(previous, remote, "a", "conversation", null, feedback)!;
+    const result = await readConversationView(selected.snapshot, new ConversationHistoryWindow("a"));
+    expect(conversationTimeline(result.projection, false, feedback).items.map(item => item.id)).toEqual(["input", "notice"]);
+    expect(reads).not.toContain("other");
+  });
+
+  it("refreshes a completed operation even when the latest own record and cursor did not change", () => {
+    const input = node("input", null, message("a", "Work"));
+    const request = call("a", "work", 0, "tool", { outcome: null });
+    const pending = { ...node("pending", input.id, request), pending: true };
+    const later = node("later", pending.id, message("a", "More"));
+    const before = fixture([input, pending, later]).remote;
+    const after = fixture([input, { ...node("pending", input.id, call("a", "work", 0, "tool")), pending: false }, later]).remote;
+    for (const read of ["conversation", "steps", "measurements"] as const) {
+      const previous = observeHistory(null, before, "a", read);
+      expect(observeHistory(previous, after, "a", read)?.snapshot).toBe(after);
+    }
+  });
+
+  it("separates run history and ungrouped Steps while measurements follow executions across groups", () => {
+    const input = node("input", null, message("a", "Start"));
+    const before = fixture([input]).remote;
+    const after = fixture([input, node("run-reply", input.id, { ...text("a", "reply", 0, "Run", { completion }), group: "run" })]).remote;
+    const selected = (read: "conversation" | "steps" | "measurements", group: string | null = null) =>
+      observeHistory(observeHistory(null, before, "a", read, group), after, "a", read, group)?.snapshot;
+    expect(selected("conversation")).toBe(before);
+    expect(selected("steps")).toBe(before);
+    expect(selected("conversation", "run")).toBe(after);
+    expect(selected("measurements")).toBe(after);
+  });
+
+  it("drops a previous observation when rewinding or branching past its foreign tip", () => {
+    const input = node("input", null, message("a", "Start"));
+    const before = fixture([input, node("old", input.id, message("b", "Old"))]).remote;
+    const previous = observeHistory(null, before, "a", "conversation");
+    const rewind = fixture([input]).remote;
+    const branch = fixture([input, node("new", input.id, message("b", "New"))]).remote;
+    expect(observeHistory(previous, rewind, "a", "conversation")?.snapshot).toBe(rewind);
+    expect(observeHistory(previous, branch, "a", "conversation")?.snapshot).toBe(branch);
+  });
+});
 
 describe("Conversation display reads", () => {
   it("pages back through a run's compaction without measuring or navigating other groups or resources", async () => {
