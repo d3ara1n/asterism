@@ -17,6 +17,13 @@ it("reuses the response only when the local projection includes its whole output
   expect(event).toEqual({ type: "response.create", store: false, instructions: options.instructions, previous_response_id: "resp_1", input: [result] });
 });
 
+it("starts a fresh chain when compaction retains the preceding conversation as a prefix", () => {
+  const window = [...input, { type: "compaction", id: "cmp_1", encrypted_content: "opaque" }];
+  const { event } = responsesCreate({ ...options, input: [...window, user] }, previous, window.length);
+  expect(event).not.toHaveProperty("previous_response_id");
+  expect(event.input).toEqual([...window, user]);
+});
+
 it.each([
   { reason: "a changed input", input: [{ ...user, content: "Another file" }, ...input.slice(1)] },
   { reason: "omitted reasoning", input: [user, message, call, result] },

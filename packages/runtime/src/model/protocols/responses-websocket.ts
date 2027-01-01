@@ -1,7 +1,8 @@
 import { describeError, type ErrorDetails } from "@asterism-app/sdk/contracts";
 import { createHash } from "node:crypto";
 import { getGlobalDispatcher, WebSocket } from "undici";
-import { ModelFailure, type ModelInput } from "../contract.ts";
+import { ModelFailure } from "../contract.ts";
+import type { ProtocolRequest } from "./contract.ts";
 import type { RequestTimer } from "../request-timing.ts";
 import type { Body } from "../request-encoding.ts";
 import { acceptEvent } from "../transport.ts";
@@ -68,7 +69,7 @@ export class ResponsesSockets {
   }
 
   /** Use the same complete request as HTTP and expose native response events. */
-  stream(input: Pick<ModelInput, "settings" | "conversationId">, target: string, requestHeaders: Headers, body: Body, signal: AbortSignal,
+  stream(input: Pick<ProtocolRequest, "settings" | "conversationId" | "checkpoint">, target: string, requestHeaders: Headers, body: Body, signal: AbortSignal,
     timing: RequestTimer, accept: (event: Body) => void): Promise<void> | undefined {
     signal.throwIfAborted();
     const { provider, model } = input.settings;
@@ -89,7 +90,7 @@ export class ResponsesSockets {
       createHash("sha256").update(JSON.stringify([...headers])).digest("hex")]);
     const idle = key ? this.take(key) : undefined;
     let plan;
-    try { plan = responsesCreate(body, idle?.prefix); }
+    try { plan = responsesCreate(body, idle?.prefix, input.checkpoint?.length); }
     catch (error) { idle?.socket.close(); throw error; }
     timing.transport = "previous_response_id" in plan.event ? "websocket-incremental" : "websocket";
     const payload = JSON.stringify(plan.event);

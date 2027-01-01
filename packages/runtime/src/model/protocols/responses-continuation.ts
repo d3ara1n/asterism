@@ -4,6 +4,7 @@ import type { Body } from "../request-encoding.ts";
 
 export interface ResponsesPrefix {
   id: string;
+  checkpointLength: number;
   options: Body;
   input: unknown[];
   output: unknown[];
@@ -46,13 +47,14 @@ function matchesOutput(output: unknown, replay: unknown): boolean {
 }
 
 /** Always start with the final, complete wire projection, including compatibility transforms. */
-export function responsesCreate(body: Body, previous?: ResponsesPrefix) {
+export function responsesCreate(body: Body, previous?: ResponsesPrefix, checkpointLength = 0) {
   const { input, stream: _stream, stream_options: _streamOptions, ...options } = body;
   if (!Array.isArray(input) || options.store !== false || "type" in options || "stream_id" in options
     || "generate" in options || "background" in options)
     throw new ModelFailure("protocol_encoding", "The request cannot be encoded as a Responses WebSocket event.");
   const offset = previous ? previous.input.length + previous.output.length : 0;
-  const incremental = previous && input.length > offset && isDeepStrictEqual(previous.options, options)
+  // A new compacted window starts a chain even when it retains the entire old wire prefix.
+  const incremental = previous && previous.checkpointLength === checkpointLength && input.length > offset && isDeepStrictEqual(previous.options, options)
     && previous.input.every((item, i) => isDeepStrictEqual(item, input[i]))
     && previous.output.every((item, i) => matchesOutput(item, input[previous.input.length + i]));
   const event = { type: "response.create", ...options, ...(incremental
@@ -63,7 +65,7 @@ export function responsesCreate(body: Body, previous?: ResponsesPrefix) {
     prefix(response: unknown): ResponsesPrefix | undefined {
       if (!object(response) || typeof response.id !== "string" || !response.id
         || !Array.isArray(response.output) || !response.output.length) return;
-      return { id: response.id, options, input, output: response.output };
+      return { id: response.id, checkpointLength, options, input, output: response.output };
     },
   };
 }

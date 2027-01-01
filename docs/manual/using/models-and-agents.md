@@ -36,7 +36,9 @@ WebSocket responses still report token usage, but they do not carry per-request 
 
 **Summary** produces readable text that any model can use. **Native** uses the protocol's own compaction operation and requires support from the service and model. A connection test does not check compaction support.
 
-The OpenAI, ChatGPT, and Anthropic presets start with **Native**. Custom connections start with **Summary**. In both cases, you can change **Context compaction** on the connection or override it for an individual model. Other built-in presets use **Summary** and hide the setting in both places. Existing connections keep the editing rules they were saved with.
+The OpenAI and Anthropic presets start with **Native**. ChatGPT, xAI, and custom connections start with **Summary**. For these connections, you can change **Context compaction** on the connection or override it for an individual model. Other built-in presets use **Summary** and hide the setting in both places. Existing connections keep their saved choices and editing rules.
+
+For Responses connections, **Native** requires access to the separate HTTP `/responses/compact` endpoint even when the conversation uses WebSocket. A plan can allow conversation requests without granting access to that endpoint. If a ChatGPT or other subscription connection rejects compaction, select **Summary** to continue with ordinary model requests.
 
 The Agent continues from the newest checkpoint it can use. In Native mode, a recent text summary takes precedence over an older native checkpoint. The next compaction still uses Native. In Summary mode, the Agent skips native checkpoints. Context pruning decisions carry over when you switch models or methods.
 

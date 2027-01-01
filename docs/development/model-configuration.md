@@ -92,13 +92,15 @@ Messages requires `max_tokens`. The encoder uses the smaller of any supplied mod
 
 Default manual thinking budgets are calculated from the effective total output cap. The cap includes thinking rather than receiving an additional hidden allowance. Explicit budgets are sent unchanged; the service determines whether a budget is accepted with that output cap.
 
-Conversation, naming, and compaction share encoding; minimal connectivity tests have their own request purpose.
+Conversation, naming, and text summaries share generation encoding; minimal connectivity tests have their own request purpose.
 
 ## Context compaction
 
 A connection sets the compaction method. Models inherit subsequent connection changes unless they specify an override. When `fixedFields` includes `compaction`, both editors hide the setting and the configuration store rejects changes to the method and per-model overrides. This rule is independent of the compatibility lock. The model catalog exposes the effective method and protocol.
 
-The OpenAI, ChatGPT, and Anthropic presets default to Native, while custom connections default to Summary. Both allow changes. Other built-in presets fix the method to Summary. Presets declare the rule because sharing a protocol does not imply that endpoints support the same operations. The protocol adapter reports missing implementations when invoked. The endpoint can reject generation or replay even when the protocol implements both. The built-in Agent uses this choice for [checkpoint selection and generation](context-maintenance.md#selecting-a-checkpoint).
+The OpenAI and Anthropic presets default to Native. ChatGPT, xAI, and custom connections default to Summary. All of these allow changes. Other built-in presets fix the method to Summary. Sharing a protocol does not imply that endpoints support the same operations. The endpoint can reject generation or replay even when the protocol implements both. The built-in Agent uses this choice for [checkpoint selection and generation](context-maintenance.md#selecting-a-checkpoint).
+
+Responses native compaction uses HTTP `POST /responses/compact` relative to the configured API prefix, independently of generation transport. It uses the same credentials, request identity, history encoding and prompt cache key policy. Current instructions remain separate from the compacted input even when generation places them in a message, so retained history does not duplicate the live prompt. The standalone request omits generation-only fields, including tool declarations, sampling, reasoning controls, `stream`, `store` and `extraBody`. The JSON response supplies usage and a complete replay window.
 
 ## Compatibility settings
 

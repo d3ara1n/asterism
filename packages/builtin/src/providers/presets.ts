@@ -141,7 +141,7 @@ export const languageModelProviderPresets: readonly LanguageModelProviderPreset[
   {
     id: "chatgpt", name: "ChatGPT", iconId: "openai", billing: "subscription",
     connection: { fixedFields: [...baseFixedFields, "oauthProvider"], protocol: "openai-responses", transport: "websocket-preferred", baseUrl: "https://api.openai.com/v1",
-      auth: "oauth", oauthProvider: "chatgpt", compaction: "native", compatibility: [{ id: "systemMessageInMessages", value: { role: "developer" } }] },
+      auth: "oauth", oauthProvider: "chatgpt", compatibility: [{ id: "systemMessageInMessages", value: { role: "developer" } }] },
     sources: ["https://developers.openai.com/siwc/token-sharing-open-source",
       "https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations"], verifiedOn: "2026-12-21",
   },
@@ -218,12 +218,12 @@ export const languageModelProviderPresets: readonly LanguageModelProviderPreset[
   },
   {
     id: "xai", name: "xAI", iconId: "xai", billing: "usage",
-    connection: { fixedFields, protocol: "openai-responses", transport: "websocket-preferred",
+    connection: { fixedFields: baseFixedFields, protocol: "openai-responses", transport: "websocket-preferred",
       baseUrl: "https://api.x.ai/v1", auth: "api_key", compatibility: [], usage: "xai" },
     keyUrl: "https://console.x.ai/team/default/api-keys",
     sources: ["https://docs.x.ai/developers/rest-api-reference/inference/responses", "https://docs.x.ai/developers/model-capabilities/text/reasoning",
-      "https://docs.x.ai/developers/advanced-api-usage/websocket-mode"],
-    verifiedOn: "2026-12-21", keywords: ["grok"],
+      "https://docs.x.ai/developers/advanced-api-usage/websocket-mode", "https://docs.x.ai/developers/advanced-api-usage/context-compaction"],
+    verifiedOn: "2027-01-01", keywords: ["grok"],
   },
   {
     id: "meta", name: "Meta Model API", iconId: "meta", billing: "usage",

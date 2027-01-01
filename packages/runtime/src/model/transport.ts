@@ -40,7 +40,14 @@ export async function post(request: EncodedRequest, transport: typeof fetch, sig
   return response;
 }
 
-/** Both transports deliver complete JSON events directly to the invocation's decoder. */
+export async function readJson(response: Response, diagnostics: StreamDiagnostics): Promise<Body> {
+  diagnostics.prefix = await response.text().catch(error => { throw transportFailure(error); });
+  const body = parseObject(diagnostics.prefix);
+  diagnostics.prefix = undefined;
+  return body;
+}
+
+/** Both streaming transports deliver complete JSON events directly to the invocation's decoder. */
 export function acceptEvent(data: string, accept: (value: Body) => void): Body {
   try {
     const event = parseObject(data);

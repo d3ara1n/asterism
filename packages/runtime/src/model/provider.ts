@@ -28,7 +28,7 @@ export function validateRequest(input: ModelValidationInput) {
   if (input.maxOutputTokens !== undefined && (!Number.isSafeInteger(input.maxOutputTokens) || input.maxOutputTokens <= 0))
     throw new ModelFailure("invalid_argument", "The output token limit must be a positive safe integer.");
   const protocol = languageModelProtocol(provider.protocol);
-  let checkpoint: Body | undefined;
+  let checkpoint: Body[] | undefined;
   if (input.compact || input.checkpoint) {
     if (!protocol.compaction) throw compactionFailure("This protocol does not support native compaction.");
     if (input.checkpoint) {
@@ -66,7 +66,8 @@ export function encodeRequest(input: ModelInput, credential: ModelCredential | n
   if (!auth || auth.kind !== provider.auth) throw new ModelFailure("missing_credential", "Provider credentials are unavailable.");
   const headers = providerHeaders(protocol, auth);
   headers.set("content-type", "application/json");
-  const stream = purpose === "execution" || protocol.streamProbe?.required(auth) === true;
+  const standalone = input.compact ? protocol.compaction?.standalone : undefined;
+  const stream = !standalone && (purpose === "execution" || protocol.streamProbe?.required(auth) === true);
   if (stream) headers.set("accept", "text/event-stream");
   const request: ProtocolRequest = {
     ...input, checkpoint, purpose, stream, compatibility: options, messages: projectHistory(input),
@@ -75,16 +76,21 @@ export function encodeRequest(input: ModelInput, credential: ModelCredential | n
     maxOutputTokens: input.maxOutputTokens === undefined ? maxOutputTokens ?? undefined
       : Math.min(maxOutputTokens ?? Infinity, input.maxOutputTokens),
   };
-  const extra = options.value<Body>("extraBody");
-  const body: Body = { ...extra, model: model.modelId };
-  if (stream) body.stream = true;
-  if (temperature !== null) body.temperature = temperature;
-  if (topP !== null) body.top_p = topP;
-  protocol.encode(request, body, headers);
+  const base = provider.baseUrl.replace(/\/+$/, "");
+  let url: string, body: Body;
+  if (standalone) {
+    ({ url, body } = standalone(base, request));
+  } else {
+    url = protocol.endpoint(base);
+    body = { ...options.value<Body>("extraBody"), model: model.modelId };
+    if (stream) body.stream = true;
+    if (temperature !== null) body.temperature = temperature;
+    if (topP !== null) body.top_p = topP;
+    protocol.encode(request, body, headers);
+  }
   for (const [name, value] of identity) {
     if (headers.has(name)) throw new ModelFailure("configuration", `Request identity conflicts with protocol header "${name}".`);
     headers.set(name, value);
   }
-  const base = provider.baseUrl.replace(/\/+$/, "");
-  return { protocol, request, diagnostics: providerDiagnostics(auth), url: protocol.endpoint(base), headers, body };
+  return { protocol, request, diagnostics: providerDiagnostics(auth), url, headers, body };
 }

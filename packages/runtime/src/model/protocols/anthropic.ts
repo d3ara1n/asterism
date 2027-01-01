@@ -25,7 +25,7 @@ function encodeCheckpoint(checkpoint: NativeCheckpoint) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)
     || typeof payload.signature !== "string" || !payload.signature.trim() || !checkpoint.text?.trim())
     throw compactionFailure("The Messages checkpoint is invalid.");
-  return { type: "compaction", signature: payload.signature, content: checkpoint.text };
+  return [{ type: "compaction", signature: payload.signature, content: checkpoint.text }];
 }
 
 function file(part: ResolvedInputPart, toolResult = false): Body {
@@ -47,7 +47,7 @@ function messages(request: ProtocolRequest): Body[] {
     if (previous?.role === role) previous.content.push(...content);
     else result.push({ role, content });
   };
-  if (request.checkpoint) add("assistant", [request.checkpoint]);
+  if (request.checkpoint) add("assistant", request.checkpoint);
   for (const item of request.messages) {
     if (item.kind === "input" || item.kind === "context") add("user", item.parts.map(part => file(part)));
     else if (item.kind === "result") add("user", [{

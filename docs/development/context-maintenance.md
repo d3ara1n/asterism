@@ -76,7 +76,11 @@ A temporary final input asks for a text checkpoint. Each attempt uses the model'
 
 The summary preserves goals, constraints, decisions, progress, unresolved work, necessary identities, and relevant skill references. Consequential inputs retain their source kind and the Agent or resource address and name; event facts remain attributable to their source. Verified facts, suggestions, and unverified claims retain distinct status. Repeated compaction updates the previous summary with newly summarized material.
 
-Native compaction sends the selected checkpoint, if any, and exactly the prefix being replaced. Responses uses an explicit `compaction_trigger` and returns an encrypted item. Messages uses on-demand summarization and returns a signed block whose text and signature must be replayed verbatim. The protocol decoder requires successful completion and one usable checkpoint. Other output items stay out of the conversation and any accompanying tool calls remain unexecuted. The host emits the checkpoint followed by the measured finish event. The retained messages follow the checkpoint on subsequent requests.
+Native compaction sends the selected checkpoint, if any, and exactly the prefix being replaced. The protocol decoder requires successful completion and one usable checkpoint. The host emits the checkpoint followed by the measured finish event. The retained messages follow the checkpoint on subsequent requests.
+
+Responses uses the [Open Responses standalone compaction operation](https://www.openresponses.org/reference/2026-04-24). Its JSON result supplies a replacement input window, not a generation. The entire ordered `output` array forms one checkpoint, including any retained messages, calls, results and provider-specific fields. Replaying or compacting again copies this window verbatim before the local suffix. Calls inside it are history, never work to execute. A WebSocket turn starts a new chain from the compacted window without `previous_response_id`; subsequent turns can reuse the new prefix.
+
+Messages uses on-demand summarization and returns a signed block whose text and signature must be replayed verbatim. Other output items stay out of the conversation and any accompanying tool calls remain unexecuted.
 
 ## Persistence and projection
 

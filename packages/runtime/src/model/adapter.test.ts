@@ -560,14 +560,9 @@ describe("Protocol adapter contract", () => {
 });
 
 describe("Explicit native compaction", () => {
-  const response = { id: "response-1", model: "test", created_at: 0 };
   const item = { type: "compaction", id: "cmp_1", encrypted_content: "ciphertext" };
-  const responses = [
-    { type: "response.created", response: { ...response, status: "in_progress" } },
-    { type: "response.output_item.added", output_index: 0, item: { ...item, encrypted_content: null } },
-    { type: "response.output_item.done", output_index: 0, item },
-    { type: "response.completed", response: { ...response, status: "completed", usage: { input_tokens: 3, output_tokens: 2, total_tokens: 5 } } },
-  ];
+  const compacted = { id: "cmp_1", object: "response.compaction", created_at: 0, output: [item],
+    usage: { input_tokens: 3, output_tokens: 2, total_tokens: 5 } };
   const messages = [
     { type: "message_start", message: { id: "m1", type: "message", role: "assistant", model: "test", content: [],
       stop_reason: null, stop_sequence: null, usage: { input_tokens: 3, output_tokens: 0 } } },
@@ -587,30 +582,53 @@ describe("Explicit native compaction", () => {
     ] });
     return current;
   };
-  async function send(current: ModelInput, frames: unknown[], events: ModelEvent[] = []) {
-    const transport = vi.fn<typeof fetch>(async () => new Response(frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join(""),
-      { headers: { "content-type": "text/event-stream" } }));
+  async function send(current: ModelInput, result: unknown[] | object, events: ModelEvent[] = []) {
+    const transport = vi.fn<typeof fetch>(async () => Array.isArray(result)
+      ? new Response(result.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } })
+      : Response.json(result));
     const adapter = new ProtocolAdapter({ kind: "api_key", key: "credential" }, transport);
     for await (const event of adapter.prepare(current).stream(new AbortController().signal)) events.push(event);
     const init = transport.mock.calls[0][1];
-    return { events, headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) };
+    return { events, url: transport.mock.calls[0][0], headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) };
   }
 
-  it("round trips an encrypted Responses item before retained reasoning and appends the next trigger last", async () => {
+  it("requests a standalone JSON window without streaming or generation options, even on a WebSocket connection", async () => {
     const current = request("openai-responses");
-    const { events, body } = await send(current, responses);
-    expect(body.input.at(-1)).toEqual({ type: "compaction_trigger" });
+    current.settings.provider.transport = "websocket-preferred";
+    current.settings.provider.baseUrl = "https://example.invalid/proxy/v1/";
+    current.settings.provider.compatibility = [{ id: "systemMessageInMessages", value: { role: "developer" } },
+      { id: "extraBody", value: { service_tier: "default" } }];
+    const { events, url, headers, body } = await send({ ...current, conversationId: "chat" }, compacted);
+    expect(url).toBe("https://example.invalid/proxy/v1/responses/compact");
+    expect(headers.get("accept")).not.toBe("text/event-stream");
+    expect(body).toEqual({ model: "test", prompt_cache_key: "chat", instructions: projectSystemPrompt(current.system),
+      input: [expect.objectContaining({ role: "user" }), expect.objectContaining({ type: "reasoning" }), expect.objectContaining({ role: "assistant" })] });
     expect(events).toMatchObject([
-      { type: "compaction", checkpoint: { protocol: "openai-responses" } },
+      { type: "compaction", checkpoint: { protocol: "openai-responses", payload: { output: [item] } } },
       { type: "finish", usage: { total: 5 }, timing: { outcome: "completed" } },
     ]);
+  });
+
+  it("replays the entire compacted window without executing or rewriting its retained calls", async () => {
+    const current = request("openai-responses");
+    const output = [
+      { type: "message", role: "user", id: "msg_1", content: [{ type: "input_text", text: "Keep this" }] },
+      item,
+      { type: "function_call", id: "fc_1", call_id: "call_1", name: "read", arguments: "{}", status: "completed" },
+      { type: "function_call_output", call_id: "call_1", output: "Already read" },
+    ];
+    const { events } = await send(current, { ...compacted, output });
+    expect(events.map(event => event.type)).toEqual(["compaction", "finish"]);
     if (events[0].type !== "compaction") throw new Error("Expected checkpoint");
     current.checkpoint = events[0].checkpoint;
     current.settings.provider.id = "other";
     current.settings.model.modelId = "other-model";
     current.settings.provider.compatibility = [{ id: "responsesOmitStoredItems" }];
-    const replay = await send(current, responses);
-    expect(replay.body.input).toMatchObject([item, { role: "user" }, { type: "reasoning" }, { role: "assistant" }, { type: "compaction_trigger" }]);
+    for (const compact of [false, true]) {
+      const replay = encodeRequest({ ...current, compact }, { kind: "api_key", key: "credential" }, "execution");
+      expect(replay.body.input).toEqual([...output, expect.objectContaining({ role: "user" }),
+        expect.objectContaining({ type: "reasoning" }), expect.objectContaining({ role: "assistant" })]);
+    }
   });
 
   it("replays signed Messages content verbatim and retains the beta on ordinary calls", async () => {
@@ -639,28 +657,19 @@ describe("Explicit native compaction", () => {
       { type: "message_stop" }])).rejects.toMatchObject({ code: "incomplete", retryable: false });
   });
 
-  it("extracts the completed Responses checkpoint without forwarding a sibling function call", async () => {
-    const call = { type: "function_call", id: "fc_1", call_id: "call_1", name: "read" };
-    const args = JSON.stringify({ resource_id: "files" });
-    const { events } = await send(request("openai-responses"), [...responses.slice(0, 3),
-      { type: "response.output_item.added", output_index: 1, item: { ...call, arguments: "" } },
-      { type: "response.function_call_arguments.delta", item_id: call.id, output_index: 1, delta: args },
-      { type: "response.function_call_arguments.done", item_id: call.id, output_index: 1, arguments: args },
-      { type: "response.output_item.done", output_index: 1, item: { ...call, arguments: args, status: "completed" } },
-      responses[3]]);
-    expect(events).toMatchObject([
-      { type: "compaction", checkpoint: { payload: { itemId: item.id, encryptedContent: item.encrypted_content } } },
-      { type: "finish", reason: "tool-calls" },
-    ]);
+  it("retains usage but never advances the history boundary with an unusable compacted window", async () => {
+    for (const output of [[], [{ ...item, encrypted_content: null }]]) {
+      const events: ModelEvent[] = [];
+      await expect(send(request("openai-responses"), { ...compacted, output }, events)).rejects.toMatchObject({ code: "native_compaction_failed" });
+      expect(events).toMatchObject([{ type: "finish", usage: { total: 5 } }]);
+    }
   });
 
-  it("rejects unsigned blocks and duplicate encrypted items", async () => {
+  it("rejects unsigned Messages blocks", async () => {
     const events: ModelEvent[] = [];
     await expect(send(request("anthropic"), messages.map(frame => frame.content_block
       ? { ...frame, content_block: { type: "compaction" } } : frame), events)).rejects.toMatchObject({ code: "native_compaction_failed" });
     expect(events).toMatchObject([{ type: "finish", usage: { total: 5 } }]);
-    await expect(send(request("openai-responses"), [...responses.slice(0, 3), responses[2], responses[3]]))
-      .rejects.toMatchObject({ code: "native_compaction_failed" });
   });
 
   it("rejects a foreign checkpoint before the target protocol can encode it", () => {

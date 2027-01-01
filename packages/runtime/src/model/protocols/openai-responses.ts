@@ -1,19 +1,23 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import type { NativeCheckpoint } from "@asterism-app/sdk/contracts";
+import { jsonSchema, type NativeCheckpoint } from "@asterism-app/sdk/contracts";
 import { compactionFailure, invalidCompactionOutput } from "../compaction.ts";
-import { ModelFailure, normalFinish, type ResolvedInputPart } from "../contract.ts";
+import { ModelFailure, type ResolvedInputPart } from "../contract.ts";
 import { mappedEffort, type Body } from "../request-encoding.ts";
 import { bearerHeaders, pickNative, type Finish, type LanguageModelProtocol, type ProtocolRequest, type StreamSink } from "./contract.ts";
 import { freeformSchema, functionEncoding, functionInput, invalidResponse, record, tokenCount, ToolStream, usage } from "./stream.ts";
 
 const nativeKeys = ["itemId", "reasoningEncryptedContent", "phase"] as const;
-const checkpointPayload = z.object({ itemId: z.string().regex(/\S/), encryptedContent: z.string().regex(/\S/) });
+// A compacted window can contain retained messages, tool exchanges and provider extensions.
+// Preserve every item and field; only the provider knows which ones its next request needs.
+const windowItem = z.object({ type: z.string().min(1) }).catchall(jsonSchema).refine(item =>
+  item.type !== "compaction" || (typeof item.encrypted_content === "string" && !!item.encrypted_content.trim()));
+const checkpointPayload = z.object({ output: z.array(windowItem).min(1) });
 
 function encodeCheckpoint(checkpoint: NativeCheckpoint) {
   const parsed = checkpointPayload.safeParse(checkpoint.payload);
   if (!parsed.success) throw compactionFailure("The Responses checkpoint is invalid.");
-  return { type: "compaction", id: parsed.data.itemId, encrypted_content: parsed.data.encryptedContent };
+  return parsed.data.output;
 }
 
 function fields(request: ProtocolRequest) {
@@ -53,8 +57,8 @@ function encodeInput(request: ProtocolRequest, f: ReturnType<typeof fields>): Bo
       input.push(pair);
     } else input.push(item);
   };
-  if (request.checkpoint) insert(request.checkpoint);
-  if (f.systemRole && request.instructions !== undefined) insert({ role: f.systemRole, content: request.instructions });
+  if (request.checkpoint) input.push(request.checkpoint);
+  if (!request.compact && f.systemRole && request.instructions !== undefined) insert({ role: f.systemRole, content: request.instructions });
   for (const item of request.messages) {
     if (item.kind === "input" || item.kind === "context") {
       insert({ role: "user", content: item.parts.map((part, index) => media(part, index, false)) });
@@ -107,8 +111,16 @@ function encodeInput(request: ProtocolRequest, f: ReturnType<typeof fields>): Bo
       } else insert(result);
     }
   }
-  if (request.compact) insert({ type: "compaction_trigger" });
   return input.flat();
+}
+
+function standalone(base: string, request: ProtocolRequest) {
+  const f = fields(request);
+  const body: Body = { model: request.settings.model.modelId, input: encodeInput(request, f) };
+  // Keep the live instructions outside the history the service can retain verbatim.
+  if (request.instructions !== undefined) body.instructions = request.instructions;
+  if (!f.omitPromptCacheKey && request.conversationId) body.prompt_cache_key = request.conversationId;
+  return { url: `${base}/responses/compact`, body };
 }
 
 function encode(request: ProtocolRequest, body: Body) {
@@ -146,8 +158,6 @@ function decoder(request: ProtocolRequest, sink: StreamSink) {
   const wrapped = request.compatibility.has("responsesWrapFreeformTools");
   let hasCalls = false;
   let refused = false;
-  let compactItem: Body | undefined;
-  let compactCount = 0;
   const indexOf = (event: Body) => {
     if (!Number.isInteger(event.output_index) || (event.output_index as number) < 0) invalidResponse("Invalid Responses output index.");
     return event.output_index as number;
@@ -161,6 +171,20 @@ function decoder(request: ProtocolRequest, sink: StreamSink) {
     sink.received.usage = usage(tokenCount(u.input_tokens), tokenCount(u.output_tokens),
       { cacheRead: tokenCount(incoming?.cached_tokens), reasoning: tokenCount(outgoing?.reasoning_tokens) });
   };
+  if (request.compact) {
+    let window: z.infer<typeof checkpointPayload> | undefined;
+    return {
+      accept(response: Body) {
+        updateUsage(response);
+        if (response.object === "response.compaction") window = checkpointPayload.safeParse(response).data;
+        sink.finish("stop");
+      },
+      checkpoint(finish: Finish): NativeCheckpoint {
+        if (!window) throw invalidCompactionOutput("Responses did not return a usable compacted window.", finish);
+        return { kind: "native", protocol: "openai-responses", payload: window };
+      },
+    };
+  }
   const textStart = (entry: Extract<Active, { kind: "message" }>) => {
     if (!entry.started) {
       entry.started = true;
@@ -170,16 +194,6 @@ function decoder(request: ProtocolRequest, sink: StreamSink) {
   return {
     accept(event: Body) {
       const type = event.type;
-      // A compaction operation produces one checkpoint, never executable sibling calls.
-      if (request.compact && typeof type === "string" && type.startsWith("response.") &&
-        !["response.created", "response.completed", "response.incomplete", "response.failed"].includes(type)) {
-        if (type === "response.output_item.done") {
-          const item = record(event.item);
-          if (item.type === "compaction" && (item.status == null || item.status === "completed")) { compactItem = item; compactCount++; }
-          if (item.type === "function_call" || item.type === "custom_tool_call") hasCalls = true;
-        }
-        return;
-      }
       if (type === "response.created" || type === "response.in_progress") {
         if (event.response) updateUsage(record(event.response));
       } else if (type === "response.output_item.added") {
@@ -284,12 +298,6 @@ function decoder(request: ProtocolRequest, sink: StreamSink) {
         }
       }
     },
-    checkpoint(finish: Finish) {
-      const payload = checkpointPayload.safeParse({ itemId: compactItem?.id, encryptedContent: compactItem?.encrypted_content });
-      if (!normalFinish(finish.reason) || compactCount !== 1 || !payload.success)
-        throw invalidCompactionOutput("Responses did not return one complete encrypted compaction item.", finish);
-      return { kind: "native" as const, protocol: "openai-responses" as const, payload: payload.data };
-    },
   };
 }
 
@@ -307,6 +315,6 @@ export const openaiResponses: LanguageModelProtocol = {
       if (event.type === "response.completed") return record(event.response);
     },
   },
-  compaction: { encode: encodeCheckpoint },
+  compaction: { encode: encodeCheckpoint, standalone },
   headers: bearerHeaders,
 };

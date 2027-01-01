@@ -6,7 +6,7 @@ import type { Body } from "../request-encoding.ts";
 
 /** Resolved domain input, after history projection, cap selection and reasoning capability gating. */
 export interface ProtocolRequest extends Omit<ModelInput, "checkpoint"> {
-  checkpoint?: Body;
+  checkpoint?: Body[];
   purpose: "probe" | "execution";
   stream: boolean;
   instructions?: string;
@@ -26,7 +26,7 @@ export interface StreamSink {
   finish(reason: string, rawFinishReason?: string): void;
 }
 
-/** One decoder per invocation. An unexpected EOF with no finish is an interrupted generation. */
+/** One decoder per invocation. Accepts either a single JSON result or successive stream events. */
 export interface ProtocolDecoder {
   accept(event: Body): void;
   checkpoint?(finish: Finish): NativeCheckpoint;
@@ -47,7 +47,9 @@ export interface LanguageModelProtocol {
     response(event: Body): Body | undefined;
   };
   compaction?: {
-    encode(checkpoint: NativeCheckpoint): Body;
+    encode(checkpoint: NativeCheckpoint): Body[];
+    /** A standalone operation owns its JSON request instead of extending a streaming generation. */
+    standalone?(base: string, request: ProtocolRequest): { url: string; body: Body };
     rejectsCheckpoint?(body: unknown): boolean;
   };
   headers(credential: ModelCredential): Headers;

@@ -9,7 +9,7 @@ import { ResponsesSockets } from "./protocols/responses-websocket.ts";
 import { invalidResponse } from "./protocols/stream.ts";
 import type { Body } from "./request-encoding.ts";
 import { RequestTimer } from "./request-timing.ts";
-import { post, readEvents, type StreamDiagnostics } from "./transport.ts";
+import { post, readEvents, readJson, type StreamDiagnostics } from "./transport.ts";
 
 /** One invocation owns its receiver. Measure on arrival, independently of progress publication. */
 async function receive(encoded: EncodedRequest, transport: typeof fetch, sockets: ResponsesSockets,
@@ -44,13 +44,14 @@ async function receive(encoded: EncodedRequest, transport: typeof fetch, sockets
         throw rejectedRequest(encoded, event);
       decoder.accept(event);
     };
-    const websocket = protocol.id === "openai-responses" && request.settings.provider.transport === "websocket-preferred"
+    const websocket = request.stream && protocol.id === "openai-responses" && request.settings.provider.transport === "websocket-preferred"
       ? sockets.stream(request, url, headers, body, signal, timing, accept) : undefined;
     if (websocket) {
       await websocket;
     } else {
       const response = await post(encoded, transport, signal, received);
-      await readEvents(response, diagnostics, accept);
+      if (request.stream) await readEvents(response, diagnostics, accept);
+      else accept(await readJson(response, diagnostics));
     }
     signal.throwIfAborted();
     received.timing ??= timing.end("failed");

@@ -3,7 +3,7 @@ import type { Json } from "@asterism-app/sdk/contracts";
 import type { PluginStorageDeclaration } from "@asterism-app/sdk/runtime";
 
 export const checkpointStorage = {
-  kind: "records", id: "agent-checkpoints", contracts: ["asterism.builtin/agent.context-checkpoint"], version: 4,
+  kind: "records", id: "agent-checkpoints", contracts: ["asterism.builtin/agent.context-checkpoint"], version: 5,
   migrations: {
     1(_contract: string, data: Json): Json {
       if (!data || typeof data !== "object" || Array.isArray(data) || typeof data.summary !== "string" || Object.hasOwn(data, "content"))
@@ -20,6 +20,18 @@ export const checkpointStorage = {
       const compactedThrough = context.parentId(keptFrom);
       if (compactedThrough === null) throw new Error("A checkpoint must replace a nonempty history prefix.");
       return { ...rest, compactedThrough };
+    },
+    4(_contract: string, data: Json): Json {
+      if (!data || typeof data !== "object" || Array.isArray(data)) return data;
+      const { content } = data;
+      if (!content || typeof content !== "object" || Array.isArray(content)
+        || content.kind !== "native" || content.protocol !== "openai-responses") return data;
+      const { payload } = content;
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)
+        || typeof payload.itemId !== "string" || typeof payload.encryptedContent !== "string")
+        throw new Error("Invalid Responses checkpoint payload.");
+      const item = { type: "compaction", id: payload.itemId, encrypted_content: payload.encryptedContent };
+      return { ...data, content: { ...content, payload: { output: [item] } } };
     },
   },
 } satisfies PluginStorageDeclaration;
