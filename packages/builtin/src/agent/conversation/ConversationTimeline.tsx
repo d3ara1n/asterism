@@ -1,6 +1,6 @@
 import { RendererViewStateProvider, useI18n, useRendererObject, useRendererViewState, type RendererViewStateEntry, type ContentReader } from "@asterism-app/sdk/renderer";
 import { Info } from "lucide-react";
-import { Component, memo, useState, type RefObject } from "react";
+import { createContext, memo, PureComponent, use, useState, type RefObject } from "react";
 import { motion } from "motion/react";
 
 import { Notice } from "./Notice";
@@ -8,7 +8,7 @@ import { cn, Markdown } from "@asterism-app/sdk/ui";
 import { conversationMessages } from "../../messages/conversation";
 import { displayInputParts } from "@asterism-app/builtin-api/contracts";
 import { ThinkingBlock } from "./ThinkingBlock";
-import { generating, timelineKey, type TimelineItem } from "./timeline";
+import { generating, streamingRow, timelineKey, type ConversationOutput, type TimelineItem } from "./timeline";
 import { ToolCall } from "./ToolCall";
 import { MessageAttachments, type InputFile } from "../../shared/attachments";
 import { BlockStateLine, Disclosure } from "./Disclosure";
@@ -43,6 +43,9 @@ export function ConversationTimeline({ items, viewState }: { items: readonly Tim
   })}</>;
 }
 
+const StreamingRows = createContext<ConversationOutput["updates"]>(new Map());
+export const StreamingRowsProvider = StreamingRows.Provider;
+
 interface AgentTimelineProps {
   rows: RefObject<HTMLDivElement | null>;
   scroll: RefObject<HTMLDivElement | null>;
@@ -64,7 +67,7 @@ type ReadingSnapshot = "bottom" | {
 
 /** Capture the old document immediately before React mutates it, not on every
  * scroll or when an asynchronous history request starts. Ordinary reflow is native. */
-export class AgentTimeline extends Component<AgentTimelineProps, {}, ReadingSnapshot> {
+export class AgentTimeline extends PureComponent<AgentTimelineProps, {}, ReadingSnapshot> {
   override getSnapshotBeforeUpdate(previous: AgentTimelineProps): ReadingSnapshot | null {
     const { rows, scroll, items, owners, isFollowing } = this.props;
     const viewport = scroll.current;
@@ -120,10 +123,12 @@ function presenceVariant(node: TimelineItem): TimelinePresenceVariant {
   return node.sender.kind === "user" ? "userMessage" : "incomingMessage";
 }
 
-const TimelineRow = memo(function TimelineRow({ node, viewState, enter, onToggleProcess }: {
+const TimelineRow = memo(function TimelineRow({ node: slot, viewState, enter, onToggleProcess }: {
   node: TimelineItem; viewState: TimelineViewState; enter: boolean;
   onToggleProcess(id: string): void;
 }) {
+  // Only streaming rows subscribe. Keep the same NodeView mounted through the handoff to history.
+  const node = streamingRow(slot) ? use(StreamingRows).get(slot) ?? slot : slot;
   const content = node.kind === "conversation-process"
     ? <ConversationProcess node={node} onToggle={() => onToggleProcess(node.id)} />
     : <NodeView node={node} entry={viewState.entry(timelineKey(node))} />;

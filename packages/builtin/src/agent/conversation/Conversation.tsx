@@ -1,7 +1,7 @@
 import { StatusIcon, EmptyState, ScrollArea, failureDisplay, commonMessages, cn, useDelayedBusy } from "@asterism-app/sdk/ui";
 import { MessageSquare, RotateCw } from "lucide-react";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
-import { AgentTimeline } from "./ConversationTimeline";
+import { AgentTimeline, StreamingRowsProvider } from "./ConversationTimeline";
 import { rowIndexAt } from "./navigation";
 import { MessageEditing } from "./MessageEditing";
 import { ConversationSharing } from "./share/ConversationSharing";
@@ -160,7 +160,7 @@ function Timeline({ viewState, historyWindow, running, feedback, manualThrough, 
   const object = useRendererObject();
   const snapshot = object.session.snapshot();
   const agent = historyWindow.group === null;
-  const { read, items, activeTail, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict } = useConversationHistory(
+  const { read, items, updates, activeTail, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict } = useConversationHistory(
     snapshot, historyWindow, running, feedback, manualThrough,
   );
   const later = read.data?.later ?? false;
@@ -332,8 +332,10 @@ function Timeline({ viewState, historyWindow, running, feedback, manualThrough, 
             <span className={styles.retryAction}><RotateCw aria-hidden="true" size={12} />{i18n.text(commonMessages.retry)}</span>
           </ConversationSeam></div>}
         </div>
-        <AgentTimeline rows={rows} scroll={scroll} viewState={viewState} items={timeline} entering={entering} owners={processOwners}
-          reducedMotion={reducedMotion} isFollowing={isFollowing} onLayout={onLayout} onToggleProcess={toggleProcess} />
+        <StreamingRowsProvider value={updates}>
+          <AgentTimeline rows={rows} scroll={scroll} viewState={viewState} items={timeline} entering={entering} owners={processOwners}
+            reducedMotion={reducedMotion} isFollowing={isFollowing} onLayout={onLayout} onToggleProcess={toggleProcess} />
+        </StreamingRowsProvider>
         <div className={styles.timelineTail}>
           {later && activeLoadingDirection === "later" && (
             <div className={styles.edgeLoading} role="status">

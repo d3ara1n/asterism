@@ -3,7 +3,7 @@ import { sessionSnapshot } from "@asterism-app/runtime/plugins/records";
 import { nodeView } from "@asterism-app/runtime/session/view";
 import { node, text, thinking, message as input } from "@asterism-app/runtime/session/test-nodes";
 import type { ModelLiveBlock, SessionSnapshot } from "@asterism-app/sdk/contracts";
-import { displayedTimeline, generating, isModelBlock, liveTimeline, savedTimeline, timelineKey, withLive } from "./timeline";
+import { conversationOutput, displayedTimeline, generating, isModelBlock, liveTimeline, savedTimeline, timelineKey, withLive } from "./timeline";
 import { diagnosticFeedback, type InlineFeedback } from "../feedback";
 
 /** The same two-layer composition as the agent card: saved content plus live blocks. */
@@ -33,6 +33,43 @@ describe("Agent typed record views", () => {
     expect(items.find(item => item.kind === "text")).not.toHaveProperty("generationFailed");
     expect(items.find(item => item.kind === "thinking")).toMatchObject({ generationFailed: true });
     expect(items.filter(item => item.kind === "notice")).toMatchObject([{ id: "response-error:r", level, origin, details, message: "Disconnected" }]);
+  });
+
+  // The list depends on slot identity. Its rows must still receive the latest content, even after live removal.
+  it("updates text in place and retains the last delta until the history read finishes", () => {
+    const first: ModelLiveBlock = { id: "live", responseId: "r", ordinal: 0, kind: "text", text: "A", endedAt: null };
+    const start = conversationOutput(null, [first], false, true);
+    const next = conversationOutput(start, [{ ...first, text: "AB" }], false, true);
+    const waiting = conversationOutput(next, [{ ...first, text: "ABC" }], true, true);
+    const retained = conversationOutput(waiting, [], true, false);
+    expect(next.slots).toBe(start.slots);
+    expect(next.updates.get(first)).toMatchObject({ text: "AB" });
+    expect(retained.slots).toBe(start.slots);
+    expect(retained.updates.get(first)).toMatchObject({ text: "ABC" });
+    expect(conversationOutput(retained, [], false, false).slots).toEqual([]);
+  });
+
+  it("routes parallel tool progress by row and recomposes when a tool changes phase", () => {
+    const tool: ModelLiveBlock = { id: "first", responseId: "r", ordinal: 0, kind: "toolcall", name: "read",
+      state: "executing", input: { kind: "structured", value: {} }, draft: null, invocation: null, result: { kind: "running", data: null } };
+    const second = { ...tool, id: "second", ordinal: 1, state: "input" as const, input: null, result: null };
+    const start = conversationOutput(null, [tool, second], false, true);
+    const progress = { ...tool, result: { kind: "running" as const, data: "partial" } };
+    const draft = { ...second, draft: { kind: "structured" as const, text: '{"path":' } };
+    const next = conversationOutput(start, [progress, draft], false, true);
+    expect(next.slots).toBe(start.slots);
+    expect(next.updates.get(tool)).toBe(progress);
+    expect(next.updates.get(second)).toBe(draft);
+    const ready = conversationOutput(next, [progress, { ...second, state: "ready", input: tool.input }], false, true);
+    expect(ready.slots).toMatchObject([{ result: { data: "partial" } }, { state: "ready" }]);
+  });
+
+  it("does not reuse a streaming slot for a different response at the same ordinal", () => {
+    const first: ModelLiveBlock = { id: "one", responseId: "r1", ordinal: 0, kind: "text", text: "A", endedAt: null };
+    const start = conversationOutput(null, [first], false, true);
+    const retry = { ...first, id: "two", responseId: "r2", text: "Retry" };
+    const next = conversationOutput(start, [retry], false, true);
+    expect(next.slots.map(timelineKey)).toEqual([timelineKey(retry)]);
   });
 
   // A record update may precede its body read and the removal of its live block; preserve one item until the saved view catches up.
@@ -132,8 +169,12 @@ describe("Agent typed record views", () => {
   it("shows thinking before the first delta and removes a blank row once generation ends", () => {
     const start = { id: "r:0", responseId: "r", ordinal: 0, kind: "thinking" as const, text: "", startedAt: 1, endedAt: null };
     const reply = { id: "r:1", responseId: "r", ordinal: 1, kind: "text" as const, text: "Live", endedAt: null };
-    expect(displayedTimeline([start])).toEqual([start]);
-    expect(displayedTimeline([{ ...start, text: " ", endedAt: 2 }, reply])).toEqual([reply]);
+    const initial = conversationOutput(null, [start, reply], false, true);
+    expect(displayedTimeline(initial.slots)).toEqual([start, reply]);
+    const streaming = conversationOutput(initial, [{ ...start, text: " " }, reply], false, true);
+    expect(streaming.slots).toBe(initial.slots);
+    const stopped = conversationOutput(streaming, [{ ...start, text: " ", endedAt: 2 }, reply], false, true);
+    expect(displayedTimeline(stopped.slots)).toEqual([reply]);
     const finished = { ...start, text: "Summary", endedAt: 2 };
     expect(displayedTimeline([finished, reply])).toEqual([finished, reply]);
   });

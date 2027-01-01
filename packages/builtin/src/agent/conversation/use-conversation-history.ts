@@ -5,7 +5,9 @@ import type { ConversationFeedback } from "../feedback";
 import { readConversationView } from "./read-history";
 import { belongsToConversation, type ConversationHistoryWindow, type ConversationLocateResult } from "./history-window";
 import type { EvictionSide, RecordEvictOptions } from "../../shared/record-window";
-import { displayedTimeline, liveTimeline, conversationTimeline, withLive } from "./timeline";
+import { conversationOutput, displayedTimeline, conversationTimeline, withLive } from "./timeline";
+
+const noBlocks = [] as const;
 
 /** Owns the reading window and handoff from live output to saved records. */
 export function useConversationHistory(snapshot: RendererSessionSnapshot | null, window: ConversationHistoryWindow,
@@ -13,24 +15,23 @@ export function useConversationHistory(snapshot: RendererSessionSnapshot | null,
   const read = useSessionRead(snapshot,
     useCallback((snapshot, signal) => readConversationView(snapshot, window, signal, manualThrough), [window, manualThrough]),
     { keepPrevious: true });
-  const { group } = window;
-  const models = useRendererModels();
-  // The model service already scopes blocks to this object. Filter before retaining a live tail across reads.
-  const blocks = useMemo(() => models.blocks.filter(block => (block.group ?? null) === group), [models.blocks, group]);
-
   const { data, status, retry } = read;
   const later = data?.later ?? false;
+  const { group } = window;
+  const models = useRendererModels();
+  // Historical windows never observe a live tail. Filter by run before retaining blocks across reads.
+  const blocks = useMemo(() => later ? noBlocks : models.blocks.filter(block => (block.group ?? null) === group),
+    [later, models.blocks, group]);
   const tipRunning = running && !later;
   const retaining = status === "loading" && data !== null && !later;
-  const [observed, setObserved] = useState(() => liveTimeline(null, blocks, retaining, tipRunning));
-  const output = liveTimeline(observed, blocks, retaining, tipRunning);
+  const [observed, setObserved] = useState(() => conversationOutput(null, blocks, retaining, tipRunning));
+  const output = conversationOutput(observed, blocks, retaining, tipRunning);
   // Adjust only when an observed input changes; React restarts this component with the new immutable state.
   if (output !== observed) setObserved(output);
-  const saved = useMemo(() => data ? conversationTimeline(data.projection, output.active, feedback) : null,
-    [data, output.active, feedback]);
-  // Live blocks only attach when the reading window reaches the timeline tip; historical slices never append live output.
-  const items = useMemo(() => saved ? displayedTimeline(withLive(saved, later ? [] : output.visible)) : [],
-    [saved, later, output.visible]);
+  const { live, slots, updates } = output;
+  const saved = useMemo(() => data ? conversationTimeline(data.projection, live.active, feedback) : null,
+    [data, live.active, feedback]);
+  const items = useMemo(() => saved ? displayedTimeline(withLive(saved, slots)) : [], [saved, slots]);
   // A retained read can still end at the previous input while a new turn is already working.
   const hasFooter = useMemo(() => {
     if (!saved?.tail) return false;
@@ -75,5 +76,5 @@ export function useConversationHistory(snapshot: RendererSessionSnapshot | null,
     return side;
   }, [data, status, retry, window]);
 
-  return { read, items, activeTail: output.active, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict };
+  return { read, items, updates, activeTail: live.active, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict };
 }

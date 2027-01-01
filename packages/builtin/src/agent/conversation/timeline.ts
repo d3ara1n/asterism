@@ -212,6 +212,45 @@ export function liveTimeline(previous: LiveTimelineState | null, blocks: readonl
   return { blocks, retaining, visible, active };
 }
 
+export interface ConversationOutput {
+  live: LiveTimelineState;
+  /** Representatives for ordering, folding and presence, not the current content of a streaming row. */
+  slots: readonly ModelLiveBlock[];
+  updates: ReadonlyMap<TimelineItem, ModelLiveBlock>;
+}
+
+export function streamingRow(item: TimelineItem): boolean {
+  return generating(item) || (item.kind === "toolcall" && "state" in item);
+}
+
+/** Text and thinking occupy a row from generation start; settlement can remove blank thinking.
+ * Tool drafts and running results belong to the row, but the tool identity also feeds process summaries. */
+function sameLiveSlot(slot: ModelLiveBlock, block: ModelLiveBlock): boolean {
+  if (slot.responseId !== block.responseId || slot.ordinal !== block.ordinal || slot.kind !== block.kind) return false;
+  if (slot.kind === "toolcall" && block.kind === "toolcall") {
+    return slot.state === block.state && slot.name === block.name && slot.invocation === block.invocation;
+  }
+  return generating(slot) && generating(block);
+}
+
+/** Compare only live blocks. Keep the structural input stable across content updates, including
+ * when the previous content is retained until a pending history read has caught up. */
+export function conversationOutput(previous: ConversationOutput | null, blocks: readonly ModelLiveBlock[],
+  retaining: boolean, running: boolean): ConversationOutput {
+  const live = liveTimeline(previous?.live ?? null, blocks, retaining, running);
+  if (previous?.live === live) return previous;
+  const slots = previous?.slots;
+  if (!slots || slots.length !== live.visible.length) return { live, slots: live.visible, updates: new Map() };
+  const updates = new Map<TimelineItem, ModelLiveBlock>();
+  for (let i = 0; i < slots.length; i++) {
+    const slot = slots[i]!, block = live.visible[i]!;
+    if (slot === block) continue;
+    if (!sameLiveSlot(slot, block)) return { live, slots: live.visible, updates: new Map() };
+    updates.set(slot, block);
+  }
+  return { live, slots, updates };
+}
+
 /** Show thinking from generation start, but keep a finished row only if it has readable content. */
 export function displayedTimeline(items: readonly TimelineItem[]): TimelineItem[] {
   return items.filter(item => item.kind !== "thinking" || generating(item) || item.text.trim() !== "");
