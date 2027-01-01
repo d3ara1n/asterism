@@ -16,7 +16,7 @@ export const terminalStatusSchema = z.strictObject({
 export type TerminalStatus = z.infer<typeof terminalStatusSchema>;
 export const inactiveStatus: TerminalStatus = { state: "inactive", shell: null, integration: false, exitCode: null, error: null, cwd: null, lastExitCode: null };
 
-/** Terminal channel: the frontend sends input, dimensions, and rendered-character acknowledgments; the backend sends screen resets, output, dimensions, and status, all delivered in order. */
+/** Input, proposed dimensions and acknowledgments for a screen attachment. */
 export type TerminalUp =
   | { type: "input"; data: string }
   /** xterm binary input (such as X10 mouse reports), with each character representing one byte. */
@@ -26,6 +26,9 @@ export type TerminalUp =
   /** The frontend screen has remounted and requests a current screen snapshot. */
   | { type: "refresh" };
 export type TerminalDown =
+  /** No shell instance exists. Release the local screen; the attachment can receive a later reset. */
+  | { type: "inactive" }
+  /** Start a fresh parser at these dimensions and feed it the snapshot, which may be empty. */
   | { type: "reset"; cols: number; rows: number; data: string }
   | { type: "output"; data: string }
   | { type: "resize"; cols: number; rows: number }
