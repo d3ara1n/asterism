@@ -30,7 +30,7 @@ export type WorkbenchView = WorkbenchEnvironment & {
 
 /** Canvas cards observe their own node and island, not the graph or the strip's selection. */
 type CardActions = Pick<WorkbenchView, "ready" | "run" | "canvas">
-  & Pick<WorkbenchIslands, "openObject" | "closeObject"> & { sessionId: string };
+  & Pick<WorkbenchIslands, "openObject" | "closeObject"> & { sessionId: string; active: boolean };
 const CardActionsContext = createContext<CardActions | null>(null);
 export const CardActionsProvider = CardActionsContext.Provider;
 export function useCardActions(): CardActions {

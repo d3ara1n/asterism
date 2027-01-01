@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { useRendererModels, useSessionRead, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
+import { useCardPresentationActive, useRendererModels, useSessionRead, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { AgentInputMessage } from "@asterism-app/builtin-api/contracts";
 import type { ConversationFeedback } from "../feedback";
 import { readConversationView } from "./read-history";
@@ -14,6 +14,7 @@ const noBlocks = [] as const;
 export function useConversationHistory(snapshot: RendererSessionSnapshot | null, window: ConversationHistoryWindow,
   running: boolean, feedback: readonly ConversationFeedback[], manualThrough: string | null) {
   const { source, group } = window;
+  const presenting = useCardPresentationActive();
   const observation = useHistoryObservation(snapshot, source, "conversation", group, feedback);
   const read = useSessionRead(observation,
     useCallback((snapshot, signal) => readConversationView(snapshot, window, signal, manualThrough), [window, manualThrough]),
@@ -22,12 +23,13 @@ export function useConversationHistory(snapshot: RendererSessionSnapshot | null,
   const later = data?.later ?? false;
   const models = useRendererModels();
   // Historical windows never observe a live tail. Filter by run before retaining blocks across reads.
-  const blocks = useMemo(() => later ? noBlocks : models.blocks.filter(block => (block.group ?? null) === group),
-    [later, models.blocks, group]);
+  const blocks = useMemo(() => !presenting || later ? noBlocks : models.blocks.filter(block => (block.group ?? null) === group),
+    [presenting, later, models.blocks, group]);
   const tipRunning = running && !later;
   const retaining = status === "loading" && data !== null && !later;
   const [observed, setObserved] = useState(() => conversationOutput(null, blocks, retaining, tipRunning));
-  const output = conversationOutput(observed, blocks, retaining, tipRunning);
+  // Do not clear a displayed tail while its history observation is paused.
+  const output = presenting ? conversationOutput(observed, blocks, retaining, tipRunning) : observed;
   // Adjust only when an observed input changes; React restarts this component with the new immutable state.
   if (output !== observed) setObserved(output);
   const { live, slots, updates } = output;

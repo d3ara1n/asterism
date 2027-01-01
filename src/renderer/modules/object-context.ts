@@ -1,5 +1,5 @@
 import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
-import { RendererCatalogsProvider, RendererModelsProvider, RendererPreferencesProvider, RendererToolsProvider, type RendererCatalogs, type RendererObjectContext } from "@asterism-app/sdk/renderer";
+import { RendererCatalogsProvider, RendererModelsProvider, RendererPreferencesProvider, RendererToolsProvider, useCardPresentationActive, type RendererCatalogs, type RendererObjectContext } from "@asterism-app/sdk/renderer";
 import { pluginOf, resourceCall, reference, LanguageModelCatalog, ShellProfilesCatalog } from "@asterism-app/sdk/contracts";
 import { catalogLanguageModels } from "@asterism-app/runtime/shared/configuration";
 import type { WorkbenchObject } from "@asterism-app/runtime/shared/workbench";
@@ -82,7 +82,8 @@ export function useSessionObjectContext(controller: SessionController, object: P
 export function SessionObjectServices({ controller, object, children }: {
   controller: SessionController; object: WorkbenchObject; children: ReactNode;
 }) {
-  const live = useObjectLive(controller, object.id);
+  const presenting = useCardPresentationActive();
+  const live = useObjectLive(controller, object.id, presenting);
   const registry = useModuleViews();
   // Subscribe only to this object's live blocks: its model context retains its identity while other objects generate.
   const models = useMemo(() => ({ blocks: live }), [live]);

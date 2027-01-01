@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { RecordInfo } from "@asterism-app/sdk/contracts";
-import type { RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
+import { useCardPresentationActive, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { AgentInputMessage, ContextCheckpoint, ContextPruning, executionRecordIds } from "@asterism-app/builtin-api/contracts";
 import type { ConversationFeedback } from "../feedback.ts";
 import { conversationRecordIds } from "./history-window.ts";
@@ -73,9 +73,12 @@ export function observeHistory(previous: Observation | null, snapshot: RendererS
 /** The fixed read handle lives only with the mounted reader, not with retained window state. */
 export function useHistoryObservation(snapshot: RendererSessionSnapshot | null, source: string,
   read: HistoryRead, group: string | null = null, feedback?: readonly ConversationFeedback[]) {
+  const presenting = useCardPresentationActive();
   const [previous, setPrevious] = useState<Observation | null>(null);
-  const observation = useMemo(() => observeHistory(previous, snapshot, source, read, group, feedback),
-    [previous, snapshot, source, read, group, feedback]);
+  // Keep an existing reading window mounted. A card that starts dormant has no read
+  // until it approaches the viewport; on return, compare directly with the current path.
+  const observation = useMemo(() => presenting ? observeHistory(previous, snapshot, source, read, group, feedback) : previous,
+    [presenting, previous, snapshot, source, read, group, feedback]);
   if (previous !== observation) setPrevious(observation);
   return observation?.snapshot ?? null;
 }

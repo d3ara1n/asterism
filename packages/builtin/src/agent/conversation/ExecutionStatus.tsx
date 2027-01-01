@@ -1,4 +1,4 @@
-import { useI18n } from "@asterism-app/sdk/renderer";
+import { useCardPresentationActive, useI18n } from "@asterism-app/sdk/renderer";
 import { Orb, type OrbState, cn, useVisibleClock } from "@asterism-app/sdk/ui";
 import { AnimatePresence, motion, useReducedMotion, type MotionValue } from "motion/react";
 import { useEffect, useRef, type RefObject } from "react";
@@ -26,18 +26,19 @@ export function ExecutionStatus({ activity, maintenance, workingLabel, startedAt
   const i18n = useI18n();
   const row = useRef<HTMLDivElement>(null);
   const resumeAt = activity?.resumeAt ?? null;
-  const now = useVisibleClock(resumeAt === null ? 1000 : 250, startedAt !== null || resumeAt !== null);
+  const presenting = useCardPresentationActive();
+  const now = useVisibleClock(resumeAt === null ? 1000 : 250, presenting && (startedAt !== null || resumeAt !== null));
   useEffect(() => {
     const element = row.current;
     const root = viewport.current;
-    if (!element || !root) return;
+    if (!presenting || !element || !root) return;
     const observer = new IntersectionObserver(entries => {
       const latest = entries.at(-1);
       if (latest) visible.set(latest.intersectionRatio);
     }, { root, threshold: visibilitySteps });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [viewport, visible]);
+  }, [presenting, viewport, visible]);
   const phase = executionPhase(activity, maintenance, now);
   const duration = formatElapsedTime(startedAt, now);
   const label = phase.kind === "pruning" ? i18n.text(conversationMessages.pruning)
@@ -55,13 +56,14 @@ export function ExecutionStatus({ activity, maintenance, workingLabel, startedAt
 
 /** The orb remounts its drawing for each state, so successive phases cross-fade in one fixed slot. */
 function PhaseOrb({ phase }: { phase: ExecutionPhase["kind"] }) {
+  const presenting = useCardPresentationActive();
   const reducedMotion = useReducedMotion() === true;
   return <span aria-hidden className={styles.phaseOrbSlot}>
     <AnimatePresence initial={false}>
       <motion.span key={phase} className={cn(styles.phaseOrbLayer, phase === "retrying" || phase === "waiting" ? shared.warning : shared.primaryText)}
         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
         transition={reducedMotion ? immediateTransition : conversationTransition}>
-        <Orb state={orbStates[phase]} size={orbSize} className={styles.phaseOrb} />
+        <Orb paused={!presenting} state={orbStates[phase]} size={orbSize} className={styles.phaseOrb} />
       </motion.span>
     </AnimatePresence>
   </span>;

@@ -158,8 +158,8 @@ export function Workbench({ ref, controller, session, ready, run, onHome, store,
   const islands = useMemo<WorkbenchIslands>(() => ({ ...islandActions, canvasVisible, openObjects, focusedObjectId }),
     [islandActions, canvasVisible, openObjects, focusedObjectId]);
   const cardActions = useMemo(() => ({
-    sessionId: session.id, ready, run, canvas, openObject: islandActions.openObject, closeObject: islandActions.closeObject,
-  }), [session.id, ready, run, canvas, islandActions]);
+    sessionId: session.id, active, ready, run, canvas, openObject: islandActions.openObject, closeObject: islandActions.closeObject,
+  }), [session.id, active, ready, run, canvas, islandActions]);
   // Assemble the environment by field, notifying cards and islands only when fields actually change.
   const context = useMemo<WorkbenchView>(
     () => ({ controller, session, ready, run, canvas, islands }),

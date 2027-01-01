@@ -3,7 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
-import { CardHeader, useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
+import { CardHeader, useCardPresentationActive, useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
 import { Button, IconButton, ConfirmDialog, type StatusTone, cn } from "@asterism-app/sdk/ui";
 import { toast } from "sonner";
 import { Play, Power, RotateCcw } from "lucide-react";
@@ -64,10 +64,15 @@ export function TerminalCard() {
   const terminalRef = useRef<Terminal | null>(null);
   const pendingFocus = useRef(false);
   const [error, setError] = useState<string | null>(null), [starting, setStarting] = useState(false);
-  const active = status.state !== "inactive";
+  // Before the first presentation the link acknowledges output without a screen;
+  // attach requests a fresh snapshot. Keep xterm and its scroll position across later pans.
+  const presenting = useCardPresentationActive();
+  const [attached, setAttached] = useState(status.state !== "inactive" && presenting);
+  const needsScreen = status.state !== "inactive" && (presenting || attached);
+  if (attached !== needsScreen) setAttached(needsScreen);
   useEffect(() => {
     const host = container.current;
-    if (!host || !active) return;
+    if (!host || !needsScreen) return;
     const terminal = new Terminal({ cols: 100, rows: 28, scrollback: 5000, allowProposedApi: true,
       ...terminalTypography(), cursorBlink: false,
       theme: { background: "#1e1e1e", foreground: "#d4d4d4", cursor: "#d4d4d4" } });
@@ -142,7 +147,7 @@ export function TerminalCard() {
       input.dispose(); binary.dispose(); detach(); screen.dispose();
       terminal.dispose(); terminalRef.current = null;
     };
-  }, [link, active]);
+  }, [link, needsScreen]);
   const start = async () => {
     setStarting(true); setError(null);
     pendingFocus.current = true;

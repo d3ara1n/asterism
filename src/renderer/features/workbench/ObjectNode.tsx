@@ -1,3 +1,4 @@
+import { RendererCardPresentationProvider } from "@asterism-app/sdk/renderer";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
 import { Handle, NodeResizeControl, Position, useEqualSelector, useInternalNodes, useNodeConnections, useUpdateNodeInternals, useViewportStore, type Node, type NodeProps } from "@xyflow/react";
 import { Grip, SquareArrowLeftEnter, SquareArrowRightExit } from "lucide-react";
@@ -15,7 +16,7 @@ import { minimumCardHeight, minimumCardWidth } from "./layout";
 import { ObjectActions } from "./ObjectActions";
 import { ObjectCard, type ViewPatch } from "./ObjectCard";
 import { useObjectView } from "./object-view";
-import { cardDetailZoom } from "./viewport";
+import { cardPresentation } from "./viewport";
 import { useModuleViews } from "../../modules/views";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
 
@@ -28,7 +29,10 @@ export const ObjectNode = memo(function ObjectNode({
   id, data, selected, width, height, positionAbsoluteX: x, positionAbsoluteY: y, isConnectable,
 }: NodeProps<ObjectNodeType>) {
   const connections = useNodeConnections();
-  const overview = useViewportStore(state => state.transform[2] < cardDetailZoom);
+  const { active } = useCardActions();
+  const bounds = { x, y, width: width ?? 0, height: height ?? 0 };
+  const presentation = useViewportStore(state => cardPresentation(bounds, state));
+  const overview = presentation === "overview";
   const neighbors = useInternalNodes(connections.map(edge => edge.source === id ? edge.target : edge.source));
   const ports = useEqualSelector((items: typeof neighbors) =>
     layoutPorts({ id, position: { x, y }, width, height }, items, connections), samePorts)(neighbors);
@@ -48,7 +52,9 @@ export const ObjectNode = memo(function ObjectNode({
       style={port.side === Position.Left || port.side === Position.Right ? { top: `${port.offset * 100}%` } : { left: `${port.offset * 100}%` }}
       isConnectable={isConnectable} isConnectableEnd={data.object.receivesLinks} />)}
     {data.object.retiring ? <RetiringObject data={data} overview={overview} />
-      : <ObjectNodeContent id={id} data={data} selected={selected} overview={overview} />}
+      : <RendererCardPresentationProvider value={active && presentation === "detail"}>
+        <ObjectNodeContent id={id} data={data} selected={selected} overview={overview} />
+      </RendererCardPresentationProvider>}
   </>;
 });
 

@@ -731,6 +731,14 @@ label[data-slot=field-label]:has(> [data-slot=field]):has(:disabled) { cursor: n
 .react-flow .react-flow__node.draggable { cursor: default; }
 .react-flow .react-flow__node.draggable.dragging { cursor: grabbing; }
 
+/* Only the fixed body can skip rendering. The title bar, handles and overview remain measurable.
+   Auto keeps offscreen detail available for find and focus. Overview is already inert. */
+.card-detail [data-object-content] { content-visibility: auto; }
+.card-detail[inert] [data-object-content] { content-visibility: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .card-detail[inert] [data-object-content] { transition: content-visibility var(--motion-fast) allow-discrete; }
+}
+
 /* Semantic zoom overview: the stage establishes the card's screen footprint as a size container and scales
    back up so borders, corners, and typography stay crisp in screen pixels. Three density tiers degrade by
    container size: expanded overview (icon plate + wrapped title + kind), compact row (icon + title), and icon-only. */

@@ -33,6 +33,7 @@ import {
 import { builtin } from "@asterism-app/builtin-api/contracts";
 import {
   CardHeader,
+  useCardPresentationActive,
   useI18n,
   useRendererApplication,
   useRendererCalls,
@@ -199,6 +200,7 @@ export function BrowserHeader({ data }: { data: BrowserResourceState }) {
 
 export function BrowserCard({ data }: { data: BrowserResourceState }) {
   const app = useRendererApplication();
+  const presenting = useCardPresentationActive();
   const object = useRendererObject();
   const calls = useRendererCalls();
   const i18n = useI18n();
@@ -252,7 +254,7 @@ export function BrowserCard({ data }: { data: BrowserResourceState }) {
   // Track unscaled layout dimensions (immune to React Flow zoom) and gate streaming on visibility.
   useEffect(() => {
     const stage = stageRef.current;
-    if (!stage) return;
+    if (!presenting || !stage) return;
     const viewerId = Symbol("browser-viewer");
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -262,7 +264,8 @@ export function BrowserCard({ data }: { data: BrowserResourceState }) {
     let lastDpr = 0;
     let lastActive = false;
     let docVisible = typeof document === "undefined" || document.visibilityState === "visible";
-    let inView = true;
+    // The host can prewarm the card outside the visible area. Only the actual stage requests frames.
+    let inView = typeof IntersectionObserver === "undefined";
 
     const pushSize = (immediate: boolean) => {
       if (disposed) return;
@@ -341,7 +344,7 @@ export function BrowserCard({ data }: { data: BrowserResourceState }) {
       observer.disconnect();
       link.updateViewer(viewerId, { width: 0, height: 0, dpr: 1, active: false, liveSurface: hasLiveSurface });
     };
-  }, [link, hasLiveSurface]);
+  }, [link, hasLiveSurface, presenting]);
 
   const drawSurfaceImage = (source: CanvasImageSource, logicalW: number, logicalH: number) => {
     const canvas = canvasRef.current;
@@ -367,7 +370,7 @@ export function BrowserCard({ data }: { data: BrowserResourceState }) {
 
   // Zero-copy GPU LiveSurface VideoFrame subscription on desktop hosts.
   useEffect(() => {
-    if (!surfaceId || !hasLiveSurface || !app.liveSurface) return;
+    if (!presenting || !surfaceId || !hasLiveSurface || !app.liveSurface) return;
     const unsubscribe = app.liveSurface.subscribe(surfaceId, ({ frame, width, height }) => {
       try {
         drawSurfaceImage(frame, width, height);
@@ -377,11 +380,11 @@ export function BrowserCard({ data }: { data: BrowserResourceState }) {
     });
     link.send({ type: "refresh" });
     return unsubscribe;
-  }, [app.liveSurface, hasLiveSurface, link, surfaceId]);
+  }, [app.liveSurface, hasLiveSurface, link, surfaceId, presenting]);
 
   // Encoded JPEG frame decoder for Web Access viewers without LiveSurface.
   useEffect(() => {
-    if (hasLiveSurface) return;
+    if (!presenting || hasLiveSurface) return;
     let disposed = false;
     let decoding = false;
     let latestPending: BrowserFrame | null = null;
@@ -439,7 +442,7 @@ export function BrowserCard({ data }: { data: BrowserResourceState }) {
       disposed = true;
       detach();
     };
-  }, [hasLiveSurface, link]);
+  }, [hasLiveSurface, link, presenting]);
 
   // Non-passive wheel listener with rAF coalescing and deltaMode normalization.
   useEffect(() => {

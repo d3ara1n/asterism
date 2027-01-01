@@ -10,7 +10,10 @@ export function useSession(controller: SessionController) {
 export function useSessionActivity(controller: SessionController) {
   return useSyncExternalStore(controller.subscribeProgress, controller.getActivity);
 }
-/** Live blocks for one object; rerender only when this object's blocks change. */
-export function useObjectLive(controller: SessionController, objectId: string) {
-  return useSyncExternalStore(controller.subscribeProgress, () => controller.liveOf(objectId));
+const noSubscription = () => () => {};
+
+/** The controller always applies deltas. A dormant view samples the latest blocks on render
+ * without scheduling renders for progress; resubscribing reads the current snapshot. */
+export function useObjectLive(controller: SessionController, objectId: string, presenting: boolean) {
+  return useSyncExternalStore(presenting ? controller.subscribeProgress : noSubscription, () => controller.liveOf(objectId));
 }

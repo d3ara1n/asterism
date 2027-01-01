@@ -11,7 +11,7 @@ import { ConversationSeam } from "./ConversationSeam";
 import { ComposerTray, MessageComposer } from "./Composer";
 import type { ComposerEditorHandle } from "./composer-editor";
 import { conversationMessages } from "../../messages/conversation";
-import { CardHeader, useI18n, useRendererCalls, useRendererConfig, useRendererObject, useSessionRead } from "@asterism-app/sdk/renderer";
+import { CardHeader, useCardPresentationActive, useI18n, useRendererCalls, useRendererConfig, useRendererObject, useSessionRead } from "@asterism-app/sdk/renderer";
 import { BuiltinSettings } from "../../settings/contract";
 import { toast } from "sonner";
 import { AttachAgentDirectories } from "../data";
@@ -73,7 +73,8 @@ function ConversationBody({ preparing, reducedMotion, children }: {
   preparing: boolean; reducedMotion: boolean; children: ReactNode;
 }) {
   const i18n = useI18n();
-  const showLoading = useDelayedBusy(preparing, { busyDelay: 500, busyMinDuration: 0 });
+  const presenting = useCardPresentationActive();
+  const showLoading = useDelayedBusy(presenting && preparing, { busyDelay: 500, busyMinDuration: 0 });
   return <div className={styles.body}>
     {preparing && showLoading && <EmptyState className={styles.emptyState}
       icon={<StatusIcon tone="progress" />} label={i18n.text(commonMessages.loading)} />}
@@ -169,6 +170,7 @@ const TimelineSurface = memo(function TimelineSurface({ viewState, historyWindow
   const i18n = useI18n();
   const object = useRendererObject();
   const snapshot = object.session.snapshot();
+  const presenting = useCardPresentationActive();
   const agent = historyWindow.group === null;
   const { read, items, activeTail, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict } = history;
   const later = read.data?.later ?? false;
@@ -189,10 +191,10 @@ const TimelineSurface = memo(function TimelineSurface({ viewState, historyWindow
   const pendingJump = useRef<{ after: typeof read.data; input: string | null } | null>(null);
   // Measure in the parent, after AgentTimeline restores the reader's anchor for the new rows.
   useLayoutEffect(() => {
-    if (presented && !pendingJump.current) navigation.current?.update();
-  }, [presented, timeline, read.data]);
+    if (presenting && presented && !pendingJump.current) navigation.current?.update();
+  }, [presenting, presented, timeline, read.data]);
   useLayoutEffect(() => {
-    if (!presented) return;
+    if (!presenting || !presented) return;
     const viewport = scroll.current;
     const content = rows.current?.parentElement;
     if (!viewport || !content) return;
@@ -203,7 +205,7 @@ const TimelineSurface = memo(function TimelineSurface({ viewState, historyWindow
     observer.observe(viewport);
     observer.observe(content);
     return () => observer.disconnect();
-  }, [hasSnapshot, presented, scroll, rows, onLayout]);
+  }, [presenting, hasSnapshot, presented, scroll, rows, onLayout]);
   const [loadingDirection, setLoadingDirection] = useState<"earlier" | "later" | null>(null);
   const activeLoadingDirection = read.status === "loading" ? loadingDirection : null;
 
@@ -253,11 +255,11 @@ const TimelineSurface = memo(function TimelineSurface({ viewState, historyWindow
       toast.info(i18n.text(conversationMessages.jumpNotFound));
     }
   };
-  usePendingResourceJump(object.ref, agent && read.status === "ready", jumpToInput);
+  usePendingResourceJump(object.ref, presenting && agent && read.status === "ready", jumpToInput);
 
   useEffect(() => {
     if (read.status !== "loading") setLoadingDirection(null);
-    if (read.status !== "ready" || !rows.current) return;
+    if (!presenting || read.status !== "ready" || !rows.current) return;
     const { data } = read;
     const layout = () => {
       const jump = pendingJump.current;
@@ -284,7 +286,7 @@ const TimelineSurface = memo(function TimelineSurface({ viewState, historyWindow
     };
     if (!presented) return whenMarkdownReady(rows.current, layout);
     layout();
-  }, [read.status, read.data, presented, historyWindow, latest, isFollowing, loadEarlier, evictFromViewport, checkEdgePrefetch, scroll, onLayout, i18n]);
+  }, [presenting, read.status, read.data, presented, historyWindow, latest, isFollowing, loadEarlier, evictFromViewport, checkEdgePrefetch, scroll, onLayout, i18n]);
 
   const handleScrollEnd = useCallback(() => {
     if (isJumping() || read.status !== "ready" || pendingJump.current) return;
@@ -320,8 +322,8 @@ const TimelineSurface = memo(function TimelineSurface({ viewState, historyWindow
         onSelect={agent ? id => requestResourceJump(object.ref, id) : jumpToInput} onScrollTo={jumpTo} />
       <ScrollArea viewportRef={scroll} className={styles.scrollArea}
         viewportClassName={styles.scrollViewport} contentClassName={styles.scrollContent}
-        viewportProps={{ onScrollEnd: presented ? handleScrollEnd : undefined, onScroll: () => {
-          if (!presented) return;
+        viewportProps={{ onScrollEnd: presenting && presented ? handleScrollEnd : undefined, onScroll: () => {
+          if (!presenting || !presented) return;
           const measured = onScroll();
           navigation.current?.update(measured);
           if (!isFollowing()) checkEdgePrefetch(measured);

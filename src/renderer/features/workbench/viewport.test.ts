@@ -1,5 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { locateViewport, overviewMinZoom } from "./viewport";
+import { cardDetailZoom, cardPresentation, locateViewport, overviewMinZoom } from "./viewport";
+
+describe("Card detail presentation", () => {
+  const screen = { width: 800, height: 600 };
+
+  it("uses the transformed far edge of a card and wakes it before it enters the viewport", () => {
+    const card = { x: -1800, y: 100, width: 800, height: 400 };
+    // At half scale the right edge moves from -400 to -10 to +10 screen pixels.
+    expect(cardPresentation(card, { ...screen, transform: [100, 0, 0.5] })).toBe("offscreen");
+    expect(cardPresentation(card, { ...screen, transform: [490, 0, 0.5] })).toBe("detail");
+    expect(cardPresentation(card, { ...screen, transform: [510, 0, 0.5] })).toBe("detail");
+    expect(cardPresentation(card, { ...screen, transform: [510, 900, 0.5] })).toBe("offscreen");
+  });
+
+  it("suppresses detail in overview but activates it at the zoom chosen by detail navigation", () => {
+    const card = { x: 0, y: 0, width: 4000, height: 3000 };
+    const mode = (intent: "detail" | "fit") => {
+      const { x, y, zoom } = locateViewport(card, screen.width, screen.height, intent);
+      return cardPresentation(card, { ...screen, transform: [x, y, zoom] });
+    };
+    expect(mode("fit")).toBe("overview");
+    expect(mode("detail")).toBe("detail");
+    expect(cardPresentation(card, { width: 0, height: 0, transform: [0, 0, cardDetailZoom] })).toBe("offscreen");
+  });
+});
 
 describe("Canvas overview fitting", () => {
   it("centers an oversized card at detail zoom while ordinary framing still fits it in full", () => {

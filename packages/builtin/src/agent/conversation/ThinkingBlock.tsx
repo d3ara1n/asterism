@@ -1,4 +1,4 @@
-import { useI18n, useRendererConfig } from "@asterism-app/sdk/renderer";
+import { useCardPresentationActive, useI18n, useRendererConfig } from "@asterism-app/sdk/renderer";
 import { Brain } from "lucide-react";
 import { memo } from "react";
 
@@ -37,7 +37,8 @@ function ThinkingHeader({ streaming, startedAt, endedAt }: {
   streaming: boolean; startedAt: number | null; endedAt: number | null;
 }) {
   const i18n = useI18n();
-  const now = useVisibleClock(1000, streaming && startedAt !== null && endedAt === null);
+  const presenting = useCardPresentationActive();
+  const now = useVisibleClock(1000, presenting && streaming && startedAt !== null && endedAt === null);
   // Only generating blocks use the current time for timing; formed blocks interrupted before completion do not infer elapsed time.
   const end = endedAt ?? (streaming ? now : null);
   const duration = end === null ? null : formatElapsedTime(startedAt, end);

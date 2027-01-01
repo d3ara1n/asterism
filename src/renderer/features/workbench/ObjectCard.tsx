@@ -48,8 +48,8 @@ export const ObjectCard = memo(function ObjectCard({ icon, kind, title, header, 
   const toggleLabel = collapsed ? i18n.text(commonMessages.expand) : i18n.text(commonMessages.collapse);
   const transition = reducedMotion ? { duration: 0 } : fadeTransition;
   return <Card ref={root} className={cn("relative isolate w-full gap-0 overflow-hidden py-0 shadow-none", !collapsed && "h-full", selected && "border-ring ring-1 ring-ring", retiring && "border-dashed", overview && "border-transparent bg-transparent ring-0")}>
-    {/* The live surface owns layout even in overview, including the measured height of a folded card. */}
-    <motion.div inert={overview} className={cn(!collapsed && "h-full")} initial={false} animate={{ opacity: overview ? 0 : 1 }} transition={transition}>
+    {/* The title bar still determines the measured height of a folded card in overview. */}
+    <motion.div inert={overview} className={cn("card-detail", !collapsed && "h-full")} initial={false} animate={{ opacity: overview ? 0 : 1 }} transition={transition}>
       <ObjectSurface icon={icon} kind={kind} title={title} header={header} panels={panels} collapsed={collapsed} onExpand={expand}
         headerClassName="card-drag-handle cursor-grab active:cursor-grabbing" renderHeader={renderHeader}
         controls={retiring ? actions : <>{actions}{controls}<IconButton label={toggleLabel} aria-expanded={!collapsed} onClick={() => onView({ collapsed: !collapsed })}>
