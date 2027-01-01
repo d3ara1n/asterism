@@ -1,4 +1,6 @@
 import {
+  memo,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -70,6 +72,8 @@ import {
 } from "@asterism-app/sdk/ui";
 import { browserMessages } from "../messages/browser.ts";
 import {
+  BrowserConsole,
+  BrowserNetwork,
   ClearBrowserLogs,
   CloseBrowser,
   EvalConsole,
@@ -79,11 +83,14 @@ import {
   type BrowserResourceState,
   type BrowserState,
   type ColorScheme,
+  type ConsoleEntry,
   type NetworkDetail,
+  type NetworkEntry,
   type Viewport,
   type ViewportPresetId,
 } from "./contract.ts";
-import { useBrowserLink, type BrowserFrame } from "./browser-link.ts";
+import { useBrowserAlive, useBrowserHeader, useBrowserLog, useBrowserView, type BrowserFrame } from "./browser-link.ts";
+import { consoleError, networkError } from "./log.ts";
 import { computeCanvasFit, mapClientToLogical, resolveViewportSelectionKey } from "./viewport-layout.ts";
 import styles from "./browser.module.css";
 
@@ -140,7 +147,7 @@ export function BrowserHeader({ data }: { data: BrowserResourceState }) {
   const calls = useRendererCalls();
   const settings = useRendererSettings();
   const i18n = useI18n();
-  const { status } = useBrowserLink(object, data);
+  const status = useBrowserHeader(object, data);
   const [confirming, setConfirming] = useState(false);
   const [closing, setClosing] = useState(false);
 
@@ -204,7 +211,7 @@ export function BrowserCard({ data }: { data: BrowserResourceState }) {
   const object = useRendererObject();
   const calls = useRendererCalls();
   const i18n = useI18n();
-  const { link, status, cursor, ime, surfaceId, end } = useBrowserLink(object, data);
+  const { link, status, cursor, ime, surfaceId, end } = useBrowserView(object, data);
   const hasLiveSurface = Boolean(app.capabilities?.liveSurface && app.liveSurface);
 
   const stageRef = useRef<HTMLDivElement>(null);
@@ -964,7 +971,9 @@ export function BrowserConsolePanel({ data }: { data: BrowserResourceState }) {
   const object = useRendererObject();
   const calls = useRendererCalls();
   const i18n = useI18n();
-  const { consoleEntries, status } = useBrowserLink(object, data);
+  const isAlive = useBrowserAlive(object, data);
+  const { entries: consoleEntries, error } = useBrowserLog(object, BrowserConsole);
+  const errorCount = useMemo(() => consoleEntries.filter(consoleError).length, [consoleEntries]);
 
   const [levelFilter, setLevelFilter] = useState<ConsoleFilter>("all");
   const [query, setQuery] = useState("");
@@ -974,8 +983,8 @@ export function BrowserConsolePanel({ data }: { data: BrowserResourceState }) {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return consoleEntries.filter(entry => {
-      if (levelFilter === "errors" && entry.level !== "error" && entry.level !== "pageerror") return false;
-      if (levelFilter === "warnings" && entry.level !== "warning" && entry.level !== "error" && entry.level !== "pageerror") return false;
+      if (levelFilter === "errors" && !consoleError(entry)) return false;
+      if (levelFilter === "warnings" && entry.level !== "warning" && !consoleError(entry)) return false;
       if (q) {
         const hay = `${entry.level} ${entry.text} ${entry.location ?? ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -999,8 +1008,6 @@ export function BrowserConsolePanel({ data }: { data: BrowserResourceState }) {
     }
   };
 
-  const isAlive = status.state === "ready" || status.state === "navigating";
-
   return (
     <div className={styles.panelRoot}>
       <div className={styles.panelHeader}>
@@ -1020,8 +1027,8 @@ export function BrowserConsolePanel({ data }: { data: BrowserResourceState }) {
                     ? browserMessages.panelFilterErrors
                     : browserMessages.panelFilterWarnings,
               )}
-              {kind === "errors" && status.errorCount > 0 && (
-                <span className={styles.errorCount}>({status.errorCount})</span>
+              {kind === "errors" && errorCount > 0 && (
+                <span className={styles.errorCount}>({errorCount})</span>
               )}
             </Button>
           ))}
@@ -1044,50 +1051,16 @@ export function BrowserConsolePanel({ data }: { data: BrowserResourceState }) {
         </div>
       </div>
 
-      {consoleEntries.length === 0 ? (
+      {error ? (
+        <Alert variant="destructive"><AlertDescription>{error.message ?? i18n.text(commonMessages.connectionLost)}</AlertDescription></Alert>
+      ) : consoleEntries.length === 0 ? (
         <EmptyState className={styles.panelEmpty} icon={<Terminal />} label={i18n.formatMessage(browserMessages.panelEmptyConsole)} />
       ) : filtered.length === 0 ? (
         <EmptyState className={styles.panelEmpty} icon={<Terminal />} label={i18n.formatMessage(browserMessages.panelNoMatches)} />
       ) : (
         <ScrollArea className={styles.panelScroll}>
           <div className={styles.logList}>
-            {filtered.map(entry => {
-              const isErr = entry.level === "error" || entry.level === "pageerror";
-              const isWarn = entry.level === "warning";
-              const time = new Date(entry.timestamp).toISOString().slice(11, 19);
-              return (
-                <div
-                  key={entry.id}
-                  className={cn(
-                    styles.consoleRow,
-                    isErr && styles.rowError,
-                    isWarn && styles.rowWarning,
-                  )}
-                >
-                  <span className={cn("type-caption", styles.shrinkTabular)}>{time}</span>
-                  <Badge
-                    variant={isErr ? "destructive" : isWarn ? "warning" : "secondary"}
-                    className={styles.levelBadge}
-                  >
-                    {entry.level}
-                  </Badge>
-                  <div className={styles.consoleMessage}>
-                    <div className={styles.consoleText}>{entry.text}</div>
-                    {entry.location && (
-                      <div className={cn("type-caption", styles.consoleLocation)}>{entry.location}</div>
-                    )}
-                  </div>
-                  <IconButton
-                    size="icon-xs"
-                    className={styles.copyButton}
-                    label={i18n.formatMessage(browserMessages.panelCopy)}
-                    onClick={() => { void navigator.clipboard?.writeText(entry.text).catch(() => {}); }}
-                  >
-                    <Copy />
-                  </IconButton>
-                </div>
-              );
-            })}
+            {filtered.map(entry => <ConsoleRow key={entry.id} entry={entry} />)}
           </div>
         </ScrollArea>
       )}
@@ -1107,13 +1080,52 @@ export function BrowserConsolePanel({ data }: { data: BrowserResourceState }) {
   );
 }
 
+const ConsoleRow = memo(function ConsoleRow({ entry }: { entry: ConsoleEntry }) {
+  const i18n = useI18n();
+  const isErr = consoleError(entry);
+  const isWarn = entry.level === "warning";
+  const time = new Date(entry.timestamp).toISOString().slice(11, 19);
+  return (
+    <div
+      className={cn(
+        styles.consoleRow,
+        isErr && styles.rowError,
+        isWarn && styles.rowWarning,
+      )}
+    >
+      <span className={cn("type-caption", styles.shrinkTabular)}>{time}</span>
+      <Badge
+        variant={isErr ? "destructive" : isWarn ? "warning" : "secondary"}
+        className={styles.levelBadge}
+      >
+        {entry.level}
+      </Badge>
+      <div className={styles.consoleMessage}>
+        <div className={styles.consoleText}>{entry.text}</div>
+        {entry.location && (
+          <div className={cn("type-caption", styles.consoleLocation)}>{entry.location}</div>
+        )}
+      </div>
+      <IconButton
+        size="icon-xs"
+        className={styles.copyButton}
+        label={i18n.formatMessage(browserMessages.panelCopy)}
+        onClick={() => { void navigator.clipboard?.writeText(entry.text).catch(() => {}); }}
+      >
+        <Copy />
+      </IconButton>
+    </div>
+  );
+});
+
 type NetworkFilter = "all" | "fetch" | "errors";
 
-export function BrowserNetworkPanel({ data }: { data: BrowserResourceState }) {
+export function BrowserNetworkPanel() {
   const object = useRendererObject();
   const calls = useRendererCalls();
   const i18n = useI18n();
-  const { networkEntries, status } = useBrowserLink(object, data);
+  const { entries: networkEntries, error } = useBrowserLog(object, BrowserNetwork);
+  const errorCount = useMemo(() => networkEntries.filter(networkError).length, [networkEntries]);
 
   const [kindFilter, setKindFilter] = useState<NetworkFilter>("all");
   const [query, setQuery] = useState("");
@@ -1125,7 +1137,7 @@ export function BrowserNetworkPanel({ data }: { data: BrowserResourceState }) {
     const q = query.trim().toLowerCase();
     return networkEntries.filter(entry => {
       if (kindFilter === "fetch" && entry.resourceType !== "fetch" && entry.resourceType !== "xhr") return false;
-      if (kindFilter === "errors" && (entry.error === null || entry.error === "net::ERR_ABORTED") && (entry.status === null || entry.status < 400)) return false;
+      if (kindFilter === "errors" && !networkError(entry)) return false;
       if (q) {
         const hay = `${entry.method} ${entry.status ?? ""} ${entry.resourceType} ${entry.url} ${entry.error ?? ""}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -1134,8 +1146,8 @@ export function BrowserNetworkPanel({ data }: { data: BrowserResourceState }) {
     });
   }, [networkEntries, kindFilter, query]);
 
-  const toggleSelect = async (id: number) => {
-    if (selectedId === id) {
+  const selectRequest = useCallback(async (id: number | null) => {
+    if (id === null) {
       setSelectedId(null);
       setDetail(null);
       return;
@@ -1151,7 +1163,7 @@ export function BrowserNetworkPanel({ data }: { data: BrowserResourceState }) {
     } finally {
       setLoadingDetail(false);
     }
-  };
+  }, [calls, object.ref]);
 
   return (
     <div className={styles.panelRoot}>
@@ -1172,8 +1184,8 @@ export function BrowserNetworkPanel({ data }: { data: BrowserResourceState }) {
                     ? browserMessages.panelFilterFetch
                     : browserMessages.panelFilterErrors,
               )}
-              {kind === "errors" && status.networkErrorCount > 0 && (
-                <span className={styles.errorCount}>({status.networkErrorCount})</span>
+              {kind === "errors" && errorCount > 0 && (
+                <span className={styles.errorCount}>({errorCount})</span>
               )}
             </Button>
           ))}
@@ -1200,90 +1212,102 @@ export function BrowserNetworkPanel({ data }: { data: BrowserResourceState }) {
         </div>
       </div>
 
-      {networkEntries.length === 0 ? (
+      {error ? (
+        <Alert variant="destructive"><AlertDescription>{error.message ?? i18n.text(commonMessages.connectionLost)}</AlertDescription></Alert>
+      ) : networkEntries.length === 0 ? (
         <EmptyState className={styles.panelEmpty} icon={<Network />} label={i18n.formatMessage(browserMessages.panelEmptyNetwork)} />
       ) : filtered.length === 0 ? (
         <EmptyState className={styles.panelEmpty} icon={<Network />} label={i18n.formatMessage(browserMessages.panelNoMatches)} />
       ) : (
         <ScrollArea className={styles.panelScroll}>
           <div className={styles.logList}>
-            {filtered.map(entry => {
-              const aborted = entry.error === "net::ERR_ABORTED";
-              const failed = (!aborted && entry.error !== null) || (entry.status !== null && entry.status >= 400);
-              const badge = aborted ? "ABORT" : entry.error ? "ERR" : entry.status !== null ? String(entry.status) : "…";
-              const expanded = selectedId === entry.id;
-              return (
-                <div key={entry.id}>
-                  <button
-                    type="button"
-                    className={cn(
-                      styles.networkRowButton,
-                      failed && styles.networkRowButtonError,
-                    )}
-                    onClick={() => { void toggleSelect(entry.id); }}
-                  >
-                    {expanded ? <ChevronDown size={12} className={styles.networkChevron} /> : <ChevronRight size={12} className={styles.networkChevron} />}
-                    <span className={cn("type-caption", styles.shrinkTabular)}>#{entry.id}</span>
-                    <Badge
-                      variant={failed ? "destructive" : "secondary"}
-                      className={styles.methodBadge}
-                    >
-                      {entry.method} {badge}
-                    </Badge>
-                    <span className={styles.networkUrl}>
-                      {entry.url}
-                      {entry.error && <span className={styles.networkErrorNote}>({entry.error})</span>}
-                    </span>
-                    <span className={cn("type-caption", styles.shrink)}>{entry.resourceType}</span>
-                    {entry.durationMs !== null && (
-                      <span className={cn("type-caption", styles.shrinkTabular)}>{entry.durationMs}ms</span>
-                    )}
-                  </button>
-
-                  {expanded && (
-                    <div className={styles.networkDetail}>
-                      {loadingDetail ? (
-                        <div className={cn("type-caption", styles.detailLoading)}>
-                          <Spinner />
-                          <span>{i18n.formatMessage(browserMessages.panelLoadingDetail)}</span>
-                        </div>
-                      ) : detail ? (
-                        <>
-                          {Object.keys(detail.requestHeaders).length > 0 && (
-                            <DetailBlock
-                              title={i18n.formatMessage(browserMessages.panelRequestHeaders)}
-                              content={Object.entries(detail.requestHeaders).map(([k, v]) => `${k}: ${v}`).join("\n")}
-                            />
-                          )}
-                          {detail.requestBody && (
-                            <DetailBlock
-                              title={i18n.formatMessage(browserMessages.panelRequestBody)}
-                              content={detail.requestBody}
-                            />
-                          )}
-                          {Object.keys(detail.responseHeaders).length > 0 && (
-                            <DetailBlock
-                              title={i18n.formatMessage(browserMessages.panelResponseHeaders)}
-                              content={Object.entries(detail.responseHeaders).map(([k, v]) => `${k}: ${v}`).join("\n")}
-                            />
-                          )}
-                          <DetailBlock
-                            title={i18n.formatMessage(browserMessages.panelResponseBody)}
-                            content={detail.responseBody || i18n.formatMessage(browserMessages.panelNoBody)}
-                          />
-                        </>
-                      ) : null}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {filtered.map(entry => <NetworkRow key={entry.id} entry={entry} expanded={selectedId === entry.id}
+              loadingDetail={selectedId === entry.id && loadingDetail} detail={selectedId === entry.id ? detail : null}
+              selectRequest={selectRequest} />)}
           </div>
         </ScrollArea>
       )}
     </div>
   );
 }
+
+const NetworkRow = memo(function NetworkRow({ entry, expanded, loadingDetail, detail, selectRequest }: {
+  entry: NetworkEntry;
+  expanded: boolean;
+  loadingDetail: boolean;
+  detail: NetworkDetail | null;
+  selectRequest(id: number | null): Promise<void>;
+}) {
+  const i18n = useI18n();
+  const aborted = entry.error === "net::ERR_ABORTED";
+  const failed = networkError(entry);
+  const badge = aborted ? "ABORT" : entry.error ? "ERR" : entry.status !== null ? String(entry.status) : "…";
+  return (
+    <div>
+      <button
+        type="button"
+        className={cn(
+          styles.networkRowButton,
+          failed && styles.networkRowButtonError,
+        )}
+        onClick={() => { void selectRequest(expanded ? null : entry.id); }}
+      >
+        {expanded ? <ChevronDown size={12} className={styles.networkChevron} /> : <ChevronRight size={12} className={styles.networkChevron} />}
+        <span className={cn("type-caption", styles.shrinkTabular)}>#{entry.id}</span>
+        <Badge
+          variant={failed ? "destructive" : "secondary"}
+          className={styles.methodBadge}
+        >
+          {entry.method} {badge}
+        </Badge>
+        <span className={styles.networkUrl}>
+          {entry.url}
+          {entry.error && <span className={styles.networkErrorNote}>({entry.error})</span>}
+        </span>
+        <span className={cn("type-caption", styles.shrink)}>{entry.resourceType}</span>
+        {entry.durationMs !== null && (
+          <span className={cn("type-caption", styles.shrinkTabular)}>{entry.durationMs}ms</span>
+        )}
+      </button>
+
+      {expanded && (
+        <div className={styles.networkDetail}>
+          {loadingDetail ? (
+            <div className={cn("type-caption", styles.detailLoading)}>
+              <Spinner />
+              <span>{i18n.formatMessage(browserMessages.panelLoadingDetail)}</span>
+            </div>
+          ) : detail ? (
+            <>
+              {Object.keys(detail.requestHeaders).length > 0 && (
+                <DetailBlock
+                  title={i18n.formatMessage(browserMessages.panelRequestHeaders)}
+                  content={Object.entries(detail.requestHeaders).map(([k, v]) => `${k}: ${v}`).join("\n")}
+                />
+              )}
+              {detail.requestBody && (
+                <DetailBlock
+                  title={i18n.formatMessage(browserMessages.panelRequestBody)}
+                  content={detail.requestBody}
+                />
+              )}
+              {Object.keys(detail.responseHeaders).length > 0 && (
+                <DetailBlock
+                  title={i18n.formatMessage(browserMessages.panelResponseHeaders)}
+                  content={Object.entries(detail.responseHeaders).map(([k, v]) => `${k}: ${v}`).join("\n")}
+                />
+              )}
+              <DetailBlock
+                title={i18n.formatMessage(browserMessages.panelResponseBody)}
+                content={detail.responseBody || i18n.formatMessage(browserMessages.panelNoBody)}
+              />
+            </>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+});
 
 function DetailBlock({ title, content }: { title: string; content: string }) {
   return (

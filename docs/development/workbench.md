@@ -76,6 +76,8 @@ Below the detail zoom threshold, a card shows its kind icon and title over the i
 
 Inactive Agent conversations keep their reading window and displayed live tail. They defer new history observations and resume from the current path and live blocks, not a queue of intermediate views. Browser viewers require both active presentation and an intersecting stage in a visible document. A terminal can defer creating its screen until first presentation. The channel acknowledges output without a screen and requests a snapshot on attachment; subsequent pans retain the terminal instance and its local scroll position.
 
+Browser diagnostics belong to the page, not to an image viewer. The page retains Console and Network entries and their error counts even without an open panel. Each active diagnostics panel subscribes to its own ordered channel. A snapshot establishes the retained rows; subsequent events append, evict, replace or clear rows. The panel applies every event but publishes one list per animation frame at most. Request headers and bodies remain separate, on-demand reads. Neither image refresh nor navigation controls subscribe to log traffic.
+
 Each card places handles using its connections and neighboring nodes. Native paths connect the endpoints without routing around unrelated cards. Box selection selects cards and highlights their links. Only explicitly selected edges are deletion targets; the session projection determines when a link leaves the graph.
 
 Auxiliary panels respond to card width rather than window width or canvas zoom, and the host owns their title, close action, and containment.

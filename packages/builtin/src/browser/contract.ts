@@ -92,7 +92,7 @@ export const networkDetailSchema = networkEntrySchema.extend({
 });
 export type NetworkDetail = z.infer<typeof networkDetailSchema>;
 
-export const browserStatusSchema = z.strictObject({
+const pageStatusSchema = z.strictObject({
   state: browserStateSchema,
   url: z.string(),
   title: z.string(),
@@ -104,15 +104,19 @@ export const browserStatusSchema = z.strictObject({
   colorScheme: colorSchemeSchema,
   error: z.string().nullable(),
   available: z.boolean(),
+  lastDialog: z.string().nullable(),
+});
+export type PageStatus = z.infer<typeof pageStatusSchema>;
+
+export const browserStatusSchema = pageStatusSchema.extend({
   consoleCount: z.number().int().nonnegative(),
   errorCount: z.number().int().nonnegative(),
   networkCount: z.number().int().nonnegative(),
   networkErrorCount: z.number().int().nonnegative(),
-  lastDialog: z.string().nullable(),
 });
 export type BrowserStatus = z.infer<typeof browserStatusSchema>;
 
-export const inactiveBrowserStatus = (state: BrowserResourceState, available: boolean): BrowserStatus => ({
+export const inactiveBrowserStatus = (state: BrowserResourceState, available: boolean): PageStatus => ({
   state: "inactive",
   url: state.url,
   title: "",
@@ -124,10 +128,6 @@ export const inactiveBrowserStatus = (state: BrowserResourceState, available: bo
   colorScheme: "no-preference",
   error: null,
   available,
-  consoleCount: 0,
-  errorCount: 0,
-  networkCount: 0,
-  networkErrorCount: 0,
   lastDialog: null,
 });
 
@@ -165,15 +165,23 @@ export type BrowserUp =
   | { type: "refresh" };
 
 export type BrowserDown =
-  | { type: "status"; status: BrowserStatus }
+  | { type: "status"; status: PageStatus }
   | { type: "surface"; surfaceId: string | null }
   | { type: "frame"; data: Uint8Array; width: number; height: number }
   | { type: "cursor"; cursor: string }
   | { type: "ime"; active: boolean; x: number; y: number; width: number; height: number }
-  | { type: "clipboard"; text: string }
-  | { type: "logs"; console: ConsoleEntry[]; network: NetworkEntry[] };
+  | { type: "clipboard"; text: string };
 
 export const BrowserChannel = defineChannel<BrowserUp, BrowserDown>(builtin.name("browser.channel"));
+
+/** A panel gets its own ordered stream. Row positions are relative to the retained list
+ * after all earlier frames, including evictions. */
+export type BrowserLogFrame<T> =
+  | { type: "reset"; entries: readonly T[] }
+  | { type: "append"; entry: T; evict: boolean }
+  | { type: "update"; index: number; entry: T };
+export const BrowserConsole = defineChannel<never, BrowserLogFrame<ConsoleEntry>>(builtin.name("browser.console"));
+export const BrowserNetwork = defineChannel<never, BrowserLogFrame<NetworkEntry>>(builtin.name("browser.network"));
 
 export const StartBrowser = defineCall(builtin.name("browser.start"), {
   scope: "object",

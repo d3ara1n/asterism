@@ -14,9 +14,9 @@ import {
   type BrowserViewportConfig,
   type BrowserWait,
   type ColorScheme,
-  type ConsoleEntry,
   type NetworkDetail,
   type NetworkEntry,
+  type PageStatus,
   type Viewport,
   type ViewportMode,
   type browserActArgsSchema,
@@ -52,8 +52,8 @@ import {
   type SnapshotNode,
 } from "./snapshot.ts";
 import { normalizeUrl } from "./url.ts";
+import { BrowserLog, consoleError, MAX_LOG_ENTRIES, networkError } from "./log.ts";
 
-const MAX_LOG_ENTRIES = 200;
 const MAX_REQUEST_BODY_CHARS = 32_000;
 const MAX_RESPONSE_BODY_CHARS = 64_000;
 const NETWORK_IDLE_QUIET_MS = 500;
@@ -136,7 +136,7 @@ export class BrowserPageSession {
   private startPromise: Promise<void> | null = null;
   private disposed = false;
 
-  private _status: BrowserStatus;
+  private _status: PageStatus;
   private dpr = 2;
   private readonly viewers = new Map<BrowserViewer, ViewerState>();
   private streamTarget: "none" | "desktop" | "encoded" | "both" = "none";
@@ -145,8 +145,8 @@ export class BrowserPageSession {
   private lastIme: ImeAnchor = { active: false, x: 0, y: 0, width: 0, height: 0 };
 
   private logSeq = 0;
-  private consoleEntries: ConsoleEntry[] = [];
-  private networkEntries: NetworkEntry[] = [];
+  readonly consoleLog = new BrowserLog(consoleError);
+  readonly networkLog = new BrowserLog(networkError);
   private networkDetails = new Map<number, InternalNetworkDetail>();
   private readonly inFlightRequests = new Map<string, string>();
   private lastNetworkActivityAt = Date.now();
@@ -165,7 +165,13 @@ export class BrowserPageSession {
   }
 
   get status(): BrowserStatus {
-    return this._status;
+    return {
+      ...this._status,
+      consoleCount: this.consoleLog.entries.length,
+      errorCount: this.consoleLog.errorCount,
+      networkCount: this.networkLog.entries.length,
+      networkErrorCount: this.networkLog.errorCount,
+    };
   }
 
   get alive(): boolean {
@@ -179,7 +185,6 @@ export class BrowserPageSession {
       this._status = { ...this._status, available };
     }
     viewer.send({ type: "status", status: this._status });
-    viewer.send({ type: "logs", console: this.consoleEntries, network: this.networkEntries });
     viewer.send({ type: "cursor", cursor: this.lastCursor });
     viewer.send({ type: "ime", ...this.lastIme });
     viewer.send({ type: "surface", surfaceId: this.surface?.id ?? null });
@@ -197,17 +202,17 @@ export class BrowserPageSession {
 
   async start(): Promise<BrowserStatus> {
     if (this.disposed) throw new BrowserError("page_removed", "The browser resource is no longer available.");
-    if (this.surface) return this._status;
+    if (this.surface) return this.status;
     if (this.startPromise) {
       await this.startPromise;
-      return this._status;
+      return this.status;
     }
 
     const work = this.launchPage();
     this.startPromise = work;
     try {
       await work;
-      return this._status;
+      return this.status;
     } finally {
       if (this.startPromise === work) this.startPromise = null;
     }
@@ -249,17 +254,15 @@ export class BrowserPageSession {
   }
 
   clearLogs(kind: "console" | "network" | "all"): void {
-    if (kind === "console" || kind === "all") this.consoleEntries = [];
+    if (kind === "console" || kind === "all") this.consoleLog.clear();
     if (kind === "network" || kind === "all") {
-      this.networkEntries = [];
+      this.networkLog.clear();
       this.networkDetails.clear();
     }
-    this.syncLogCounts();
-    this.broadcastLogs();
   }
 
   async getNetworkDetail(id: number): Promise<NetworkDetail | null> {
-    const entry = this.networkEntries.find(item => item.id === id);
+    const entry = this.networkLog.entries.find(item => item.id === id);
     if (!entry) return null;
     const detail = this.networkDetails.get(id);
     if (!detail) {
@@ -312,7 +315,7 @@ export class BrowserPageSession {
     const controller = new AbortController();
     try {
       const res = await this.evaluate(expression, controller.signal);
-      this.pushConsole({
+      this.consoleLog.append({
         id: ++this.logSeq,
         timestamp: Date.now(),
         level: "log",
@@ -322,7 +325,7 @@ export class BrowserPageSession {
       return { value: res.value, isError: false, truncated: res.truncated };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      this.pushConsole({
+      this.consoleLog.append({
         id: ++this.logSeq,
         timestamp: Date.now(),
         level: "error",
@@ -349,7 +352,7 @@ export class BrowserPageSession {
     const meta = await this.collectPageMeta(surface);
 
     if (source === "console") {
-      const formatted = formatConsoleLogs(this.consoleEntries, {
+      const formatted = formatConsoleLogs(this.consoleLog.entries, {
         onlyErrors: target?.onlyErrors,
         sinceId: target?.sinceId,
         filter: target?.filter,
@@ -380,7 +383,7 @@ export class BrowserPageSession {
           lastId: detail.id,
         };
       }
-      const formatted = formatNetworkLogs(this.networkEntries, {
+      const formatted = formatNetworkLogs(this.networkLog.entries, {
         onlyErrors: target?.onlyErrors,
         sinceId: target?.sinceId,
         resourceType: target?.resourceType,
@@ -563,8 +566,8 @@ export class BrowserPageSession {
     const surface = await this.ensureSurface(signal);
 
     const beforeUrl = await evalOnSurface<string>(surface, "location.href").catch(() => this._status.url);
-    const beforeConsoleId = this.consoleEntries.at(-1)?.id ?? 0;
-    const beforeNetworkId = this.networkEntries.at(-1)?.id ?? 0;
+    const beforeConsoleId = this.consoleLog.entries.at(-1)?.id ?? 0;
+    const beforeNetworkId = this.networkLog.entries.at(-1)?.id ?? 0;
     this.lastActDialog = null;
     if (args.dialog) {
       this.nextDialog = { action: args.dialog, text: args.dialogText };
@@ -743,8 +746,8 @@ export class BrowserPageSession {
       title,
       viewport: { ...this._status.viewport },
       viewportMode: this._status.viewportMode,
-      consoleErrors: this._status.errorCount,
-      networkErrors: this._status.networkErrorCount,
+      consoleErrors: this.consoleLog.errorCount,
+      networkErrors: this.networkLog.errorCount,
       lastDialog: this._status.lastDialog,
     };
   }
@@ -774,8 +777,8 @@ export class BrowserPageSession {
       colorScheme: this._status.colorScheme,
       canGoBack: this._status.canGoBack,
       canGoForward: this._status.canGoForward,
-      consoleErrors: this._status.errorCount,
-      networkErrors: this._status.networkErrorCount,
+      consoleErrors: this.consoleLog.errorCount,
+      networkErrors: this.networkLog.errorCount,
     };
   }
 
@@ -787,11 +790,11 @@ export class BrowserPageSession {
     beforeConsoleId: number,
     beforeNetworkId: number,
   ): z.infer<typeof BrowserAct.schema> {
-    const newConsoleErrors = this.consoleEntries
-      .filter(entry => entry.id > beforeConsoleId && (entry.level === "error" || entry.level === "pageerror"))
+    const newConsoleErrors = this.consoleLog.entries
+      .filter(entry => entry.id > beforeConsoleId && consoleError(entry))
       .slice(-5)
       .map(entry => entry.text);
-    const newNetworkErrors = this.networkEntries
+    const newNetworkErrors = this.networkLog.entries
       .filter(entry => entry.id > beforeNetworkId && (entry.error !== null || (entry.status !== null && entry.status >= 400)))
       .slice(-5)
       .map(entry => `[#${entry.id}] ${entry.method} ${entry.error ?? entry.status} ${entry.url}`);
@@ -1038,7 +1041,7 @@ export class BrowserPageSession {
         .join(" ")
         .slice(0, 2000);
       const location = formatCdpLocation(params.stackTrace);
-      this.pushConsole({ id: ++this.logSeq, timestamp: Date.now(), level: type, text, location });
+      this.consoleLog.append({ id: ++this.logSeq, timestamp: Date.now(), level: type, text, location });
       return;
     }
     if (method === "Runtime.exceptionThrown") {
@@ -1057,7 +1060,7 @@ export class BrowserPageSession {
         const col = typeof details.columnNumber === "number" ? details.columnNumber + 1 : null;
         location = line !== null ? `${details.url}:${line}${col !== null ? `:${col}` : ""}` : details.url;
       }
-      this.pushConsole({ id: ++this.logSeq, timestamp: Date.now(), level: "pageerror", text, location });
+      this.consoleLog.append({ id: ++this.logSeq, timestamp: Date.now(), level: "pageerror", text, location });
       return;
     }
     if (method === "Network.requestWillBeSent") {
@@ -1118,7 +1121,7 @@ export class BrowserPageSession {
         detail.mimeType = typeof res.mimeType === "string" ? res.mimeType : null;
         detail.responseHeaders = normalizeHeaders(res.headers);
       }
-      this.updateNetwork(info.id, entry => ({
+      this.networkLog.update(info.id, entry => ({
         ...entry,
         status,
         ok: status >= 200 && status < 400,
@@ -1133,7 +1136,7 @@ export class BrowserPageSession {
         this.lastNetworkActivityAt = Date.now();
         const info = this.hostRequestMap.get(requestId);
         if (info) {
-          const entry = this.networkEntries.find(item => item.id === info.id);
+          const entry = this.networkLog.entries.find(item => item.id === info.id);
           if (entry) this.notifyNetworkWaiters(entry);
         }
       }
@@ -1147,7 +1150,7 @@ export class BrowserPageSession {
       if (!info) return;
       const errorText = typeof params.errorText === "string" ? params.errorText : "failed";
       const canceled = params.canceled === true || errorText === "net::ERR_ABORTED";
-      const updated = this.updateNetwork(info.id, entry => ({
+      const updated = this.networkLog.update(info.id, entry => ({
         ...entry,
         ok: canceled ? null : false,
         error: errorText,
@@ -1179,7 +1182,6 @@ export class BrowserPageSession {
     switch (message.type) {
       case "refresh":
         viewer.send({ type: "status", status: this._status });
-        viewer.send({ type: "logs", console: this.consoleEntries, network: this.networkEntries });
         viewer.send({ type: "cursor", cursor: this.lastCursor });
         viewer.send({ type: "ime", ...this.lastIme });
         viewer.send({ type: "surface", surfaceId: this.surface?.id ?? null });
@@ -1345,51 +1347,13 @@ export class BrowserPageSession {
     await this.surface.setStreaming(true, { target: nextTarget, frameRate: 60 }).catch(() => {});
   }
 
-  private pushConsole(entry: ConsoleEntry): void {
-    this.consoleEntries.push(entry);
-    if (this.consoleEntries.length > MAX_LOG_ENTRIES) {
-      this.consoleEntries = this.consoleEntries.slice(-MAX_LOG_ENTRIES);
-    }
-    this.syncLogCounts();
-    this.broadcastLogs();
-  }
-
   private pushNetwork(entry: NetworkEntry, detail: InternalNetworkDetail): void {
-    this.networkEntries.push(entry);
+    const dropped = this.networkLog.append(entry);
+    if (dropped) this.networkDetails.delete(dropped.id);
     this.networkDetails.set(entry.id, detail);
-    if (this.networkEntries.length > MAX_LOG_ENTRIES) {
-      const dropped = this.networkEntries.slice(0, this.networkEntries.length - MAX_LOG_ENTRIES);
-      for (const item of dropped) this.networkDetails.delete(item.id);
-      this.networkEntries = this.networkEntries.slice(-MAX_LOG_ENTRIES);
-    }
-    this.syncLogCounts();
-    this.broadcastLogs();
   }
 
-  private updateNetwork(id: number, updater: (entry: NetworkEntry) => NetworkEntry): NetworkEntry | null {
-    const idx = this.networkEntries.findIndex(item => item.id === id);
-    if (idx === -1) return null;
-    const next = updater(this.networkEntries[idx]!);
-    this.networkEntries[idx] = next;
-    this.syncLogCounts();
-    this.broadcastLogs();
-    return next;
-  }
-
-  private syncLogCounts(): void {
-    const errorCount = this.consoleEntries.filter(e => e.level === "error" || e.level === "pageerror").length;
-    const networkErrorCount = this.networkEntries.filter(e =>
-      (e.error !== null && e.error !== "net::ERR_ABORTED") || (e.status !== null && e.status >= 400),
-    ).length;
-    this.patchStatus({
-      consoleCount: this.consoleEntries.length,
-      errorCount,
-      networkCount: this.networkEntries.length,
-      networkErrorCount,
-    });
-  }
-
-  private patchStatus(patch: Partial<BrowserStatus>): void {
+  private patchStatus(patch: Partial<PageStatus>): void {
     this._status = { ...this._status, ...patch };
     this.broadcastStatus();
   }
@@ -1403,12 +1367,6 @@ export class BrowserPageSession {
   private broadcastStatus(): void {
     for (const viewer of this.viewers.keys()) {
       try { viewer.send({ type: "status", status: this._status }); } catch { /* closed */ }
-    }
-  }
-
-  private broadcastLogs(): void {
-    for (const viewer of this.viewers.keys()) {
-      try { viewer.send({ type: "logs", console: this.consoleEntries, network: this.networkEntries }); } catch { /* closed */ }
     }
   }
 }

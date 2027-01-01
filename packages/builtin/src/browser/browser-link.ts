@@ -1,16 +1,19 @@
-import { useEffect, useSyncExternalStore } from "react";
-import type { ChannelEnd, ResourceRef } from "@asterism-app/sdk/contracts";
-import type { RendererChannel, RendererObjectContext } from "@asterism-app/sdk/renderer";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { useIsPresent } from "motion/react";
+import type { ChannelContract, ChannelEnd, ResourceRef } from "@asterism-app/sdk/contracts";
+import { useCardPresentationActive, type RendererChannel, type RendererObjectContext } from "@asterism-app/sdk/renderer";
 import {
   BrowserChannel,
   inactiveBrowserStatus,
   type BrowserDown,
+  type BrowserLogFrame,
   type BrowserResourceState,
-  type BrowserStatus,
   type BrowserUp,
   type ConsoleEntry,
   type NetworkEntry,
+  type PageStatus,
 } from "./contract.ts";
+import { applyLogFrame } from "./log.ts";
 import type { ImeAnchor } from "./page-interaction.ts";
 
 export interface BrowserFrame {
@@ -33,9 +36,7 @@ export interface ViewerRegistration {
 const DEFAULT_IME: ImeAnchor = { active: false, x: 0, y: 0, width: 0, height: 0 };
 
 class BrowserLink {
-  status: BrowserStatus;
-  consoleEntries: ConsoleEntry[] = [];
-  networkEntries: NetworkEntry[] = [];
+  status: PageStatus;
   cursor = "default";
   ime: ImeAnchor = DEFAULT_IME;
   surfaceId: string | null = null;
@@ -83,12 +84,6 @@ class BrowserLink {
         this.surfaceId = message.surfaceId;
         this.notify();
       }
-      return;
-    }
-    if (message.type === "logs") {
-      this.consoleEntries = message.console;
-      this.networkEntries = message.network;
-      this.notify();
       return;
     }
     if (message.type === "cursor") {
@@ -221,18 +216,67 @@ function getLink(object: RendererObjectContext, initial: BrowserResourceState): 
   return current;
 }
 
-export function useBrowserLink(object: RendererObjectContext, initial: BrowserResourceState) {
+function useBrowserLink(object: RendererObjectContext, initial: BrowserResourceState) {
   const current = getLink(object, initial);
   useEffect(() => {
     current.acquire();
     return () => current.release();
   }, [current]);
+  return current;
+}
+
+export function useBrowserHeader(object: RendererObjectContext, initial: BrowserResourceState) {
+  const current = useBrowserLink(object, initial);
+  const state = useSyncExternalStore(current.subscribe, () => current.status.state);
+  const title = useSyncExternalStore(current.subscribe, () => current.status.title);
+  const url = useSyncExternalStore(current.subscribe, () => current.status.url);
+  return { state, title, url };
+}
+
+export function useBrowserAlive(object: RendererObjectContext, initial: BrowserResourceState) {
+  const current = useBrowserLink(object, initial);
+  return useSyncExternalStore(current.subscribe, () => current.status.state === "ready" || current.status.state === "navigating");
+}
+
+export function useBrowserView(object: RendererObjectContext, initial: BrowserResourceState) {
+  const current = useBrowserLink(object, initial);
   const status = useSyncExternalStore(current.subscribe, () => current.status);
-  const consoleEntries = useSyncExternalStore(current.subscribe, () => current.consoleEntries);
-  const networkEntries = useSyncExternalStore(current.subscribe, () => current.networkEntries);
   const cursor = useSyncExternalStore(current.subscribe, () => current.cursor);
   const ime = useSyncExternalStore(current.subscribe, () => current.ime);
   const surfaceId = useSyncExternalStore(current.subscribe, () => current.surfaceId);
   const end = useSyncExternalStore(current.subscribe, () => current.end);
-  return { link: current, status, consoleEntries, networkEntries, cursor, ime, surfaceId, end };
+  return { link: current, status, cursor, ime, surfaceId, end };
+}
+
+/** Each active panel owns its subscription, independently of the page's image stream.
+ * Fold every change in order, publishing at most one immutable list per paint. */
+export function useBrowserLog<T extends ConsoleEntry | NetworkEntry>(
+  { openChannel }: RendererObjectContext, contract: ChannelContract<never, BrowserLogFrame<T>>,
+) {
+  const presenting = useCardPresentationActive();
+  const present = useIsPresent();
+  const [entries, setEntries] = useState<readonly T[]>([]);
+  const [error, setError] = useState<ChannelEnd | null>(null);
+  useEffect(() => {
+    if (!presenting || !present) return;
+    const channel = openChannel(contract);
+    const buffer: T[] = [];
+    let pending: number | undefined;
+    setError(null);
+    channel.onMessage(frame => {
+      applyLogFrame(buffer, frame);
+      pending ??= requestAnimationFrame(() => {
+        pending = undefined;
+        setEntries(buffer.slice());
+      });
+    });
+    void channel.closed.then(end => {
+      if (end.reason !== "closed") setError(end);
+    });
+    return () => {
+      if (pending !== undefined) cancelAnimationFrame(pending);
+      channel.close();
+    };
+  }, [openChannel, contract, presenting, present]);
+  return { entries, error };
 }

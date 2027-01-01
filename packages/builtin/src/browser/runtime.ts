@@ -17,8 +17,10 @@ import { browserMessages } from "../messages/browser.ts";
 import {
   BrowserAct,
   BrowserChannel,
+  BrowserConsole,
   BrowserEval,
   BrowserNavigate,
+  BrowserNetwork,
   BrowserRead,
   BrowserResource,
   BrowserSee,
@@ -230,6 +232,12 @@ export default defineModule(plugin => {
         const receive = session.attachViewer(viewer);
         channel.onMessage(receive);
         channel.signal.addEventListener("abort", () => session.detachViewer(viewer), { once: true });
+      }),
+      implementChannel(BrowserConsole, channel => {
+        requirePage(channel.object).consoleLog.subscribe(channel.signal, frame => channel.send(frame));
+      }),
+      implementChannel(BrowserNetwork, channel => {
+        requirePage(channel.object).networkLog.subscribe(channel.signal, frame => channel.send(frame));
       }),
     ],
     calls: [

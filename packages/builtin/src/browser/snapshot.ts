@@ -1,4 +1,5 @@
 import type { ConsoleEntry, NetworkDetail, NetworkEntry } from "./contract.ts";
+import { consoleError, networkError } from "./log.ts";
 
 export interface SnapshotNode {
   depth: number;
@@ -92,7 +93,7 @@ export function formatConsoleLogs(
   const needle = options.filter?.trim().toLowerCase();
   const filtered = entries.filter(entry => {
     if (options.sinceId !== undefined && entry.id <= options.sinceId) return false;
-    if (options.onlyErrors && entry.level !== "error" && entry.level !== "warning" && entry.level !== "pageerror") return false;
+    if (options.onlyErrors && !consoleError(entry) && entry.level !== "warning") return false;
     if (needle) {
       const hay = `${entry.level} ${entry.text} ${entry.location ?? ""}`.toLowerCase();
       if (!hay.includes(needle)) return false;
@@ -120,7 +121,7 @@ export function formatNetworkLogs(
   const needle = options.filter?.trim().toLowerCase();
   const filtered = entries.filter(entry => {
     if (options.sinceId !== undefined && entry.id <= options.sinceId) return false;
-    if (options.onlyErrors && (entry.error === null || entry.error === "net::ERR_ABORTED") && (entry.status === null || entry.status < 400)) return false;
+    if (options.onlyErrors && !networkError(entry)) return false;
     if (typeNeedle && entry.resourceType.toLowerCase() !== typeNeedle) return false;
     if (needle) {
       const hay = `${entry.method} ${entry.status ?? ""} ${entry.resourceType} ${entry.url} ${entry.error ?? ""}`.toLowerCase();
