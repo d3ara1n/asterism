@@ -2,6 +2,7 @@ import type { MarkdownDocument } from "comark";
 import { resolveAttributes, textContent, visit } from "comark/utils";
 import { describe, expect, it } from "vitest";
 import { createMessageParser } from "./options";
+import { markdownInput } from "./frame";
 
 function previews(document: MarkdownDocument) {
   const blocks: Record<string, unknown>[] = [];
@@ -17,6 +18,28 @@ function closedBlocks(document: MarkdownDocument) {
 }
 
 describe("explicit Markdown fences", () => {
+  it("skips intermediate live revisions but submits a real closing fence at EOF for final parsing", async () => {
+    const parse = createMessageParser(["widget"]);
+    const start = { source: "```widget\n", streaming: true, parse, pending: true };
+    const first = parse(start.source, { streaming: true });
+    const source = start.source + "hello\n```";
+    expect(markdownInput(start, start.source + "he", true, parse)).toBe(start);
+    await first;
+    const latest = markdownInput({ ...start, pending: false }, source, true, parse);
+    const live = parse(latest.source, { streaming: latest.streaming });
+    const final = markdownInput(latest, source, false, parse);
+    const saved = parse(final.source, { streaming: final.streaming });
+    expect(previews(await live)).toEqual([{ language: "widget", status: "streaming" }]);
+    expect(closedBlocks(await saved)).toEqual(["hello\n"]);
+  });
+
+  it("uses a changed fence vocabulary even while a live parse has the same text", async () => {
+    const source = "```widget\npreview\n```\n";
+    const input = markdownInput({ source, streaming: true, parse: createMessageParser(), pending: true },
+      source, true, createMessageParser(["widget"]));
+    expect(closedBlocks(await input.parse(input.source, { streaming: input.streaming }))).toEqual(["preview\n"]);
+  });
+
   it("keeps unfinished diagrams as source and releases each closed diagram independently", async () => {
     const parse = createMessageParser();
     const first = "flowchart LR\nA --> B[unfinished\n";

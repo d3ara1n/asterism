@@ -18,8 +18,8 @@ import { AttachAgentDirectories } from "../data";
 import { requestResourceJump, usePendingResourceJump } from "../../shared/resource-jump";
 import { windowEvictionMarginPx, windowPrefetchMarginPx } from "../../shared/record-window";
 
-import { atBottom, useOutputFollow } from "./output-follow";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { atBottom, reading, useOutputFollow, type Reading } from "./output-follow";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { useConversationHistory } from "./use-conversation-history";
 import { useHistoryObservation } from "./history-observation";
@@ -155,15 +155,22 @@ export function RunTimeline({ runId, ...props }: TimelineExecution & { runId: st
   return <Timeline {...state} {...props} manualThrough={null} />;
 }
 
-function Timeline({ viewState, historyWindow, running, feedback, manualThrough, activity, executionStartedAt }:
-  TimelineExecution & ReturnType<typeof timelineState> & { manualThrough: string | null }) {
+type TimelineProps = TimelineExecution & ReturnType<typeof timelineState>;
+
+/** Streaming content reaches subscribed rows without rebuilding the scroll surface or input tray. */
+function Timeline({ manualThrough, ...props }: TimelineProps & { manualThrough: string | null }) {
+  const snapshot = useRendererObject().session.snapshot();
+  const { history, updates } = useConversationHistory(snapshot, props.historyWindow, props.running, props.feedback, manualThrough);
+  return <StreamingRowsProvider value={updates}><TimelineSurface {...props} history={history} /></StreamingRowsProvider>;
+}
+
+const TimelineSurface = memo(function TimelineSurface({ viewState, historyWindow, running, feedback, activity, executionStartedAt, history }:
+  TimelineProps & { history: ReturnType<typeof useConversationHistory>["history"] }) {
   const i18n = useI18n();
   const object = useRendererObject();
   const snapshot = object.session.snapshot();
   const agent = historyWindow.group === null;
-  const { read, items, updates, activeTail, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict } = useConversationHistory(
-    snapshot, historyWindow, running, feedback, manualThrough,
-  );
+  const { read, items, activeTail, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict } = history;
   const later = read.data?.later ?? false;
   const { timeline, processOwners, toggle } = useConversationProcesses(items, viewState, activeTail);
   const reducedMotion = useReducedMotion() === true;
@@ -190,8 +197,8 @@ function Timeline({ viewState, historyWindow, running, feedback, manualThrough, 
     const content = rows.current?.parentElement;
     if (!viewport || !content) return;
     const observer = new ResizeObserver(() => {
-      onLayout();
-      navigation.current?.update();
+      const measured = onLayout();
+      navigation.current?.update(measured);
     });
     observer.observe(viewport);
     observer.observe(content);
@@ -218,16 +225,16 @@ function Timeline({ viewState, historyWindow, running, feedback, manualThrough, 
     });
   }, [scroll, rows, read.data, historyWindow, timeline, evict]);
 
-  const checkEdgePrefetch = useCallback(() => {
+  const checkEdgePrefetch = useCallback((measured?: Reading) => {
     if (read.status !== "ready" || !read.data || pendingJump.current) return;
     const element = scroll.current;
     if (!element) return;
-    if (read.data.earlier && element.scrollTop <= windowPrefetchMarginPx) {
+    const { top, end } = measured ?? reading(element);
+    if (read.data.earlier && top <= windowPrefetchMarginPx) {
       if (loadEarlier()) setLoadingDirection("earlier");
       return;
     }
-    const distanceBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
-    if (read.data.later && distanceBottom <= windowPrefetchMarginPx) {
+    if (read.data.later && end - top <= windowPrefetchMarginPx) {
       if (loadLater()) setLoadingDirection("later");
     }
   }, [read.status, read.data, scroll, loadEarlier, loadLater]);
@@ -315,9 +322,9 @@ function Timeline({ viewState, historyWindow, running, feedback, manualThrough, 
         viewportClassName={styles.scrollViewport} contentClassName={styles.scrollContent}
         viewportProps={{ onScrollEnd: presented ? handleScrollEnd : undefined, onScroll: () => {
           if (!presented) return;
-          onScroll();
-          navigation.current?.update();
-          if (!isFollowing()) checkEdgePrefetch();
+          const measured = onScroll();
+          navigation.current?.update(measured);
+          if (!isFollowing()) checkEdgePrefetch(measured);
         } }}>
         <div>
           {read.data?.earlier && activeLoadingDirection === "earlier" && (
@@ -333,10 +340,10 @@ function Timeline({ viewState, historyWindow, running, feedback, manualThrough, 
             <span className={styles.retryAction}><RotateCw aria-hidden="true" size={12} />{i18n.text(commonMessages.retry)}</span>
           </ConversationSeam></div>}
         </div>
-        <MessageSourceProvider><StreamingRowsProvider value={updates}>
+        <MessageSourceProvider>
           <AgentTimeline rows={rows} scroll={scroll} viewState={viewState} items={timeline} entering={entering} owners={processOwners}
             reducedMotion={reducedMotion} isFollowing={isFollowing} onLayout={onLayout} onToggleProcess={toggleProcess} />
-        </StreamingRowsProvider></MessageSourceProvider>
+        </MessageSourceProvider>
         <div className={styles.timelineTail}>
           {later && activeLoadingDirection === "later" && (
             <div className={styles.edgeLoading} role="status">
@@ -372,7 +379,7 @@ function Timeline({ viewState, historyWindow, running, feedback, manualThrough, 
   if (!agent) return body;
   return <AgentConversationFrame historyWindow={historyWindow} items={items} earlier={read.data?.earlier ?? false}
     edge={executionIndicator === "composer" ? light : null} returnToLatest={returnToLatest}>{body}</AgentConversationFrame>;
-}
+});
 
 function AgentConversationFrame({ children, historyWindow, items, earlier, edge, returnToLatest }: {
   children: ReactNode; historyWindow: ConversationHistoryWindow; items: readonly TimelineItem[];

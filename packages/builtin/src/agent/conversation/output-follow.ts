@@ -2,10 +2,10 @@ import { animate } from "motion/react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { conversationTransition } from "./motion";
 
-interface Reading { top: number; end: number }
+export interface Reading { top: number; end: number }
 type Viewport = Pick<HTMLElement, "scrollTop" | "scrollHeight" | "clientHeight">;
 
-function reading(viewport: Viewport): Reading {
+export function reading(viewport: Viewport): Reading {
   return { top: viewport.scrollTop, end: viewport.scrollHeight - viewport.clientHeight };
 }
 
@@ -88,6 +88,8 @@ export function useOutputFollow(hasLater: boolean) {
     const goal = isFollowing() ? current.end : anchor;
     if (!jump.current && goal !== undefined && Math.abs(current.top - goal) > 1) position(viewport, goal);
     else measure(current);
+    // The browser may have clamped or rounded the requested position.
+    return last.current;
   }, [isFollowing, position, measure]);
   const onScroll = useCallback(() => {
     const viewport = scroll.current;
@@ -100,6 +102,7 @@ export function useOutputFollow(hasLater: boolean) {
       follow.current = followsOutput(follow.current, last.current, current, hasLater);
     }
     measure(current);
+    return current;
   }, [hasLater, measure, stopJump]);
 
   return { scroll, showLatest: hasLater || away, isFollowing, latest, pause, jumpTo, onLayout, onScroll, isJumping };

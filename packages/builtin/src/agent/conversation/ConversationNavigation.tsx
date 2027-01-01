@@ -8,11 +8,12 @@ import { messageSenderLabel } from "../message-presentation";
 import { conversationTransition, immediateTransition } from "./motion";
 import type { TimelineItem } from "./timeline";
 import { readingPosition, timelineRow, type ConversationOutline, type InputPreview } from "./navigation";
+import { reading, type Reading } from "./output-follow";
 import shared from "../../shared/shared.module.css";
 import styles from "./timeline.module.css";
 
 export interface ConversationNavigationHandle {
-  update(): void;
+  update(measured?: Reading): void;
   /** Scroll and flash only when the target input has a resident row. */
   jumpToInput(id: string, smooth?: boolean): boolean;
 }
@@ -65,13 +66,13 @@ export function ConversationNavigation({ timeline, outline, scroll, rows, onSele
   const inputRows = useMemo(() => timeline.flatMap((item, index) =>
     item.kind === "message" ? [{ id: item.id, index }] : []), [timeline]);
 
-  const update = useCallback(() => {
+  const update = useCallback((measured?: Reading) => {
     const element = scroll.current;
     const slots = rows.current;
     if (!element || !slots || !outline?.chapters.length) return;
-    const end = Math.max(0, element.scrollHeight - element.clientHeight);
+    const { top, end } = measured ?? reading(element);
     const position = readingPosition(inputRows.length, index => timelineRow(slots, inputRows[index]!.index)!.offsetTop,
-      element.scrollTop, end, readingInset, outline);
+      top, Math.max(0, end), readingInset, outline);
     // Scroll progress writes the fill directly; React rerenders only when the chapter or its visibility changes.
     if (fill.current) {
       fill.current.hidden = position.progress === null;

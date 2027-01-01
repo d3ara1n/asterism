@@ -82,5 +82,10 @@ export function useConversationHistory(snapshot: RendererSessionSnapshot | null,
     return side;
   }, [data, status, retry, window]);
 
-  return { read, items, updates, activeTail: live.active, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict };
+  // useSessionRead assembles a result on every render. Only its fields, not the envelope,
+  // belong to the structural view shared by navigation, scrolling and the composer.
+  const history = useMemo(() => ({
+    read, items, activeTail: live.active, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict,
+  }), [status, data, read.error, retry, items, live.active, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict]);
+  return { history, updates };
 }

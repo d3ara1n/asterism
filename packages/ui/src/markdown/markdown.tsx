@@ -4,7 +4,7 @@ import { fade, type FadeAnimation } from "comark/effects";
 import { textContent } from "comark/utils";
 import { criticCss } from "comark-ui/react";
 import { useI18n } from "@asterism-app/sdk/renderer";
-import { createContext, memo, Suspense, use, useContext, useDeferredValue, useEffect, useId, useMemo, useReducer, useState, type ComponentProps } from "react";
+import { createContext, memo, Suspense, use, useContext, useDeferredValue, useEffect, useId, useMemo, useState, type ComponentProps } from "react";
 
 import { TooltipHint } from "../tooltip-hint";
 import { externalWebUrl } from "../links";
@@ -17,6 +17,7 @@ import { ResourceImage } from "./resource-image";
 import { MarkdownLink, StandardLink } from "./link";
 import { blockComponents, createMessageParser, parseStandardMarkdown } from "./options";
 import { scopedAnchors } from "./anchors";
+import { markdownInput } from "./frame";
 import { MarkdownCodeBlocksContext, MarkdownDocumentContext, MarkdownDocumentImagesContext, MarkdownStreamingContext } from "./presentation";
 import { useDocumentImage } from "./document-image";
 
@@ -78,20 +79,24 @@ const messageComponents: MarkdownDocumentProps["components"] = {
 };
 
 function useMarkdownFrame(source: string, streaming: boolean, parse: ComarkParseFn) {
-  const frame = useMemo(() => ({ result: parse(source, { streaming }), streaming }), [parse, source, streaming]);
-  // Keep the visible tree and its streaming status together until the final parse is ready.
-  const deferred = useDeferredValue(frame);
-  // Like Comark's MarkdownClient, request a normal update rather than wait for a throttled Suspense retry.
-  const [, rerender] = useReducer((count: number) => count + 1, 0);
+  const [current, setCurrent] = useState(() => ({ source, streaming, parse, pending: true }));
+  const input = markdownInput(current, source, streaming, parse);
+  if (input !== current) setCurrent(input);
+  const frame = useMemo(() => ({ result: input.parse(input.source, { streaming: input.streaming }), streaming: input.streaming }),
+    [input.parse, input.source, input.streaming]);
+  // A normal update reveals the result without waiting for a throttled Suspense retry
+  // and admits the newest live source, if one arrived during this parse.
   useEffect(() => {
+    if (!input.pending) return;
     let active = true;
     const settle = () => {
-      if (active) rerender();
+      if (active) setCurrent(value => value === input ? { ...value, pending: false } : value);
     };
-    deferred.result.then(settle, settle);
+    frame.result.then(settle, settle);
     return () => { active = false; };
-  }, [deferred.result]);
-  return deferred;
+  }, [frame.result, input]);
+  // The streaming flag must change together with the document, not ahead of its final parse.
+  return useDeferredValue(frame);
 }
 
 // Comark blocks append their styles to the document head; React hoists precedence styles before the host stylesheet instead.
@@ -134,7 +139,7 @@ function MarkdownSurface({ source, parse, components, transforms, streaming = fa
   </MarkdownDocumentContext>;
 }
 
-function MarkdownFrame({ result, streaming, components, transformNode }: {
+const MarkdownFrame = memo(function MarkdownFrame({ result, streaming, components, transformNode }: {
   result: Promise<ParsedMarkdown>; streaming: boolean; components: MarkdownDocumentProps["components"]; transformNode: NodeTransform[];
 }) {
   const value = use(result);
@@ -149,7 +154,7 @@ function MarkdownFrame({ result, streaming, components, transformNode }: {
       className="markdown-content type-body min-w-0 break-words [overflow-wrap:anywhere]"
       value={value} components={components} transformNode={transformNode} streaming={streaming} effects={document ? undefined : effects[animation ?? "none"]} />
   </MarkdownStreamingContext>;
-}
+});
 
 function MarkdownImage({ src, alt, title }: { src: string; alt: string; title?: string }) {
   const i18n = useI18n();

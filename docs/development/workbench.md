@@ -192,7 +192,7 @@ After the timeline restores its scroll anchor, the outline measures resident inp
 
 Content ownership determines Markdown syntax, independently of streaming or export. Package READMEs, skill instructions and fetched web pages use the standard Comark parser without workbench references, component directives or executable previews. They share prose, tables and code presentation with rich messages. A saved reply or shared excerpt retains the rich syntax of the original message.
 
-History and live output share Comark's document format and components. Each message has its own incremental parser. Reused nodes already contain Comark UI's rendered blocks, so the preset transforms only the new tail.
+History and live output share Comark's document format and components. Each message has its own incremental parser. While a streaming parse is pending, intermediate revisions stay out of the parser queue. The next parse takes the latest source. The final document always gets a full parse, even when its text matches the last streaming revision. Reused nodes already contain Comark UI's rendered blocks, so the preset transforms only the new tail during incremental parsing.
 
 Static messages and shared documents omit animation effects. Each Markdown stream takes its animation from Appearance when streaming starts, with system reduced motion taking precedence. Comark selects its renderer by the presence of effects, so the message keeps that choice through the final full parse. This preserves mounted content when the preference changes. The effects decorate incoming text without withholding table rows or cells.
 
