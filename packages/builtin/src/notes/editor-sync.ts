@@ -78,9 +78,9 @@ export function noteSyncFingerprint(
   projectedText: string | null,
 ): string {
   if (!snapshot) return `none|${projectedText === null ? "0" : "1"}`;
-  const change = snapshot.records.lastInfo({ scope: "timeline", source: noteId, contracts: [NoteChanged.id] });
-  const lifecycle = snapshot.records.lastInfo({
-    scope: "timeline",
+  const [change] = snapshot.records.index({ scope: "timeline", source: noteId, contracts: [NoteChanged.id], edge: "last" });
+  const [lifecycle] = snapshot.records.index({
+    scope: "timeline", edge: "last",
     contracts: [ResourceCreated.id, ResourceRenamed.id, ResourceRemoved.id],
   });
   return JSON.stringify([snapshot.id, change?.id, lifecycle?.id, projectedText !== null]);

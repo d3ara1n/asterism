@@ -1,4 +1,4 @@
-import { isProjectionCardRenderer, RendererObjectProvider, type CardPanelView, type RendererObjectContext } from "@asterism-app/sdk/renderer";
+import { RendererObjectProvider, type CardPanelView } from "@asterism-app/sdk/renderer";
 import { pluginOf } from "@asterism-app/sdk/contracts";
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 
@@ -10,34 +10,24 @@ import { useI18n } from "../../shared/i18n";
 import { fallbackCardAppearance } from "./sizing";
 import { PluginIslandProvider } from "../plugins/scope";
 
-const SlotContext = createContext<RendererObjectContext | null>(null);
 const ObjectViewContext = createContext<ReturnType<typeof useResolvedView> | null>(null);
 
-/** Only mounted standard slots follow the object observation. Their children stay tied to the projection. */
-function ProjectionSlot({ children }: { children: ReactNode }) {
-  const context = useContext(SlotContext);
-  return <RendererObjectProvider value={context}>{children}</RendererObjectProvider>;
-}
-
-function useResolvedView(object: WorkbenchObject, { controller, context }: ReturnType<typeof useObjectContext>) {
+function useResolvedView(object: WorkbenchObject, { controller }: ReturnType<typeof useObjectContext>) {
   const i18n = useI18n();
   const registry = useModuleViews();
   const { presentation } = object;
   const renderer = registry.cardRenderer(presentation);
-  // A custom resolver can use the observation to choose its geometry, slots or fallback.
-  const projectionOnly = !!renderer && isProjectionCardRenderer(renderer);
-  const resolveContext = renderer && !projectionOnly ? context : undefined;
-  const view = useMemo(() => renderer?.resolve(presentation.data, resolveContext) ?? {
+  const view = useMemo(() => renderer?.resolve(presentation.data) ?? {
     ...fallbackCardAppearance,
     body: <div className="min-h-0 flex-1 select-text overflow-auto p-3"><JsonView scrollable={false} value={presentation.data} /></div>,
     header: undefined,
     panels: undefined,
-  }, [renderer, presentation, resolveContext]);
+  }, [renderer, presentation]);
   return useMemo(() => {
     const descriptor = registry.resource(object.kind);
     const bind = (node: ReactNode) => <SessionObjectServices controller={controller} object={object}>
       <PluginIslandProvider pluginId={pluginOf(object.presentation.contract.id) ?? "unknown"} ownerObjectId={object.id}>
-        {projectionOnly ? <ProjectionSlot>{node}</ProjectionSlot> : node}
+        {node}
       </PluginIslandProvider>
     </SessionObjectServices>;
     const panels: CardPanelView[] | undefined = view.panels?.map(panel => ({ ...panel, body: <SlotBoundary>{bind(panel.body)}</SlotBoundary> }));
@@ -47,15 +37,15 @@ function useResolvedView(object: WorkbenchObject, { controller, context }: Retur
       panels,
       header: view.header == null ? null : <SlotBoundary fallback={null}>{bind(view.header)}</SlotBoundary>,
     };
-  }, [registry, object, controller, projectionOnly, view, i18n]);
+  }, [registry, object, controller, view, i18n]);
 }
 
-/** Keep the shell and its panel descriptors independent of a standard card's changing session. */
+/** All mounted slots share a binding. Session changes leave the projection and shell intact. */
 export function ObjectViewProvider({ object, children }: { object: WorkbenchObject; children: ReactNode }) {
   const binding = useObjectContext(object);
   const view = useResolvedView(object, binding);
   return <ObjectViewContext.Provider value={view}>
-    <SlotContext.Provider value={binding.context}>{children}</SlotContext.Provider>
+    <RendererObjectProvider value={binding}>{children}</RendererObjectProvider>
   </ObjectViewContext.Provider>;
 }
 

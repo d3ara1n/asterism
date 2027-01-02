@@ -20,17 +20,18 @@ Read another domain's history through its original public contract. Unreadable e
 
 ### Read the latest matching record
 
-Use `snapshot.records.lastInfo(query)` when you need only metadata such as the ID, timestamp or pending state. It returns a `RecordInfo` or `null` synchronously in both runtime and renderer code, without fetching or decoding the body. For example, to find the last change made by one resource across two contracts:
+Use `snapshot.records.index` for metadata such as the ID, timestamp or pending state. Both runtime and renderer snapshots return metadata synchronously without fetching or decoding bodies. With `edge: "last"` the default limit is one; an empty result leaves `latest` undefined. For example, to find the last change made by one resource across two contracts:
 
 ```ts
-const latest = snapshot.records.lastInfo({
+const [latest] = snapshot.records.index({
+  edge: "last",
   scope: "timeline",
   source: resource.id,
   contracts: [ItemAdded.id, ItemRemoved.id],
 });
 ```
 
-“Last” means append order, not the largest timestamp or the last ID supplied in a filter. `timeline` follows the selected branch; `session` includes other branches up to the snapshot's saved position. The same `source`, `group`, `contracts`, `ids`, `from` (inclusive) and `before` (exclusive) filters apply as for `records.index(query)`. Use `index` for multiple matches, including a tail page with `edge: "last"` and `limit`.
+“Last” means append order, not the largest timestamp or the last ID supplied in a filter. `timeline` follows the selected branch; `session` includes other branches up to the snapshot's saved position. `from` (inclusive) and `before` (exclusive) delimit the scope before filtering by source, group, contract or ID. Set `limit` to read a larger tail page in append order.
 
 Use `records.last(contract, query)` for the decoded body of the last match for one contract. The renderer awaits that read. An undecodable match returns `unknown`, not an older record. A pending operation can complete without a new ID, so a view tracking outcomes must also check pending records on the next snapshot.
 

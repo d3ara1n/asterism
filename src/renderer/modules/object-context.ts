@@ -1,5 +1,5 @@
 import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
-import { RendererCatalogsProvider, RendererModelsProvider, RendererPreferencesProvider, RendererToolsProvider, useCardPresentationActive, type RendererCatalogs, type RendererObjectContext } from "@asterism-app/sdk/renderer";
+import { RendererCatalogsProvider, RendererModelsProvider, RendererPreferencesProvider, RendererToolsProvider, useCardPresentationActive, type RendererCatalogs, type RendererObjectContext, type RendererResourceContext } from "@asterism-app/sdk/renderer";
 import { pluginOf, resourceCall, reference, LanguageModelCatalog, ShellProfilesCatalog } from "@asterism-app/sdk/contracts";
 import { catalogLanguageModels } from "@asterism-app/runtime/shared/configuration";
 import type { WorkbenchObject } from "@asterism-app/runtime/shared/workbench";
@@ -30,58 +30,49 @@ export function RendererCatalogProvider({ ready, children }: { ready: boolean; c
   return createElement(RendererCatalogsProvider, { value }, children);
 }
 
-type ObjectSession = {
-  controller: SessionController;
-  records: ReturnType<SessionController["recordSnapshot"]>;
-  view: RendererObjectContext["view"];
-};
-const ObjectSessionContext = createContext<ObjectSession | null>(null);
+const ObjectSessionContext = createContext<ReturnType<typeof useObjectSession> | null>(null);
 
-/** Share one observation across the canvas. Layout and presentation updates keep the record snapshot intact. */
+/** Share one fixed observation across all resources in a view. */
+export function useObjectSession(controller: SessionController, { ready, error, missing }: RendererResourceContext["view"]) {
+  const records = controller.recordSnapshot();
+  const session = useMemo<RendererObjectContext["session"]>(() => ({
+    snapshot: () => records, subscribe: controller.subscribe,
+    create: (contract, input, position, options) => contentCommand(options?.content,
+      { kind: "resource", sessionId: controller.sessionId, resourceKind: contract.resource.kind, contractId: contract.id },
+      contentScopeId => controller.execute({ type: "resource.create", sessionId: controller.sessionId, kind: contract.resource.kind, creation: reference(contract), input, position, contentScopeId })),
+    refresh: controller.refresh,
+  }), [controller, records]);
+  const view = useMemo(() => ({ ready, error, missing }), [ready, error, missing]);
+  return useMemo(() => ({ controller, session, view }), [controller, session, view]);
+}
+
 export function WorkbenchObjectProvider({ children }: { children: ReactNode }) {
   const { controller, ready } = useWorkbench();
   const { state } = useSession(controller);
-  const records = controller.recordSnapshot();
-  const session = useMemo(() => ({
-    controller, records, view: { ready, error: state.readError, missing: state.missing },
-  }), [controller, records, ready, state.readError, state.missing]);
-  return createElement(ObjectSessionContext.Provider, { value: session },
+  const value = useObjectSession(controller, { ready, error: state.readError, missing: state.missing });
+  return createElement(ObjectSessionContext.Provider, { value },
     createElement(RendererCatalogProvider, { ready, children: createElement(ObjectHistoryProvider, { children }) }));
 }
 
-/** The host supplies coordinated session views and object capabilities to SDK cards without exposing controllers or physical nodes. */
 export function useObjectContext(object: WorkbenchObject) {
-  const session = useContext(ObjectSessionContext);
-  if (!session) throw new Error("An object view requires a workbench object provider.");
-  const { controller, view, records } = session;
-  const context = useSessionObjectContext(controller, object, view, records);
-  return { controller, context };
+  const scope = useContext(ObjectSessionContext);
+  if (!scope) throw new Error("An object view requires a workbench object provider.");
+  return useSessionObjectContext(scope, object);
 }
 
 // Keep the command bound to its controller and object, outside the snapshot's closure scope.
-function objectInvoke(controller: SessionController, id: string): RendererObjectContext["invoke"] {
+function objectInvoke(controller: SessionController, id: string): RendererResourceContext["invoke"] {
   return (contract, input, options) => contentCommand(options?.content,
     { kind: "resource", sessionId: controller.sessionId, objectId: id, resourceKind: contract.resource.kind, contractId: contract.id },
     contentScopeId => controller.execute({ type: "resource.command", sessionId: controller.sessionId, objectId: id, command: resourceCall(contract, input), contentScopeId }));
 }
 
-export function useSessionObjectContext(controller: SessionController, object: Pick<WorkbenchObject, "id" | "kind">,
-  { ready, error, missing }: RendererObjectContext["view"], records = controller.recordSnapshot()): RendererObjectContext {
-  const { id, kind } = object;
-  // Build identity-only capabilities outside this hook's closure scope: retained drafts and clients may outlive the view.
+export function useSessionObjectContext({ controller, view, session }: ReturnType<typeof useObjectSession>,
+  { id, kind }: Pick<WorkbenchObject, "id" | "kind">) {
   const capabilities = useMemo(() => objectCapabilities(controller.sessionId, id, kind), [controller.sessionId, id, kind]);
   const invoke = useMemo(() => objectInvoke(controller, id), [controller, id]);
-  const view = useMemo(() => ({ ready, error, missing }), [ready, error, missing]);
-  return useMemo<RendererObjectContext>(() => ({
-    ...capabilities, invoke, view,
-    session: {
-      snapshot: () => records, subscribe: controller.subscribe,
-      create: (contract, input, position, options) => contentCommand(options?.content,
-        { kind: "resource", sessionId: controller.sessionId, resourceKind: contract.resource.kind, contractId: contract.id },
-        contentScopeId => controller.execute({ type: "resource.create", sessionId: controller.sessionId, kind: contract.resource.kind, creation: reference(contract), input, position, contentScopeId })),
-      refresh: controller.refresh,
-    },
-  }), [capabilities, invoke, view, controller, records]);
+  const resource = useMemo<RendererResourceContext>(() => ({ ...capabilities, invoke, view }), [capabilities, invoke, view]);
+  return { controller, resource, session };
 }
 
 export function SessionObjectServices({ controller, object, children }: {

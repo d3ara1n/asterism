@@ -45,6 +45,7 @@ import type { RendererResourceOpener, RendererResourceLocationActions } from "./
 
 /**
  * The frontend end of a channel. The first listener synchronously receives buffered messages in send order.
+ * During live delivery, new subscriptions start with the next message and unsubscription takes effect immediately.
  * Closing stops delivery, discards pending messages and resolves closed. Synchronous listener errors are
  * reported and isolated. Listeners handle their own asynchronous failures; delivery does not await them.
  */
@@ -95,13 +96,14 @@ export interface RendererObjectContext extends RendererResourceContext {
 }
 const ResourceContext = createContext<RendererResourceContext | null>(null);
 const ObjectContext = createContext<RendererObjectContext | null>(null);
-/** Bind both observations at the same boundary. A null value masks any enclosing resource. */
-export function RendererObjectProvider({ value, children }: { value: RendererObjectContext | null; children?: ReactNode }) {
-  const resource = useMemo<RendererResourceContext | null>(() => value && ({
-    ref: value.ref, content: value.content, input: value.input, retained: value.retained,
-    invoke: value.invoke, openChannel: value.openChannel, view: value.view,
-  }), [value?.ref, value?.content, value?.input, value?.retained, value?.invoke, value?.openChannel, value?.view]);
-  return createElement(ResourceContext.Provider, { value: resource }, createElement(ObjectContext.Provider, { value }, children));
+/** The host binds stable resource capabilities and a fixed session observation together. A null value masks both. */
+export function RendererObjectProvider({ value, children }: {
+  value: { resource: RendererResourceContext; session: RendererObjectContext["session"] } | null;
+  children?: ReactNode;
+}) {
+  const resource = value?.resource ?? null, session = value?.session;
+  const object = useMemo(() => resource && session ? { ...resource, session } : null, [resource, session]);
+  return createElement(ResourceContext.Provider, { value: resource }, createElement(ObjectContext.Provider, { value: object }, children));
 }
 /** Read resource capabilities and view state without subscribing to changes in session history. */
 export function useRendererResource(): RendererResourceContext {
@@ -134,13 +136,12 @@ export function dynamicIslandEntry<T extends Json>(contract: DataContract<T>, vi
   Compact?: ComponentType<DynamicIslandProps<T>>;
   Expanded?: ComponentType<DynamicIslandProps<T>>;
 }): DynamicIslandEntry {
-  return { resolve(presentation, context, status) {
+  return { resolve(presentation, _context, status) {
     if (presentation.contract.id !== contract.id) return null;
     const parsed = contract.schema.safeParse(presentation.data);
     if (!parsed.success) return null;
-    const bind = (View: ComponentType<DynamicIslandProps<T>>) => createElement(RendererObjectProvider, { value: context },
-      createElement(View, { ...status, data: parsed.data }));
-    return { compact: views.Compact && bind(views.Compact), expanded: views.Expanded && bind(views.Expanded) };
+    const props = { ...status, data: parsed.data };
+    return { compact: views.Compact && createElement(views.Compact, props), expanded: views.Expanded && createElement(views.Expanded, props) };
   } };
 }
 
@@ -173,7 +174,8 @@ export interface CardView extends CardAppearance {
 }
 export interface CardRenderer {
   contract: ContractReference;
-  resolve(data: Json, context?: RendererObjectContext): CardView | null;
+  /** Resolve layout and slots from the projection alone. Mounted slots read the host's resource and session bindings. */
+  resolve(data: Json): CardView | null;
 }
 export interface RendererModule {
   resources: ResourceDescription[];
@@ -266,14 +268,6 @@ export interface RendererPrepareContext {
   readonly signal: AbortSignal;
 }
 
-// Track the resolver itself: wrapping or overriding resolve can introduce a dependency on context.
-const projectionResolvers = new WeakSet<CardRenderer["resolve"]>();
-
-/** A standard card can be resolved without context and bound at each mounted slot instead. */
-export function isProjectionCardRenderer(renderer: CardRenderer): boolean {
-  return projectionResolvers.has(renderer.resolve);
-}
-
 /** Type erasure occurs only at the registration boundary; components receive data that has passed contract validation. */
 export function cardRenderer<T extends Json>(
   contract: DataContract<T>,
@@ -291,16 +285,14 @@ export function cardRenderer<T extends Json>(
     if (ids.has(panel.id)) throw new Error(`Duplicate card panel ID: ${panel.id}`);
     ids.add(panel.id);
   }
-  const renderer: CardRenderer = { contract: reference(contract), resolve(raw, context) {
+  return { contract: reference(contract), resolve(raw) {
     const parsed = contract.schema.safeParse(raw);
     if (!parsed.success) return null;
-    const bind = (node: ReactNode) => context ? createElement(RendererObjectProvider, { value: context }, node) : node;
-    return { ...appearance, body: bind(createElement(Body, { data: parsed.data })),
-      header: Header ? bind(createElement(Header, { data: parsed.data })) : undefined,
+    const props = { data: parsed.data };
+    return { ...appearance, body: createElement(Body, props),
+      header: Header ? createElement(Header, props) : undefined,
       panels: panels?.map(({ Body: PanelBody, ...panel }) => ({
-        ...panel, body: bind(createElement(PanelBody, { data: parsed.data })),
+        ...panel, body: createElement(PanelBody, props),
       })) };
   } };
-  projectionResolvers.add(renderer.resolve);
-  return renderer;
 }

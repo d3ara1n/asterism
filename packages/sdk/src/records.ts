@@ -116,7 +116,7 @@ export interface RecordQuery {
   readonly source?: string | null;
   /** Exact group; null selects only ungrouped records, omission selects all groups and ungrouped records. */
   readonly group?: string | null;
-  /** Select the first or last matches in append order; results always retain append order. */
+  /** Select the first or last matches in append order. With an edge, limit defaults to one. Results always retain append order. */
   readonly edge?: "first" | "last";
   readonly limit?: number;
 }
@@ -124,8 +124,6 @@ export interface RecordQuery {
 export interface RecordIndex {
   /** Identities, ancestry, and provenance without materializing record bodies. */
   index(query: RecordQuery): readonly RecordInfo[];
-  /** Last match in append order, or null. Reads no body and includes pending operations. */
-  lastInfo(query: Omit<RecordQuery, "edge" | "limit">): RecordInfo | null;
 }
 /** An observation handle fixed at one read position; reads records on demand and does not switch to the latest state after await. */
 export interface SessionView {

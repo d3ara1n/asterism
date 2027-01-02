@@ -76,7 +76,7 @@ function lastSnapshot(records: readonly DecodedBoardChange[]): { index: number; 
  * Returns null if a change needed after the last usable snapshot cannot be decoded.
  */
 export function foldBoardState(baseGoal: string | null, snapshot: SessionSnapshot, boardId: string): FoldedBoard | null {
-  const tip = snapshot.records.lastInfo({ scope: "timeline", source: boardId, contracts: [BoardChanged.id] });
+  const [tip] = snapshot.records.index({ scope: "timeline", source: boardId, contracts: [BoardChanged.id], edge: "last" });
   if (!tip) {
     return { state: emptyBoardState(baseGoal), deltaChain: 0, latestRecordId: null };
   }

@@ -6,7 +6,7 @@ Views present state and accept input. Backend services own the work, results, an
 
 A resource card presents an object; an operation view explains one attempt to do something. An input preview may still be incomplete and is not evidence that execution began. Present final outcomes according to what actually happened, including partial effects or failure.
 
-Use `cardRenderer` for a card whose layout and slots follow its projection. Treat the validated `data` prop as immutable. A custom `CardRenderer.resolve` can use the supplied context to choose the view itself; layout also calls it without an object context.
+Use `cardRenderer` to define a card’s layout and slots. Treat the validated `data` prop as immutable. Layout and display both call `CardRenderer.resolve(data)` with only the projection. The host can reuse the result as history changes. Read resource capabilities or session history inside the mounted header, body or panel that needs them.
 
 Use host presentation for containment and navigation. Keep the plugin's domain content within it instead of rebuilding the surrounding application. Localize the view's styling so one plugin does not redefine another's interface.
 
@@ -24,7 +24,7 @@ For a live channel, register a listener before sending a request when possible. 
 
 ## Decide when a read is still useful
 
-Use `useCardPresentationActive()` to defer expensive previews or automatic refreshes. The host can request detail before a card enters the viewport and keep a distant card mounted. A main view receives `active` instead, which becomes false when another screen covers it. Neither signal determines whether a resource exists or its background work should stop. For example, a note can pause Markdown rendering while its editor still checks for external changes.
+Use `useCardPresentationActive()` to defer expensive previews or automatic refreshes. The host can request detail before a card enters the viewport and keep a distant card mounted. A main view receives `active` instead, which becomes false when another screen covers it. Neither signal determines whether a resource exists or its background work should stop. While a card is inactive, `useRendererModels().blocks` can skip live updates and show the current blocks when presentation resumes. For example, a note can pause Markdown rendering while its editor still checks for external changes.
 
 For asynchronous history reads, pass a fixed snapshot and a `useCallback` reader to `useSessionRead`. It cancels the previous observation when the snapshot or reader changes. `keepPrevious` can retain data during a reread of the same logical query in the same session while the previous position remains on the timeline. The reader is the default query key. If you supply `key`, include the target and any filters that distinguish the results.
 

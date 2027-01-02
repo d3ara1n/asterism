@@ -56,9 +56,9 @@ describe("Contract decoding on shared timelines", () => {
     const d = tree.appendToTimeline(sessionId, event(contract.id, { value: 4 }, { source: source("a") }));
     const parse = vi.spyOn(sessionNodeSchema, "parse");
     const captured = sessionView(tree.view(sessionId));
-    expect(captured.records.lastInfo({ scope: "timeline", from: boundary.id, source: "a" })?.id).toBe(d.id);
-    expect(captured.records.lastInfo({ scope: "timeline", before: d.id, contracts: [contract.id], source: "a" })?.id).toBe(c.id);
-    expect(captured.records.lastInfo({ scope: "timeline", from: boundary.id, before: c.id, source: "a" })).toBeNull();
+    expect(captured.records.index({ scope: "timeline", from: boundary.id, source: "a", edge: "last" })[0]?.id).toBe(d.id);
+    expect(captured.records.index({ scope: "timeline", before: d.id, contracts: [contract.id], source: "a", edge: "last" })[0]?.id).toBe(c.id);
+    expect(captured.records.index({ scope: "timeline", from: boundary.id, before: c.id, source: "a", edge: "last" })[0]).toBeUndefined();
     expect(parse).not.toHaveBeenCalled();
     expect(captured.records.all({ scope: "timeline", from: boundary.id, before: d.id, source: "a" }).map(record => record.id)).toEqual([c.id]);
     expect(parse).toHaveBeenCalledTimes(1);
@@ -68,8 +68,8 @@ describe("Contract decoding on shared timelines", () => {
     const fork = tree.appendToTimeline(sessionId, event(contract.id, { value: 5 }));
     const branch = sessionView(tree.view(sessionId));
     expect(branch.records.index({ scope: "timeline" }).map(record => record.id)).toEqual([a.id, fork.id]);
-    expect(branch.records.lastInfo({ scope: "timeline", source: "a" })?.id).toBe(a.id);
-    expect(branch.records.lastInfo({ scope: "session", source: "a" })?.id).toBe(d.id);
+    expect(branch.records.index({ scope: "timeline", source: "a", edge: "last" })[0]?.id).toBe(a.id);
+    expect(branch.records.index({ scope: "session", source: "a", edge: "last" })[0]?.id).toBe(d.id);
     expect(() => branch.records.all({ scope: "timeline", from: b.id })).toThrow("outside the selected scope");
     expect(captured.records.index({ scope: "session", ids: [fork.id, c.id, a.id] }).map(record => record.id)).toEqual([a.id, c.id]);
     tree.releaseCache(sessionId);

@@ -3,6 +3,7 @@ import type { ObjectReader } from "./objects.ts";
 
 /**
  * The backend end of a channel. The first listener synchronously receives buffered messages in send order.
+ * During live delivery, new subscriptions start with the next message and unsubscription takes effect immediately.
  * Closing stops delivery and discards pending messages. Synchronous listener errors are reported and isolated,
  * not treated as open failures. Listeners handle their own asynchronous failures; delivery does not await them.
  * signal aborts when either end closes, the object leaves the current set, the plugin shuts down, or the connection disconnects; reason is ChannelEnd.

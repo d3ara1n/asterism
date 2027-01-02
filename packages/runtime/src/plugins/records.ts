@@ -84,10 +84,6 @@ export function sessionView(source: NodeView): SessionView {
   };
   return { id: source.id, title: source.title, records: { all: read, query,
     index: query => Object.freeze(source.index(query).map(toRecordInfo)),
-    lastInfo(query) {
-      const [info] = source.index({ ...query, edge: "last", limit: 1 });
-      return info ? toRecordInfo(info) : null;
-    },
     first: (contract, q) => lookup(contract, q, "first"),
     last: (contract, q) => lookup(contract, q, "last"),
   } };

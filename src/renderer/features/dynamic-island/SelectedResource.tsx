@@ -1,9 +1,9 @@
 import { MarkdownStandaloneContext } from "@asterism-app/ui/markdown";
 import type { ReactNode } from "react";
 import type { ResourceRef } from "@asterism-app/sdk/contracts";
-import type { DynamicIslandEntry, DynamicIslandStatus, RendererObjectContext } from "@asterism-app/sdk/renderer";
+import { RendererObjectProvider, useRendererObject, type DynamicIslandEntry, type DynamicIslandStatus } from "@asterism-app/sdk/renderer";
 import type { WorkbenchObject } from "@asterism-app/runtime/shared/workbench";
-import { RendererCatalogProvider, SessionObjectServices, useSessionObjectContext } from "../../modules/object-context";
+import { RendererCatalogProvider, SessionObjectServices, useObjectSession, useSessionObjectContext } from "../../modules/object-context";
 import { SlotBoundary } from "../../modules/SlotBoundary";
 import { useModuleViews } from "../../modules/views";
 import { PluginCallScope } from "../plugins/scope";
@@ -24,30 +24,32 @@ function SelectedSession({ resource, expanded, fallback, entry, working, notice,
   const i18n = useI18n();
   const controller = sessionController(resource.sessionId);
   const { state, snapshot } = useSession(controller);
-  const context = useSessionObjectContext(controller, resource, {
+  const scope = useObjectSession(controller, {
     ready: state.status === "ready", error: state.readError, missing: state.missing,
   });
+  const binding = useSessionObjectContext(scope, resource);
   const object = snapshot?.workbench.objects.find(item => item.id === resource.id);
   if (state.readError) return <p role="alert" className="type-caption text-destructive wrap-anywhere">{i18n.text(state.readError)}</p>;
-  if (!context.view.ready || !object || object.retiring || object.kind !== resource.kind) return fallback;
+  if (!scope.view.ready || !object || object.retiring || object.kind !== resource.kind) return fallback;
 
   return <RendererCatalogProvider ready>
     <SessionObjectServices controller={controller} object={object}>
       <SlotBoundary key={JSON.stringify([resource.sessionId, resource.id, expanded])}>
         <PluginCallScope>
-          <EntryView entry={entry} object={object} context={context} status={{ working, notice, openMain }}
-            expanded={expanded} fallback={fallback} />
+          <RendererObjectProvider value={binding}>
+            <EntryView entry={entry} object={object} status={{ working, notice, openMain }} expanded={expanded} fallback={fallback} />
+          </RendererObjectProvider>
         </PluginCallScope>
       </SlotBoundary>
     </SessionObjectServices>
   </RendererCatalogProvider>;
 }
 
-function EntryView({ entry, object, context, status, expanded, fallback }: {
-  entry: DynamicIslandEntry; object: WorkbenchObject; context: RendererObjectContext;
+function EntryView({ entry, object, status, expanded, fallback }: {
+  entry: DynamicIslandEntry; object: WorkbenchObject;
   status: DynamicIslandStatus; expanded: boolean; fallback: ReactNode;
 }) {
-  const views = entry.resolve(object.presentation, context, status);
+  const views = entry.resolve(object.presentation, useRendererObject(), status);
   return <MarkdownStandaloneContext value>
     {(expanded ? views?.expanded : views?.compact) ?? fallback}
   </MarkdownStandaloneContext>;

@@ -63,7 +63,7 @@ function lastSnapshot(records: readonly DecodedNoteChange[]): { index: number; t
  */
 export function foldNoteState(baseText: string, snapshot: SessionSnapshot, noteId: string): FoldedNote | null {
   if (baseText.length > MAX_NOTE_LENGTH) return null;
-  const tip = snapshot.records.lastInfo({ scope: "timeline", source: noteId, contracts: [NoteChanged.id] });
+  const [tip] = snapshot.records.index({ scope: "timeline", source: noteId, contracts: [NoteChanged.id], edge: "last" });
   if (!tip) return { text: baseText, deltaChain: 0 };
 
   const tipId = tip.id;

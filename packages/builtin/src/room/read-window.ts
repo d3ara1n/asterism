@@ -13,7 +13,7 @@ export interface RoomWindowReading extends RecordWindowRange {
  * a canvas node's presentation can still belong to the previous render. */
 export function observeRoom(previous: HistoryObservation | null, snapshot: RendererSessionSnapshot | null, roomId: string) {
   if (!snapshot) return null;
-  const latest = snapshot.records.lastInfo({ scope: "timeline", source: roomId, contracts: [RoomMessage.id] });
+  const [latest] = snapshot.records.index({ scope: "timeline", source: roomId, contracts: [RoomMessage.id], edge: "last" });
   return observeRecords(previous, snapshot, JSON.stringify([roomId, latest?.id]));
 }
 
