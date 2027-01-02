@@ -71,18 +71,21 @@ async function poll(device: z.infer<typeof deviceSchema>, expiresAt: number, att
 }
 
 export const xaiOAuth: ModelOAuthAdapter = {
-  flow: "device",
   async start(_root, _previous, signal) {
-    const reply = await post("device/code", { scope, referrer: applicationSlug }, AbortSignal.any([signal, AbortSignal.timeout(30_000)]));
+    const timeout = AbortSignal.timeout(30_000);
+    const reply = await post("device/code", { scope, referrer: applicationSlug }, AbortSignal.any([signal, timeout]))
+      .catch(error => {
+        if (error !== timeout.reason) throw error;
+        const message = modelOAuthMessages.timedOut;
+        throw new ConfigurationError("unavailable", message.defaultMessage, message);
+      });
     if (!reply.ok) throw failure("rejected", reply.status, reply.code);
     const device = deviceSchema.safeParse(reply.body).data;
     if (!device) throw failure("invalid", reply.status);
     const expiresAt = Date.now() + device.expires_in * 1000;
     return {
-      url: device.verification_uri_complete ?? device.verification_uri,
-      userCode: device.user_code,
-      verificationUrl: device.verification_uri,
-      expiresAt,
+      prompt: { kind: "device", url: device.verification_uri_complete ?? device.verification_uri,
+        userCode: device.user_code, verificationUrl: device.verification_uri, expiresAt },
       result: poll(device, expiresAt, signal),
     };
   },

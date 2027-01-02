@@ -1,7 +1,7 @@
 import type { OAuthProviderId } from "@asterism-app/sdk/contracts";
 import { authorizationTimeoutMs } from "../oauth/callback.ts";
 import { reportOAuthFailure } from "../oauth/diagnostics.ts";
-import { modelOAuthProviderNames } from "../shared/configuration.ts";
+import { modelOAuthProviderFlows, modelOAuthProviderNames, type ModelAuthorizationPrompt } from "../shared/configuration.ts";
 import { modelOAuthMessages as messages } from "../shared/model-oauth-messages.ts";
 import { ConfigurationError } from "./errors.ts";
 import { OAuthReauthorization, type ModelAuthorization, type ModelOAuthAdapter, type ModelOAuthData } from "./oauth/adapter.ts";
@@ -17,8 +17,8 @@ function failure(stage: keyof typeof messages, provider?: OAuthProviderId) {
 }
 
 type Attempt = {
-  provider: OAuthProviderId; connectionId: string | null; controller: AbortController; timeout: AbortSignal | null;
-  expiresAt?: number;
+  provider: OAuthProviderId; connectionId: string | null; controller: AbortController; signal: AbortSignal;
+  callback: { timeout: AbortSignal; expiresAt: number } | null;
   phase: { kind: "opening" } | { kind: "authorizing"; result: ModelAuthorization["result"] }
     | Extract<Awaited<ModelAuthorization["result"]>, { kind: "retry" }>;
 };
@@ -29,15 +29,17 @@ export class ModelOAuth {
   private readonly refreshes = new Map<string, Promise<string>>();
   constructor(private readonly root: string, private readonly shutdown: AbortSignal) {}
 
-  async start(id: string, provider: OAuthProviderId, connectionId: string | null, previous: ModelOAuthData | undefined) {
+  async start(id: string, provider: OAuthProviderId, connectionId: string | null, previous: ModelOAuthData | undefined, owner?: AbortSignal) {
     if (this.attempts.has(id)) throw unavailable("This authorization is already in progress.");
-    const deviceFlow = adapters[provider].flow === "device";
-    // Callback flows have no upstream code lifetime; device flows own their expiration via expires_in.
-    const timeout = deviceFlow ? null : AbortSignal.timeout(authorizationTimeoutMs);
-    const expiresAt = deviceFlow ? undefined : Date.now() + authorizationTimeoutMs;
-    const attempt: Attempt = { controller: new AbortController(), timeout, expiresAt, provider, connectionId, phase: { kind: "opening" } };
+    const controller = new AbortController();
+    // Verification can expire, but a completed grant belongs to the editor until save, discard or disconnect.
+    const signal = AbortSignal.any([this.shutdown, controller.signal, ...(owner ? [owner] : [])]);
+    signal.throwIfAborted();
+    const callback = modelOAuthProviderFlows[provider] === "callback"
+      ? { timeout: AbortSignal.timeout(authorizationTimeoutMs), expiresAt: Date.now() + authorizationTimeoutMs } : null;
+    const attempt: Attempt = { controller, signal, callback, provider, connectionId, phase: { kind: "opening" } };
     this.attempts.set(id, attempt);
-    timeout?.addEventListener("abort", () => this.cancel(id), { once: true });
+    signal.addEventListener("abort", () => this.attempts.delete(id), { once: true });
     return this.open(id, attempt, signal => adapters[provider].start(this.root, previous, signal));
   }
   async retry(id: string) {
@@ -45,10 +47,11 @@ export class ModelOAuth {
     if (attempt?.phase.kind !== "retry") throw failure("attemptUnavailable", attempt?.provider);
     return this.open(id, attempt, attempt.phase.start);
   }
-  private async open(id: string, attempt: Attempt, start: (signal: AbortSignal) => Promise<ModelAuthorization>) {
-    const { controller, timeout, provider } = attempt;
-    const signal = AbortSignal.any(timeout ? [this.shutdown, controller.signal, timeout] : [this.shutdown, controller.signal]);
-    const report = (error: unknown) => timeout?.aborted && error === signal.reason ? failure("timedOut", provider)
+  private async open(id: string, attempt: Attempt, start: (signal: AbortSignal) => Promise<ModelAuthorization>):
+    Promise<Exclude<ModelAuthorizationPrompt, { kind: "retry" }>> {
+    const { callback, provider } = attempt;
+    const signal = callback ? AbortSignal.any([attempt.signal, callback.timeout]) : attempt.signal;
+    const report = (error: unknown) => callback?.timeout.aborted && error === signal.reason ? failure("timedOut", provider)
       : signal.aborted && error === signal.reason ? unavailable("Authorization was cancelled.") : error;
     attempt.phase = { kind: "opening" };
     try {
@@ -56,15 +59,7 @@ export class ModelOAuth {
       const result = started.result.catch(error => { throw report(error); });
       void result.catch(() => {});
       attempt.phase = { kind: "authorizing", result };
-      const expiresAt = started.expiresAt !== undefined && attempt.expiresAt !== undefined
-        ? Math.min(started.expiresAt, attempt.expiresAt)
-        : started.expiresAt ?? attempt.expiresAt;
-      return {
-        authorizationUrl: started.url,
-        ...(started.userCode && { authorizationUserCode: started.userCode }),
-        ...(started.verificationUrl && { authorizationVerificationUrl: started.verificationUrl }),
-        ...(expiresAt !== undefined && { authorizationExpiresAt: expiresAt }),
-      };
+      return started.prompt.kind === "device" ? started.prompt : { ...started.prompt, expiresAt: callback!.expiresAt };
     } catch (error) {
       const reported = report(error);
       this.cancel(id);
@@ -77,7 +72,7 @@ export class ModelOAuth {
     if (attempt?.phase.kind !== "authorizing") throw failure("attemptUnavailable", attempt?.provider);
     try {
       const result = await attempt.phase.result;
-      attempt.controller.signal.throwIfAborted();
+      attempt.signal.throwIfAborted();
       if (result.kind === "retry") {
         attempt.phase = result;
         return "retry";
@@ -90,10 +85,10 @@ export class ModelOAuth {
     if (attempt?.phase.kind !== "authorizing" || attempt.provider !== provider || attempt.connectionId !== connectionId) throw failure("attemptUnavailable", provider);
     const result = await attempt.phase.result;
     if (result.kind !== "grant") throw failure("attemptUnavailable", provider);
-    attempt.controller.signal.throwIfAborted();
+    attempt.signal.throwIfAborted();
     return result.data;
   }
-  cancel(id: string) { this.attempts.get(id)?.controller.abort(); this.attempts.delete(id); }
+  cancel(id: string) { this.attempts.get(id)?.controller.abort(); }
   async access(connectionId: string, provider: OAuthProviderId, data: ModelOAuthData, commit: (next: ModelOAuthData, reauthorize?: true) => void, signal?: AbortSignal) {
     signal?.throwIfAborted();
     const key = JSON.stringify([connectionId, provider, data]);

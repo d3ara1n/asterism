@@ -78,13 +78,13 @@ export class ConfigurationService {
     this.tests = new ModelConnectionTests(onChanged, probe, testTimeoutMs);
     this.catalog = catalog;
   }
-  execute(raw: unknown): Promise<ConfigurationSuccess> {
+  execute(raw: unknown, owner?: AbortSignal): Promise<ConfigurationSuccess> {
     const parsed = configurationCommandSchema.safeParse(raw);
     if (!parsed.success) return Promise.reject(new ConfigurationError("invalid_request", "Invalid configuration. Check the entered values."));
     if (parsed.data.type === "languageModel.parameters") return this.fetchParameters(parsed.data.modelId);
     const command = parsed.data;
     if (command.type === "languageModelProvider.oauth.start" || command.type === "languageModelProvider.oauth.finish"
-        || command.type === "languageModelProvider.oauth.retry" || command.type === "languageModelProvider.oauth.cancel") return this.authorize(command);
+        || command.type === "languageModelProvider.oauth.retry" || command.type === "languageModelProvider.oauth.cancel") return this.authorize(command, owner);
     return this.enqueue(async () => {
       this.assertOpen();
       const savedId = await this.perform(command);
@@ -147,18 +147,18 @@ export class ConfigurationService {
     this.store.setSkillEnabled(source, name, enabled);
   }
   current(): ConfigurationSnapshot { this.assertOpen(); return this.snapshot(); }
-  private async authorize(command: Extract<ConfigurationCommand, { type: `languageModelProvider.oauth.${string}` }>) {
+  private async authorize(command: Extract<ConfigurationCommand, { type: `languageModelProvider.oauth.${string}` }>, owner?: AbortSignal) {
     this.assertOpen();
-    let result: Pick<ConfigurationSuccess, "authorizationUrl" | "authorizationUserCode" | "authorizationVerificationUrl" | "authorizationExpiresAt" | "authorizationRetry"> = {};
+    let authorizationPrompt: ConfigurationSuccess["authorizationPrompt"];
     if (command.type === "languageModelProvider.oauth.start") {
       const previous = command.connectionId ? this.store.get("languageModelProvider", command.connectionId) : null;
-      result = await this.oauth.start(command.id, command.provider, command.connectionId,
-        previous?.oauthProvider === command.provider ? previous.oauthCredential?.data : undefined);
-    } else if (command.type === "languageModelProvider.oauth.retry") result = await this.oauth.retry(command.id);
+      authorizationPrompt = await this.oauth.start(command.id, command.provider, command.connectionId,
+        previous?.oauthProvider === command.provider ? previous.oauthCredential?.data : undefined, owner);
+    } else if (command.type === "languageModelProvider.oauth.retry") authorizationPrompt = await this.oauth.retry(command.id);
     else if (command.type === "languageModelProvider.oauth.finish") {
-      if (await this.oauth.finish(command.id) === "retry") result = { authorizationRetry: true };
+      if (await this.oauth.finish(command.id) === "retry") authorizationPrompt = { kind: "retry" };
     } else this.oauth.cancel(command.id);
-    return { snapshot: this.snapshot(), savedId: null, ...result };
+    return { snapshot: this.snapshot(), savedId: null, authorizationPrompt };
   }
   executionCredential(providerId: string, signal?: AbortSignal): Promise<ModelCredential> {
     return this.captureCredential(providerId)(signal);

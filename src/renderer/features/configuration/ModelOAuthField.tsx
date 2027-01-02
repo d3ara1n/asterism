@@ -10,7 +10,7 @@ import { Field, FieldContent, FieldTitle } from "@asterism-app/ui/ui/field";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { StatefulButton } from "@asterism-app/ui/ui/stateful-button";
 import { StatusText, type StatusTone } from "@asterism-app/ui/ui/status";
-import { modelOAuthProviderFlows, type ConfigurationCommand, type ModelOAuthState } from "@asterism-app/runtime/shared/configuration";
+import { modelOAuthProviderFlows, type ConfigurationCommand, type ModelAuthorizationPrompt, type ModelOAuthState } from "@asterism-app/runtime/shared/configuration";
 import { errorDisplay } from "../../../shared/error-display";
 import { hostCapabilities } from "../../host";
 import { providersMessages as messages } from "../../messages/providers";
@@ -22,12 +22,7 @@ import { useVisibleClock } from "../../shared/visible-clock";
 
 /** The draft change to the saved grant: keep it, replace it with a completed authorization, or remove it. */
 export type AuthorizationChange = { kind: "keep" } | { kind: "grant"; id: string } | { kind: "remove" };
-type AuthorizationWaiting =
-  | { kind: "starting" }
-  | { kind: "browser"; url: string; expiresAt?: number }
-  | { kind: "device"; url: string; userCode: string; verificationUrl?: string; expiresAt?: number }
-  | { kind: "retry" };
-type AuthorizationDraft = { change: AuthorizationChange; waiting: AuthorizationWaiting | null };
+type AuthorizationDraft = { change: AuthorizationChange; waiting: { kind: "starting" } | ModelAuthorizationPrompt | null };
 const keep: AuthorizationChange = { kind: "keep" };
 
 /** The value of the save command's authorization field: undefined keeps the saved grant and null removes it. */
@@ -38,15 +33,6 @@ export function authorizationField(change: AuthorizationChange): string | null |
 function formatCountdown(expiresAt: number, now: number): string {
   const seconds = Math.max(0, Math.ceil((expiresAt - now) / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
-function displayVerificationHost(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return `${parsed.host}${parsed.pathname === "/" ? "" : parsed.pathname}`;
-  } catch {
-    return url;
-  }
 }
 
 /**
@@ -69,7 +55,7 @@ export function useModelOAuth() {
   const stopWaiting = () => {
     if (!draft.waiting) return;
     release();
-    setDraft(previous => ({ change: previous.change.kind === "grant" ? keep : previous.change, waiting: null }));
+    setDraft(previous => ({ ...previous, waiting: null }));
   };
   const commit = () => { attempt.current = undefined; setDraft({ change: keep, waiting: null }); };
   const authorize = async (command: Extract<ConfigurationCommand, { type: "languageModelProvider.oauth.start" | "languageModelProvider.oauth.retry" }>) => {
@@ -87,32 +73,16 @@ export function useModelOAuth() {
       const started = await runtime.configuration.execute(command);
       if (attempt.current !== id) return;
       if (!started.ok) { fail(errorDisplay(started.error)); return; }
-      if (!started.authorizationUrl) { fail(errorMessages.unavailable); return; }
-      const url = started.authorizationUrl;
-      if (started.authorizationUserCode) {
-        // Device flow displays the code first so the user can review or copy it before switching to the browser.
-        setDraft(previous => ({
-          ...previous,
-          waiting: {
-            kind: "device",
-            url,
-            userCode: started.authorizationUserCode!,
-            verificationUrl: started.authorizationVerificationUrl,
-            expiresAt: started.authorizationExpiresAt,
-          },
-        }));
-      } else {
-        setDraft(previous => ({ ...previous, waiting: { kind: "browser", url, expiresAt: started.authorizationExpiresAt } }));
-        openAuthorizationBrowser(url);
-      }
+      const prompt = started.authorizationPrompt;
+      if (!prompt || prompt.kind === "retry") { fail(errorMessages.unavailable); return; }
+      setDraft(previous => ({ ...previous, waiting: prompt }));
+      if (prompt.kind === "callback") openAuthorizationBrowser(prompt.url);
       const finished = await runtime.configuration.execute({ type: "languageModelProvider.oauth.finish", id });
       if (attempt.current !== id) return;
       if (!finished.ok) { fail(errorDisplay(finished.error)); return; }
-      if (finished.authorizationRetry) {
-        setDraft(previous => ({ ...previous, waiting: { kind: "retry" } }));
-        return;
-      }
-      setDraft({ change: { kind: "grant", id }, waiting: null });
+      const next = finished.authorizationPrompt;
+      if (next) setDraft(previous => ({ ...previous, waiting: next }));
+      else setDraft({ change: { kind: "grant", id }, waiting: null });
     } catch {
       fail(errorMessages.unavailable);
     }
@@ -130,45 +100,47 @@ export function useModelOAuth() {
 }
 
 /** Inline device verification panel folded beneath the account row while waiting for browser confirmation. */
-function DeviceVerificationCard({ waiting, onCopyCode, onCopyLink }: {
-  waiting: Extract<AuthorizationWaiting, { kind: "device" }>;
-  onCopyCode(): Promise<boolean>;
-  onCopyLink(): Promise<void>;
-}) {
+function DeviceVerificationCard({ prompt }: { prompt: Extract<ModelAuthorizationPrompt, { kind: "device" }> }) {
   const i18n = useI18n();
-  const [opened, setOpened] = useState(false);
-  const prefilled = waiting.verificationUrl !== undefined && waiting.url !== waiting.verificationUrl;
-  const displayUrl = displayVerificationHost(waiting.verificationUrl ?? waiting.url);
-
-  const openAndCopy = () => {
-    // Open the browser synchronously inside the click handler so popup blockers in Web Access allow it.
-    openAuthorizationBrowser(waiting.url);
-    setOpened(true);
-    void onCopyCode();
+  const canCopy = typeof navigator.clipboard?.writeText === "function";
+  const copy = async (text: string, success: UiText, failure: UiText) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success(i18n.text(success));
+    } catch {
+      toast.error(i18n.text(failure));
+    }
+  };
+  const copyCode = () => { void copy(prompt.userCode, messages.oauthCodeCopied, messages.oauthCodeCopyFailed); };
+  const copyLink = () => { void copy(prompt.url, messages.oauthLinkCopied, messages.oauthLinkCopyFailed); };
+  const openVerification = () => {
+    // Start copying while the document has focus, then open the browser in the same click.
+    if (canCopy) copyCode();
+    openAuthorizationBrowser(prompt.url);
   };
 
   return <div className="surface-group mt-3 flex flex-col gap-3 p-3.5">
-    <p className="type-caption text-pretty">
-      {prefilled
+    <p className="type-caption text-pretty wrap-anywhere">
+      {prompt.url !== prompt.verificationUrl
         ? i18n.text(messages.oauthDeviceConfirmHint)
-        : i18n.formatMessage(messages.oauthDeviceEnterHint, { url: displayUrl })}
+        : i18n.formatMessage(messages.oauthDeviceEnterHint, { url: prompt.verificationUrl })}
     </p>
     <div className="surface-inset flex items-center justify-between gap-3 px-3.5 py-2.5">
-      <code className="font-mono text-lg font-semibold tracking-[0.18em] text-foreground tabular-nums select-all" translate="no">
-        {waiting.userCode}
+      <code className="font-mono text-lg font-semibold tracking-[0.18em] text-foreground tabular-nums select-all wrap-anywhere" translate="no">
+        {prompt.userCode}
       </code>
-      <IconButton type="button" size="icon-xs" label={i18n.text(messages.oauthCopyCode)} onClick={() => { void onCopyCode(); }}>
+      {canCopy && <IconButton type="button" size="icon-xs" label={i18n.text(messages.oauthCopyCode)} onClick={copyCode}>
         <Copy />
-      </IconButton>
+      </IconButton>}
     </div>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <code className="type-code min-w-0 truncate text-xs text-muted-foreground" translate="no">{displayUrl}</code>
+      <code className="type-code min-w-0 text-xs text-muted-foreground select-all wrap-anywhere" translate="no">{prompt.url}</code>
       <div className="flex shrink-0 items-center gap-1.5">
-        <IconButton type="button" size="icon-xs" label={i18n.text(messages.oauthCopyLink)} onClick={() => { void onCopyLink(); }}>
+        {canCopy && <IconButton type="button" size="icon-xs" label={i18n.text(messages.oauthCopyLink)} onClick={copyLink}>
           <Link2 />
-        </IconButton>
-        <Button type="button" variant={opened ? "outline" : "default"} size="sm" onClick={openAndCopy}>
-          <ExternalLink />{i18n.text(opened ? messages.oauthOpenVerification : messages.oauthCopyAndOpen)}
+        </IconButton>}
+        <Button type="button" size="sm" onClick={openVerification}>
+          <ExternalLink />{i18n.text(canCopy ? messages.oauthCopyAndOpen : messages.oauthOpenVerification)}
         </Button>
       </div>
     </div>
@@ -181,33 +153,11 @@ export function ModelOAuthField({ provider, providerName: name, state, draft, er
   onConnect(): void; onRetry(): void; onStopWaiting(): void; onChange(change: AuthorizationChange): void;
 }) {
   const i18n = useI18n();
-  const deviceFlow = modelOAuthProviderFlows[provider] === "device";
-  const oauthAvailable = deviceFlow || hostCapabilities.oauth;
-  const expiresAt = draft.waiting && (draft.waiting.kind === "browser" || draft.waiting.kind === "device") ? draft.waiting.expiresAt : undefined;
-  const now = useVisibleClock(1000, expiresAt !== undefined);
-  const remaining = expiresAt !== undefined ? formatCountdown(expiresAt, now) : null;
-  const starting = draft.waiting?.kind === "starting";
-
-  const copyCode = async () => {
-    if (draft.waiting?.kind !== "device") return false;
-    try {
-      await navigator.clipboard.writeText(draft.waiting.userCode);
-      toast.success(i18n.text(messages.oauthCodeCopied));
-      return true;
-    } catch {
-      toast.error(i18n.text(messages.oauthCodeCopyFailed));
-      return false;
-    }
-  };
-  const copyLink = async () => {
-    if (draft.waiting?.kind !== "device") return;
-    try {
-      await navigator.clipboard.writeText(draft.waiting.url);
-      toast.success(i18n.text(messages.oauthLinkCopied));
-    } catch {
-      toast.error(i18n.text(messages.oauthLinkCopyFailed));
-    }
-  };
+  const oauthAvailable = modelOAuthProviderFlows[provider] === "device" || hostCapabilities.oauth;
+  const { waiting } = draft;
+  const active = waiting?.kind === "callback" || waiting?.kind === "device";
+  const now = useVisibleClock(1000, active);
+  const starting = waiting?.kind === "starting";
 
   const connect = (label: string) => <StatefulButton type="button" variant="outline" size="sm" busy={starting} disabled={!oauthAvailable} onClick={onConnect}>{label}</StatefulButton>;
   const undo = <Button type="button" variant="ghost" size="sm" onClick={() => onChange(keep)}>{i18n.text(messages.oauthUndo)}</Button>;
@@ -217,25 +167,18 @@ export function ModelOAuthField({ provider, providerName: name, state, draft, er
   let statusText: string;
   let actions: ReactNode;
 
-  if (draft.waiting?.kind === "retry") {
+  if (waiting?.kind === "retry") {
     tone = "warning";
     statusText = i18n.text(messages.oauthRetryNeeded);
     actions = <>
       <Button type="button" variant="outline" size="sm" disabled={!oauthAvailable} onClick={onRetry}>{i18n.text(messages.oauthRetry)}</Button>
       {cancel}
     </>;
-  } else if (draft.waiting?.kind === "device") {
+  } else if (active) {
     tone = "progress";
-    statusText = remaining
-      ? i18n.formatMessage(messages.oauthDeviceWaiting, { time: remaining })
-      : i18n.text(messages.oauthWaiting);
-    actions = cancel;
-  } else if (draft.waiting?.kind === "browser") {
-    tone = "progress";
-    statusText = remaining
-      ? i18n.formatMessage(messages.oauthWaitingRemaining, { time: remaining })
-      : i18n.text(messages.oauthWaiting);
-    actions = <OAuthBrowserActions url={draft.waiting.url} onCancel={onStopWaiting} />;
+    statusText = i18n.formatMessage(waiting.kind === "device" ? messages.oauthDeviceWaiting : messages.oauthWaitingRemaining,
+      { time: formatCountdown(waiting.expiresAt, now) });
+    actions = waiting.kind === "device" ? cancel : <OAuthBrowserActions url={waiting.url} onCancel={onStopWaiting} />;
   } else if (draft.change.kind === "grant") {
     tone = "success";
     statusText = i18n.text(messages.oauthNeedsSave);
@@ -262,15 +205,15 @@ export function ModelOAuthField({ provider, providerName: name, state, draft, er
     <Field orientation="horizontal" className="items-center">
       <FieldContent className="min-w-0 gap-1">
         <FieldTitle>{i18n.formatMessage(messages.oauthAccount, { provider: name })}</FieldTitle>
-        <span role="status"><StatusText tone={tone} className={remaining ? "tabular-nums" : undefined}>{statusText}</StatusText></span>
+        <span role="status"><StatusText tone={tone} className={active ? "tabular-nums" : undefined}>{statusText}</StatusText></span>
         {!oauthAvailable && <p className="type-caption">{i18n.text(oauthMessages.desktopOnly)}</p>}
         {error && <StatusText tone="error">{i18n.text(error)}</StatusText>}
       </FieldContent>
       <div className="flex shrink-0 items-center gap-2">{actions}</div>
     </Field>
     <FoldPresence>
-      {draft.waiting?.kind === "device" && <Fold key={draft.waiting.userCode}>
-        <DeviceVerificationCard waiting={draft.waiting} onCopyCode={copyCode} onCopyLink={copyLink} />
+      {waiting?.kind === "device" && <Fold key={waiting.userCode}>
+        <DeviceVerificationCard prompt={waiting} />
       </Fold>}
     </FoldPresence>
   </div>;

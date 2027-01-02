@@ -1236,7 +1236,6 @@
   "provider.oauth.needsSave": "已授权 · 保存后连接",
   "provider.oauth.provider": "OAuth 提供方",
   "provider.oauth.reconnect": "重新连接",
-  "provider.oauth.waiting": "等待浏览器授权",
   "provider.oauth.waitingRemaining": "等待浏览器授权 · 剩余 {time}",
   "provider.oauth.deviceWaiting": "请在浏览器中完成验证 · 剩余 {time}",
   "provider.oauth.deviceConfirmHint": "打开验证页面并在浏览器中核对此验证码。",

@@ -40,8 +40,8 @@ export async function serveSession(service: ApplicationService, command: unknown
 }
 
 /** Configuration responses are independent of workbench projections; saving settings does not reload current sessions. */
-export async function serveConfiguration(service: ApplicationService, command: unknown): Promise<ConfigurationResult> {
-  try { return { ok: true, ...await service.configuration.execute(command) }; }
+export async function serveConfiguration(service: ApplicationService, command: unknown, owner?: AbortSignal): Promise<ConfigurationResult> {
+  try { return { ok: true, ...await service.configuration.execute(command, owner) }; }
   catch (error) {
     const known = error instanceof ConfigurationError;
     if (!known) console.error("Configuration command failed.", error);
@@ -80,7 +80,8 @@ export function serveTelemetry(service: ApplicationService, command: unknown): T
 }
 
 /** Dispatch direct requests by service name; unknown services are invalid requests. */
-export async function serve(service: ApplicationService, name: ConnectionService, command: unknown, watchOwner?: SessionWatchOwner, content?: ContentTransferService): Promise<ConnectionServices[ConnectionService]["result"]> {
+export async function serve(service: ApplicationService, name: ConnectionService, command: unknown,
+  connection: { watchOwner: SessionWatchOwner; content: ContentTransferService; signal: AbortSignal }): Promise<ConnectionServices[ConnectionService]["result"]> {
   switch (name) {
     case "marketplace":
       try { return await service.marketplace.execute(command); }
@@ -90,10 +91,10 @@ export async function serve(service: ApplicationService, name: ConnectionService
       }
     case "directories": return listHostDirectories(command);
     case "workspace": return serveWorkspace(service, command);
-    case "session": return serveSession(service, command, watchOwner);
-    case "configuration": return serveConfiguration(service, command);
+    case "session": return serveSession(service, command, connection.watchOwner);
+    case "configuration": return serveConfiguration(service, command, connection.signal);
     case "plugin-configuration": return servePluginConfiguration(service, command);
-    case "content": return serveContent(service, command, content);
+    case "content": return serveContent(service, command, connection.content);
     case "telemetry": return serveTelemetry(service, command);
     default: return { ok: false, error: { code: "invalid_request", message: "Unknown runtime service." } };
   }

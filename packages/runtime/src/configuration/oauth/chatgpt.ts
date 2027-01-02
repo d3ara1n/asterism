@@ -97,7 +97,7 @@ async function startChatGPT(root: string, previous: Registration | null, signal:
   const { url, callback, redirectUri, verifier } = await startAuthorizationCode({
     endpoint: `${issuer}/api/accounts/authorize`, redirectPath: path, parameters: query, signal,
   }).catch(() => { signal.throwIfAborted(); throw oauthFailure("callbackUnavailable"); });
-  return { url, result: callback.then(async (parameters): Promise<Awaited<ModelAuthorization["result"]>> => {
+  return { prompt: { kind: "callback", url }, result: callback.then(async (parameters): Promise<Awaited<ModelAuthorization["result"]>> => {
     signal.throwIfAborted();
     if (parameters.has("error")) {
       const code = parameters.get("error");

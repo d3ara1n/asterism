@@ -1,17 +1,12 @@
 import { z } from "zod";
+import type { ModelAuthorizationPrompt } from "../../shared/configuration.ts";
 
 export const modelOAuthDataSchema = z.record(z.string(), z.json());
 export type ModelOAuthData = z.infer<typeof modelOAuthDataSchema>;
 
 export type ModelAuthorization = {
-  /** Browser destination to open; may be a prefilled verification_uri_complete for device flow. */
-  url: string;
-  /** Human-readable verification code, never the device credential used for polling. */
-  userCode?: string;
-  /** Display verification URL (verification_uri) when device authorization also has a code-embedded url. */
-  verificationUrl?: string;
-  /** Epoch milliseconds when this authorization attempt expires. */
-  expiresAt?: number;
+  /** The host supplies the callback deadline. Device verification expires upstream. */
+  prompt: { kind: "callback"; url: string } | Extract<ModelAuthorizationPrompt, { kind: "device" }>;
   result: Promise<
     | { kind: "grant"; data: ModelOAuthData }
     | { kind: "retry"; start(signal: AbortSignal): Promise<ModelAuthorization> }
@@ -20,8 +15,6 @@ export type ModelAuthorization = {
 
 /** The adapter alone interprets the credential data owned by a connection. */
 export interface ModelOAuthAdapter {
-  /** Device authorization polls upstream directly instead of binding a local callback, so it works from Web Access too. */
-  flow?: "callback" | "device";
   start(root: string, previous: ModelOAuthData | undefined, signal: AbortSignal): Promise<ModelAuthorization>;
   read(data: ModelOAuthData): {
     accessToken: string;

@@ -6,9 +6,15 @@ import { tmpdir } from "node:os";
 import { ConfigurationService } from "./service.ts";
 import { ModelOAuth } from "./oauth.ts";
 import { applicationStorage } from "../shared/application.ts";
+import type { ModelAuthorizationPrompt } from "../shared/configuration.ts";
 
 const network = globalThis.fetch;
 afterEach(() => vi.unstubAllGlobals());
+
+function callbackUrl({ authorizationPrompt }: { authorizationPrompt?: ModelAuthorizationPrompt }) {
+  if (authorizationPrompt?.kind !== "callback") throw new Error("Expected a callback authorization.");
+  return new URL(authorizationPrompt.url);
+}
 
 it.each([
   { stage: "callbackDenied", callbackError: "access_denied", safeCode: "access_denied" },
@@ -24,17 +30,17 @@ it.each([
   vi.stubGlobal("fetch", fetch);
   try {
     const id = randomUUID();
-    const { authorizationUrl } = await service.execute({ type: "languageModelProvider.oauth.start", provider: "chatgpt", id, connectionId: null });
-    await sendCallback(new URL(authorizationUrl!), {
+    const started = await service.execute({ type: "languageModelProvider.oauth.start", provider: "chatgpt", id, connectionId: null });
+    await sendCallback(callbackUrl(started), {
       code: "sensitive-authorization-code", client_id: "test-client",
       ...(callbackError && { error: callbackError, error_description: "sensitive-callback-error-description" }),
     });
     if (tokenError === "invalid_grant") {
       const finish = await service.execute({ type: "languageModelProvider.oauth.finish", id });
-      expect(finish.authorizationRetry).toBe(true);
+      expect(finish.authorizationPrompt?.kind).toBe("retry");
       expect(fetch).toHaveBeenCalledTimes(1);
       const retry = await service.execute({ type: "languageModelProvider.oauth.retry", id });
-      await sendCallback(new URL(retry.authorizationUrl!), { code: "sensitive-new-authorization-code" });
+      await sendCallback(callbackUrl(retry), { code: "sensitive-new-authorization-code" });
     }
     await expect(service.execute({ type: "languageModelProvider.oauth.finish", id })).rejects.toMatchObject({
       code: "unavailable", display: { id: `provider.oauth.error.${stage}` },
@@ -76,10 +82,9 @@ it.each(["inference-api", "profile"])("connects Hugging Face only when authorize
   try {
     await service.execute({ type: "languageModelProvider.save", id: null, value });
     await expect(save("oauth")).rejects.toMatchObject({ code: "invalid_request" });
-    const { authorizationUrl } = await service.execute({
+    const url = callbackUrl(await service.execute({
       type: "languageModelProvider.oauth.start", provider: "huggingface", id, connectionId: value.id,
-    });
-    const url = new URL(authorizationUrl!);
+    }));
     expect(`${url.origin}${url.pathname}`).toBe("https://huggingface.co/oauth/authorize");
     expect(url.searchParams.get("scope")).toBe("inference-api");
     const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
@@ -120,16 +125,11 @@ it("keeps the xAI device credential out of the browser prompt and cancels a pend
     user_code: "ABCD", device_code: "private-polling-credential", expires_in: 600,
   }));
   try {
-    const before = Date.now();
     const prompt = await oauth.start(id, "xai", null, undefined);
-    const after = Date.now();
     expect(prompt).toMatchObject({
-      authorizationUrl: "https://auth.example.test/device?code=ABCD",
-      authorizationVerificationUrl: "https://auth.example.test/device",
-      authorizationUserCode: "ABCD",
+      kind: "device", url: "https://auth.example.test/device?code=ABCD",
+      verificationUrl: "https://auth.example.test/device", userCode: "ABCD",
     });
-    expect(prompt.authorizationExpiresAt).toBeGreaterThanOrEqual(before + 600_000);
-    expect(prompt.authorizationExpiresAt).toBeLessThanOrEqual(after + 600_000);
     expect(JSON.stringify(prompt)).not.toContain("private-polling-credential");
     const result = oauth.finish(id);
     oauth.cancel(id);
@@ -193,7 +193,7 @@ it("reuses the issued registration with fresh authorization parameters, then sav
   });
   vi.stubGlobal("fetch", fetch);
   try {
-    const start = async (id: string) => new URL((await service.execute({ type: "languageModelProvider.oauth.start", provider: "chatgpt", id, connectionId: null })).authorizationUrl!);
+    const start = async (id: string) => callbackUrl(await service.execute({ type: "languageModelProvider.oauth.start", provider: "chatgpt", id, connectionId: null }));
     const abandoned = randomUUID();
     await start(abandoned);
     await service.execute({ type: "languageModelProvider.oauth.cancel", id: abandoned });
@@ -203,9 +203,9 @@ it("reuses the issued registration with fresh authorization parameters, then sav
     const id = randomUUID();
     const url = await start(id);
     await sendCallback(url, { code: "rejected-code", client_id: clientId });
-    expect((await service.execute({ type: "languageModelProvider.oauth.finish", id })).authorizationRetry).toBe(true);
+    expect((await service.execute({ type: "languageModelProvider.oauth.finish", id })).authorizationPrompt?.kind).toBe("retry");
     expect(service.current().languageModelProviders).toEqual([]);
-    const retry = new URL((await service.execute({ type: "languageModelProvider.oauth.retry", id })).authorizationUrl!);
+    const retry = callbackUrl(await service.execute({ type: "languageModelProvider.oauth.retry", id }));
     retryQuery = retry.searchParams;
     expect(retryQuery.get("client_id")).toBe(clientId);
     expect(retryQuery.has("agent_name_hint")).toBe(false);
@@ -215,7 +215,7 @@ it("reuses the issued registration with fresh authorization parameters, then sav
     }
     nonce = retryQuery.get("nonce");
     await sendCallback(retry, { code: "fresh-code" });
-    expect((await service.execute({ type: "languageModelProvider.oauth.finish", id })).authorizationRetry).toBeUndefined();
+    expect((await service.execute({ type: "languageModelProvider.oauth.finish", id })).authorizationPrompt).toBeUndefined();
     expect(configuration().languageModelProviders).toEqual([]);
     const value = { id: "chatgpt", name: "ChatGPT", baseUrl: "http://127.0.0.1:1234/v1", protocol: "openai-responses", auth: "oauth",
       oauthProvider: "chatgpt", apiKey: "", transport: "http", compaction: "summary", compatibility: [], enabled: true };

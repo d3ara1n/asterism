@@ -9,6 +9,7 @@ import { definePlugin } from "@asterism-app/sdk/runtime";
 import { ApplicationService } from "./service.ts";
 import { RendererConnection } from "./connection.ts";
 import { ContentTransferService } from "./content-transfer.ts";
+import { xaiOAuth } from "../configuration/oauth/xai.ts";
 import type { ConnectionPort, RendererFrame, RuntimeFrame } from "../shared/connection.ts";
 
 const ns = pluginNamespace("asterism.test");
@@ -71,6 +72,31 @@ async function openInput(transfer: ContentTransferService) {
 }
 afterEach(() => {
   for (const dir of tempRoots.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+it("discards a completed but unsaved device grant when its renderer disconnects", async () => {
+  const service = fixture(), { port, send, nextResponse } = makePort();
+  const connection = new RendererConnection(service, port);
+  const id = randomUUID();
+  const start = vi.spyOn(xaiOAuth, "start").mockResolvedValue({
+    prompt: { kind: "device", url: "https://example.test/device", verificationUrl: "https://example.test/device",
+      userCode: "ABCD", expiresAt: 1_900_000_000_000 },
+    result: Promise.resolve({ kind: "grant", data: { accessToken: "unsaved", refreshToken: "private" } }),
+  });
+  try {
+    const opening = nextResponse(1);
+    send({ kind: "request", service: "configuration", id: 1,
+      command: { type: "languageModelProvider.oauth.start", provider: "xai", id, connectionId: null } });
+    expect(await opening).toMatchObject({ ok: true });
+    const finish = { type: "languageModelProvider.oauth.finish", id };
+    await service.configuration.execute(finish);
+    connection.close();
+    await expect(service.configuration.execute(finish)).rejects.toMatchObject({ display: { id: "provider.oauth.error.attemptUnavailable" } });
+  } finally {
+    start.mockRestore();
+    connection.close();
+    await service.close();
+  }
 });
 
 describe("RendererConnection content transfer isolation", () => {

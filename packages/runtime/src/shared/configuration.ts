@@ -186,11 +186,15 @@ export type ModelParameterUpdate = z.infer<typeof modelParameterUpdateSchema>;
 export const configurationErrorSchema = z.strictObject({
   code: z.enum(["invalid_request", "not_found", "conflict", "unavailable", "internal"]), message: z.string(), display: uiTextSchema.optional(),
 });
+const authorizationPromptSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("callback"), url: z.url(), expiresAt: z.number().positive() }),
+  z.strictObject({ kind: z.literal("device"), url: z.url(), verificationUrl: z.url(), userCode: z.string().min(1), expiresAt: z.number().positive() }),
+  z.strictObject({ kind: z.literal("retry") }),
+]);
+export type ModelAuthorizationPrompt = z.infer<typeof authorizationPromptSchema>;
 export const configurationResultSchema = z.discriminatedUnion("ok", [
   z.strictObject({ ok: z.literal(true), snapshot: configurationSnapshotSchema, savedId: z.string().max(321).nullable(), parameterUpdate: modelParameterUpdateSchema.optional(),
-    authorizationUrl: z.string().url().optional(), authorizationUserCode: z.string().min(1).optional(),
-    authorizationVerificationUrl: z.string().url().optional(), authorizationExpiresAt: z.number().positive().optional(),
-    authorizationRetry: z.literal(true).optional() }),
+    authorizationPrompt: authorizationPromptSchema.optional() }),
   z.strictObject({ ok: z.literal(false), error: configurationErrorSchema }),
 ]);
 export type ModelProvider = z.infer<typeof modelProviderSchema>;

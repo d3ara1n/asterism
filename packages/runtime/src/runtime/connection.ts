@@ -70,7 +70,7 @@ export class RendererConnection {
   private readonly calls: CallPeer;
   private readonly channels: ChannelPeer;
   private readonly content: ContentTransferService;
-  private closed = false;
+  private readonly lifetime = new AbortController();
   private readonly watchOwner = { active: true };
   constructor(private readonly service: ApplicationService, private readonly port: ConnectionPort<RendererFrame, RuntimeFrame>,
     private readonly onClosed: () => void = () => {}, connectionId?: string, render?: RasterRenderer) {
@@ -83,7 +83,7 @@ export class RendererConnection {
   mediaSource(id: string): MediaSource | undefined { return this.content.mediaSource(id); }
   takeDownload(id: string): DownloadSource | undefined { return this.content.takeDownload(id); }
   send(frame: RuntimeFrame) {
-    if (this.closed) return;
+    if (this.lifetime.signal.aborted) return;
     try { this.port.post(frame); } catch { this.close(); }
   }
   /** All watchers share one live patch baseline, including when another page opens the session. */
@@ -101,22 +101,24 @@ export class RendererConnection {
     }
   }
   private receive(raw: unknown) {
-    if (this.closed || typeof raw !== "object" || raw === null) return;
+    if (this.lifetime.signal.aborted || typeof raw !== "object" || raw === null) return;
     const frame = raw as Record<string, unknown>;
     if (frame.kind === "channels") { const control = channelControl(frame.control); if (control) this.channels.receive(control); return; }
     if (frame.kind === "request") {
       const { id, service } = frame;
       if (typeof id !== "number" || !connectionServices.includes(service as never)) return;
-      void serve(this.service, service as never, frame.command, this.watchOwner, this.content).then(result => this.send({ kind: "response", id, result }));
+      void serve(this.service, service as never, frame.command, {
+        watchOwner: this.watchOwner, content: this.content, signal: this.lifetime.signal,
+      }).then(result => this.send({ kind: "response", id, result }));
       return;
     }
     if (frame.kind === "events") { const parsed = eventControlSchema.safeParse(frame.control); if (parsed.success) this.events.receive(parsed.data); return; }
     if (frame.kind === "calls") { const parsed = callControlSchema.safeParse(frame.control); if (parsed.success) this.calls.receive(parsed.data); }
   }
-  /** Port close or renderer reload ends this connection's subscriptions, calls, and channels and releases content transfer state. */
+  /** A renderer reload also releases unsaved authorizations and staged content. */
   close() {
-    if (this.closed) return;
-    this.closed = true;
+    if (this.lifetime.signal.aborted) return;
+    this.lifetime.abort();
     this.watchOwner.active = false;
     this.service.sessions.releaseWatches(this.watchOwner);
     this.events.close(); this.calls.close(); this.channels.close();
