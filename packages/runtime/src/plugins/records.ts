@@ -65,18 +65,12 @@ export function snapshotResources(sessionId: string, workbench: () => ReturnType
 export function sessionView(source: NodeView): SessionView {
   const cache = new Map<string, readonly SessionRecord[]>();
   const recordsById = new Map<string, SessionRecord>();
-  const record = ({ node, sequence }: ReturnType<NodeView["read"]>[number]) => {
-    let value = recordsById.get(node.id);
-    if (!value) { value = toRecord(node, sequence); recordsById.set(node.id, value); }
-    return value;
-  };
   const read = (query: RecordQuery) => {
     const key = JSON.stringify(query);
     let records = cache.get(key);
     if (!records) {
-      const selected = source.index(query);
-      const missing = selected.filter(info => !recordsById.has(info.id));
-      if (missing.length) for (const entry of source.read({ scope: query.scope, ids: missing.map(info => info.id) })) record(entry);
+      const { selected, missing } = source.readMissing(query, recordsById);
+      for (const { node, sequence } of missing) recordsById.set(node.id, toRecord(node, sequence));
       cache.set(key, records = Object.freeze(selected.map(info => recordsById.get(info.id)!)));
     }
     return records;

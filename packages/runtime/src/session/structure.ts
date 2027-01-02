@@ -1,5 +1,7 @@
 import { SessionError } from "../shared/session-timeline.ts";
 import type { SessionNodeInfo } from "../shared/session.ts";
+import { selectNodeRange, selectNodes } from "./query.ts";
+import type { NodeQuery } from "./view.ts";
 
 export interface StructuralNode extends Omit<SessionNodeInfo, "sequence"> { readonly seq: number }
 
@@ -48,25 +50,60 @@ export class SessionStructure {
     for (let index = branch.length - 1; index >= 0; index--) this.push(branch[index]!);
     return this.spine.length;
   }
-  /** Prefix nodes in root-to-tip order, optionally narrowed by contract indexes. */
-  select(length: number, contracts?: readonly string[]): StructuralNode[] {
-    if (!contracts) {
-      if (!length) return [];
-      return this.spine.slice(0, length);
+  /** Consume a located prefix immediately, before another observation can reposition the spine.
+   * The tail belongs to this read only: a rollback can reuse its append positions. */
+  select(query: NodeQuery, length: number, tail: readonly StructuralNode[]): StructuralNode[] {
+    const timeline = query.scope === "timeline";
+    const prefix = timeline ? this.spine : this.order;
+    const position = (id: string) => {
+      const node = this.nodes.get(id);
+      if (node) {
+        const index = timeline ? this.positions.get(id) : this.rank(node.seq) - 1;
+        return index !== undefined && index < length ? index : -1;
+      }
+      const offset = tail.findIndex(item => item.id === id);
+      return offset === -1 ? -1 : length + offset;
+    };
+    // A range anchor can itself be excluded by every filter, including an empty ID set.
+    if (query.from !== undefined || query.before !== undefined) {
+      const start = query.from === undefined ? 0 : position(query.from);
+      const end = query.before === undefined ? length + tail.length : position(query.before);
+      return selectNodeRange(query, start, end, i => i < length ? prefix[i]! : tail[i - length]!);
     }
-    const lists = [...new Set(contracts)].map(contract => {
+
+    const { scope, source, group, edge, limit } = query;
+    if (query.ids) {
+      const ids = new Set(query.ids);
+      const lastSeq = prefix[length - 1]?.seq ?? 0;
+      const found: StructuralNode[] = [];
+      for (const id of ids) {
+        const node = this.nodes.get(id);
+        if (node && node.seq <= lastSeq && (!timeline || this.positions.has(id))) found.push(node);
+      }
+      found.sort((a, b) => a.seq - b.seq);
+      for (const node of tail) if (ids.has(node.id)) found.push(node);
+      return selectNodes(found, { scope, source, group, edge, limit, contracts: query.contracts });
+    }
+    const scan = (count: number, at: (i: number) => StructuralNode) =>
+      selectNodeRange(query, 0, count + tail.length, i => i < count ? at(i) : tail[i - count]!);
+    if (!timeline || !query.contracts) return scan(length, i => prefix[i]!);
+    if (query.contracts.length === 1) {
+      const bucket = this.bucket(query.contracts[0]!);
+      return scan(upperBound(bucket, length), i => this.spine[bucket[i]!]!);
+    }
+    // The first/last k matches of a union can only come from the first/last k matches
+    // of each contract. Apply source and group filters before truncating each bucket.
+    const matches: StructuralNode[] = [];
+    const contracts = new Set(query.contracts);
+    const within = { scope, source, group, edge, limit };
+    for (const contract of contracts) {
       const bucket = this.bucket(contract);
-      return { bucket, end: upperBound(bucket, length) };
-    });
-    const indices = lists.length === 1 ? lists[0]!.bucket.slice(0, lists[0]!.end)
-      : lists.flatMap(({ bucket, end }) => bucket.slice(0, end)).sort((a, b) => a - b);
-    return indices.map(index => this.spine[index]!);
-  }
-  /** Indexed session nodes up to an append position, in append order. */
-  range(upperSeq: number, contracts?: readonly string[]): StructuralNode[] {
-    const end = this.rank(Math.min(upperSeq, this.head));
-    const nodes = this.order.slice(0, end);
-    return contracts ? nodes.filter(node => contracts.includes(node.contract)) : nodes;
+      const selected = selectNodeRange(within, 0, upperBound(bucket, length), i => this.spine[bucket[i]!]!);
+      for (const node of selected) matches.push(node);
+    }
+    matches.sort((a, b) => a.seq - b.seq);
+    for (const node of tail) if (contracts.has(node.contract)) matches.push(node);
+    return selectNodes(matches, within);
   }
   /** Number of indexed nodes at or before an append position. */
   rank(seq: number): number {

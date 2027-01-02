@@ -204,6 +204,44 @@ describe("Timeline structure index", () => {
   const read = (tree: SessionTree, s: string, query: Parameters<ReturnType<SessionTree["view"]>["read"]>[0]) =>
     tree.view(s).read(query).map(({ node, sequence }) => [node.data, sequence]);
 
+  it("keeps ID lookups inside the captured prefix and merges provisional matches in save order", () => {
+    const { db, tree, s } = setup();
+    const root = tree.appendToTimeline(s, record("root"));
+    const earlier = tree.view(s);
+    const side = tree.appendToTimeline(s, record("side"));
+    const other = tree.view(s);
+    other.index({ scope: "timeline" });
+    tree.select(s, root.id);
+    db.exec("BEGIN");
+    const tip = tree.appendToTimeline(s, record("tip"));
+    const ids = [tip.id, side.id, root.id, tip.id];
+    expect(earlier.index({ scope: "timeline", ids }).map(n => n.id)).toEqual([root.id]);
+    expect(earlier.index({ scope: "session", ids }).map(n => n.id)).toEqual([root.id]);
+    expect(read(tree, s, { scope: "timeline", ids })).toEqual([[{ value: "root" }, 1], [{ value: "tip" }, 3]]);
+    expect(read(tree, s, { scope: "session", ids, edge: "last", limit: 2 })).toEqual([[{ value: "side" }, 2], [{ value: "tip" }, 3]]);
+    expect(() => tree.view(s).index({ scope: "timeline", from: side.id, ids: [] })).toThrow("outside the selected scope");
+    expect(tree.view(s).index({ scope: "timeline", before: tip.id, ids }).map(n => n.id)).toEqual([root.id]);
+    db.exec("ROLLBACK");
+    tree.appendToTimeline(s, record("replacement"));
+    expect(tree.view(s).index({ scope: "session", ids: [tip.id] })).toEqual([]);
+  });
+
+  it("filters each contract before limiting and merges the transaction tail only once", () => {
+    const { db, tree, s } = setup();
+    const append = (contract: string, value: string, group = "run") =>
+      tree.appendToTimeline(s, { ...event(contract, { value }), group });
+    append("test/a", "first");
+    append("test/b", "second");
+    append("test/a", "third");
+    append("test/a", "excluded", "other");
+    const query = { scope: "timeline" as const, contracts: ["test/b", "test/a", "test/b"], group: "run", limit: 2 };
+    expect(read(tree, s, query)).toEqual([[{ value: "first" }, 1], [{ value: "second" }, 2]]);
+    db.exec("BEGIN");
+    append("test/b", "tail");
+    expect(read(tree, s, { ...query, edge: "last" })).toEqual([[{ value: "third" }, 3], [{ value: "tail" }, 5]]);
+    db.exec("ROLLBACK");
+  });
+
   it("reads uncommitted tail rows inside a transaction and forgets them after rollback reuses their position", () => {
     const { db, tree, s } = setup();
     tree.appendToTimeline(s, record("a"));

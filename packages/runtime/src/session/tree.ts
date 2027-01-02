@@ -3,8 +3,7 @@ import { nanoid } from "nanoid";
 import type { DatabaseSync } from "node:sqlite";
 import { sessionNodeSchema, type NewNode, type SessionNode, type SessionNodeInfo, type SessionPreview, type SessionPreviewObject } from "../shared/session.ts";
 import { SessionError } from "../shared/session-timeline.ts";
-import type { NodeQuery, NodeView, SequencedNode } from "./view.ts";
-import { selectNodes } from "./query.ts";
+import { nodeReads, type NodeQuery, type NodeView, type SequencedNode } from "./view.ts";
 import { foldWorkbench, workbenchRecordIds, type FoldedState } from "./fold.ts";
 import { SessionStructure, type StructuralNode } from "./structure.ts";
 import { deepFreeze } from "../shared/immutable.ts";
@@ -224,8 +223,8 @@ export class SessionTree {
       }));
     return { id: sessionId, title: row.title, nodeId: row.cursor,
       timelineIds: () => this.pathNodes(sessionId, row.cursor).map(node => node.id),
-      index: query => this.indexView(sessionId, row.cursor, upperSeq, query, pending),
-      read: query => this.readView(sessionId, row.cursor, upperSeq, query, pending) };
+      ...nodeReads(query => this.indexView(sessionId, row.cursor, upperSeq, query, pending),
+        selected => this.readSelected(sessionId, selected, pending)) };
   }
 
   /** Committed structure index; rows enter only outside transactions, so rollback and reused positions cannot leave stale entries. */
@@ -259,7 +258,7 @@ export class SessionTree {
   }
   private pathNodes(sessionId: string, nodeId: string | null): StructuralNode[] {
     const { structure, length, tail } = this.path(sessionId, nodeId);
-    return [...structure.select(length), ...tail];
+    return structure.select({ scope: "timeline" }, length, tail);
   }
 
   private readNodes(entries: Iterable<{ id: string }>, pending?: ReadonlyMap<string, SessionNode>): SessionNode[] {
@@ -273,8 +272,7 @@ export class SessionTree {
     });
   }
 
-  private readView(sessionId: string, nodeId: string | null, upperSeq: number, query: NodeQuery, pending: ReadonlyMap<string, SessionNode>): SequencedNode[] {
-    const selected = this.indexView(sessionId, nodeId, upperSeq, query, pending);
+  private readSelected(sessionId: string, selected: readonly SessionNodeInfo[], pending: ReadonlyMap<string, SessionNode>): SequencedNode[] {
     const nodes = this.readNodes(selected, pending);
     const creations = nodes.filter(node => node.contract === ResourceCreated.id && node.pending !== true);
     // Learn identities from committed records already read for reconstruction.
@@ -289,23 +287,19 @@ export class SessionTree {
   }
 
   private indexView(sessionId: string, nodeId: string | null, upperSeq: number, query: NodeQuery, pending: ReadonlyMap<string, SessionNode>): SessionNodeInfo[] {
-    // Contract indexes can narrow candidates only when positional anchors do not need the unfiltered scope.
-    const contracts = query.from === undefined && query.before === undefined ? query.contracts : undefined;
-    let structure: SessionStructure, candidates: StructuralNode[];
+    let structure: SessionStructure, selected: StructuralNode[];
     if (query.scope === "timeline") {
       const path = this.path(sessionId, nodeId);
       structure = path.structure;
-      // Read the indexed prefix immediately: locating another node repositions the shared spine.
-      candidates = [...structure.select(path.length, contracts), ...path.tail];
+      selected = structure.select(query, path.length, path.tail);
     } else {
       structure = this.structure(sessionId);
       const extra = upperSeq > structure.head
         ? (this.db.prepare(`SELECT ${structureColumns} FROM session_nodes WHERE session_id = ? AND seq > ? AND seq <= ? ORDER BY seq`)
           .all(sessionId, structure.head, upperSeq) as unknown as StructureRow[]).map(structureNode)
         : [];
-      candidates = [...structure.range(upperSeq, contracts), ...extra];
+      selected = structure.select(query, structure.rank(upperSeq), extra);
     }
-    const selected = selectNodes(candidates, query);
     return selected.map(({ seq, ...node }) => ({ ...node, sequence: this.sequenceOf(sessionId, seq, structure),
       ...(node.pending === undefined ? {} : { pending: pending.has(node.id) }) }));
   }

@@ -13,10 +13,17 @@ export function matchesSourceAndGroup(node: Pick<SessionNode, "source" | "group"
     && (query.group === undefined || (node.group ?? null) === query.group);
 }
 
+type Candidate = Pick<SessionNode, "id" | "contract" | "source" | "group">;
+
 /** Positions delimit the unfiltered scope; filters and edge limits apply within that interval. */
-export function selectNodes<T extends Pick<SessionNode, "id" | "contract" | "source" | "group">>(nodes: readonly T[], query: RecordQuery): T[] {
+export function selectNodes<T extends Candidate>(nodes: readonly T[], query: RecordQuery): T[] {
   const start = query.from === undefined ? 0 : nodes.findIndex(node => node.id === query.from);
   const end = query.before === undefined ? nodes.length : nodes.findIndex(node => node.id === query.before);
+  return selectNodeRange(query, start, end, index => nodes[index]!);
+}
+
+/** Scan a synchronous ordered range without copying a prefix, a contract bucket or a transaction tail. */
+export function selectNodeRange<T extends Candidate>(query: RecordQuery, start: number, end: number, at: (index: number) => T): T[] {
   if (start < 0 || end < 0 || start > end) throw new SessionError("invalid_argument", "The record range is outside the selected scope.");
   if (query.limit !== undefined && (!Number.isSafeInteger(query.limit) || query.limit <= 0))
     throw new SessionError("invalid_argument", "The record limit must be a positive integer.");
@@ -24,7 +31,7 @@ export function selectNodes<T extends Pick<SessionNode, "id" | "contract" | "sou
   const backwards = query.edge === "last", ids = query.ids ? new Set(query.ids) : null;
   const result: T[] = [];
   for (let index = backwards ? end - 1 : start; backwards ? index >= start : index < end; index += backwards ? -1 : 1) {
-    const node = nodes[index]!;
+    const node = at(index);
     if (ids && !ids.has(node.id)) continue;
     if (query.contracts && !query.contracts.includes(node.contract)) continue;
     if (!matchesSourceAndGroup(node, query)) continue;

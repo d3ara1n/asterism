@@ -251,9 +251,11 @@ describe("Contract decoding on shared timelines", () => {
     expect(view.records.last(contract, { scope: "timeline" })).toMatchObject({ status: "unknown", record: { id: last.id } });
     expect(parse).toHaveBeenCalledTimes(1);
     parse.mockClear();
-    expect(view.records.first(contract, { scope: "timeline" })).toMatchObject({ status: "known", record: { id: first.id } });
+    const overlap = view.records.all({ scope: "timeline", ids: [last.id, first.id] });
+    expect(overlap.map(entry => entry.id)).toEqual([first.id, last.id]);
     expect(parse).toHaveBeenCalledTimes(1);
     parse.mockClear();
+    expect(view.records.first(contract, { scope: "timeline" })).toMatchObject({ status: "known", record: { id: first.id } });
     expect(view.records.query(contract, { scope: "timeline" }).map(record => record.status)).toEqual(["known", "unknown"]);
     expect(parse).not.toHaveBeenCalled();
   });

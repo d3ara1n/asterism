@@ -137,12 +137,12 @@ describe("Context compaction boundaries", () => {
     const path = pathOf(message("a", "Old input"), text("a", "old", 0, "Old output", { requestParentId: "0" }),
       message("a", "Retained input"), text("a", "new", 0, "Retained output", { requestParentId: "2" }), checkpoint("1"));
     const source = nodeView("s", "", path, "4");
-    const original = source.read;
+    const original = source.readMissing;
     const observed: string[] = [];
-    vi.spyOn(source, "read").mockImplementation(query => {
-      const values = original(query);
-      observed.push(...values.map(value => value.node.id));
-      return values;
+    vi.spyOn(source, "readMissing").mockImplementation((query, known) => {
+      const result = original(query, known);
+      observed.push(...result.missing.map(value => value.node.id));
+      return result;
     });
     expect(projectForAgent(sessionView(source), "a").slice(1).map(item => item.kind)).toEqual(["input", "output"]);
     expect(new Set(observed)).toEqual(new Set(["2", "3", "4"]));
