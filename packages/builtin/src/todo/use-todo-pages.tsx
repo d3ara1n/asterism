@@ -1,58 +1,54 @@
 import { useEffect, useRef, useState } from "react";
-import { useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
+import { useRendererCalls, useRendererResource } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { ReadTodoPage } from "./contract";
-import type { Todo, TodoPage, TodoSummary } from "./model";
+import type { TodoSummary } from "./model";
+import { readTodoWindow, type TodoFilterKey } from "./read-window";
 import { todoFailure } from "./ui";
 
-export type TodoFilterKey = "open" | "done" | "all";
-const statuses: Record<TodoFilterKey, Todo["status"][] | undefined> = { open: ["pending", "in_progress"], done: ["done"], all: undefined };
-const pageSize = 100, maxRefresh = 500;
-export type TodoPages = { filter: TodoFilterKey; todos: TodoSummary[]; total: number; nextOffset: number | null };
-
-function query(filter: TodoFilterKey, offset: number, limit: number): TodoPage {
-  const status = statuses[filter];
-  return { offset, limit, ...(status ? { status } : {}) };
-}
+export type { TodoFilterKey };
+type TodoPages = { filter: TodoFilterKey; todos: TodoSummary[] };
 
 /**
- * Loaded task summaries for one filter. A list change refreshes as many rows as were already loaded
- * while the previous rows stay visible; a filter change starts empty. loadMore appends the next page.
+ * Keep the previous rows visible during a refresh, but start empty on a filter change.
+ * A scroll during refresh requests one continuation from the new window.
  */
 export function useTodoPages(filter: TodoFilterKey, latest: number) {
-  const calls = useRendererCalls(), object = useRendererObject();
+  const calls = useRendererCalls(), { ref } = useRendererResource();
   const [pages, setPages] = useState<TodoPages | null>(null);
   const [error, setError] = useState<UiText | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const more = useRef(false);
-  const depth = useRef<{ filter: TodoFilterKey; count: number }>({ filter, count: 0 });
-  const scope = useRef<AbortController | null>(null);
-  useEffect(() => { if (pages) depth.current = { filter: pages.filter, count: pages.todos.length }; }, [pages]);
+  const more = useRef<(() => void) | null>(null);
+  const depth = useRef(0);
+  useEffect(() => { depth.current = pages?.filter === filter ? pages.todos.length : 0; }, [pages, filter]);
   useEffect(() => {
     const controller = new AbortController();
-    scope.current = controller; more.current = false;
+    const { signal } = controller;
     setLoadingMore(false); setError(null);
-    const loaded = depth.current.filter === filter ? depth.current.count : 0;
-    void calls.invoke(ReadTodoPage, query(filter, 0, Math.min(maxRefresh, Math.max(pageSize, loaded))), { object: object.ref, signal: controller.signal })
-      .then(value => { if (!controller.signal.aborted) setPages({ filter, ...value }); },
-        failure => { if (!controller.signal.aborted) setError(todoFailure(failure)); });
-    return () => controller.abort();
-  }, [calls, object.ref, filter, latest]);
-  const loadMore = () => {
-    const controller = scope.current;
-    if (!controller || controller.signal.aborted || more.current || pages?.filter !== filter || pages.nextOffset === null) return;
-    more.current = true; setLoadingMore(true);
-    void calls.invoke(ReadTodoPage, query(filter, pages.nextOffset, pageSize), { object: object.ref, signal: controller.signal }).then(value => {
-      if (controller.signal.aborted) return;
-      // Concurrent changes can shift offsets, so a row may arrive twice.
-      setPages(current => {
-        if (!current || current.filter !== filter) return current;
-        const seen = new Set(current.todos.map(todo => todo.id));
-        return { ...current, todos: [...current.todos, ...value.todos.filter(todo => !seen.has(todo.id))], total: value.total, nextOffset: value.nextOffset };
-      });
-    }, failure => { if (!controller.signal.aborted) setError(todoFailure(failure)); }).finally(() => {
-      if (!controller.signal.aborted) { more.current = false; setLoadingMore(false); }
+    const reader = readTodoWindow(filter, depth.current, signal, query => calls.invoke(ReadTodoPage, query, { object: ref, signal }));
+    const show = (page: Awaited<typeof reader.first> | undefined) => {
+      if (signal.aborted || !page) return;
+      setPages({ filter, todos: page.todos });
+      setError(null);
+      if (page.nextOffset === null) more.current = null;
+    };
+    const fail = (failure: unknown) => { if (!signal.aborted) setError(todoFailure(failure)); };
+    void reader.first.then(show, failure => {
+      if (signal.aborted) return;
+      more.current = null;
+      fail(failure);
     });
-  };
-  return { pages: pages?.filter === filter ? pages : null, error, loadingMore, loadMore };
+    let pending = false;
+    more.current = () => {
+      if (pending) return;
+      pending = true;
+      setLoadingMore(true);
+      void reader.loadMore().then(show, fail).finally(() => {
+        pending = false;
+        if (!signal.aborted) setLoadingMore(false);
+      });
+    };
+    return () => { more.current = null; controller.abort(); };
+  }, [calls, ref, filter, latest]);
+  return { pages: pages?.filter === filter ? pages : null, error, loadingMore, loadMore: () => more.current?.() };
 }
