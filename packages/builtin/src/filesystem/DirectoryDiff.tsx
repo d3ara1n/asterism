@@ -145,6 +145,8 @@ export default function DirectoryDiff({ resource, path, openWatchChannel, initia
       watchRef.current?.refresh();
       setAttempt(value => value + 1);
     } catch (failure) {
+      // These calls use the island's cancellation scope. Ending the wait says nothing about Git's result.
+      if (failure instanceof DOMException && failure.name === "AbortError") return;
       toast.error(i18n.text(failureDisplay(failure, messages.gitActionFailed)));
     } finally {
       setBusy(false);
