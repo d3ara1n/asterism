@@ -30,9 +30,14 @@ export class CallClient implements RendererCalls {
   ): Promise<z.output<Output>> {
     if (this.closed) throw new Error("The plugin connection is closed.");
     options.signal?.throwIfAborted();
-    if (options.content && !this.content) throw new Error("Content inputs are unavailable on this connection.");
-    const contentScopeId = options.content ? await this.content!.scope(options.content, contract) : undefined;
-    options.signal?.throwIfAborted();
+    let contentScopeId: string | undefined;
+    if (options.content) {
+      if (!this.content) throw new Error("Content inputs are unavailable on this connection.");
+      contentScopeId = await this.content.scope(options.content, contract);
+      // While preparing content this call is not yet in the pending map drained by close().
+      options.signal?.throwIfAborted();
+      if (this.closed) throw new Error("The plugin connection is closed.");
+    }
     const id = clientUuid();
     const wire = jsonSchema.parse(input);
     return new Promise<Json>((resolve, reject) => {
@@ -86,9 +91,13 @@ export class EntryClient implements RendererEntries {
   ): Promise<z.output<Output>> {
     if (this.closed) throw new Error("The plugin connection is closed.");
     options.signal?.throwIfAborted();
-    if (options.content && !this.content) throw new Error("Content inputs are unavailable on this connection.");
-    const contentScopeId = options.content ? await this.content!.scope(options.content, contract) : undefined;
-    options.signal?.throwIfAborted();
+    let contentScopeId: string | undefined;
+    if (options.content) {
+      if (!this.content) throw new Error("Content inputs are unavailable on this connection.");
+      contentScopeId = await this.content.scope(options.content, contract);
+      options.signal?.throwIfAborted();
+      if (this.closed) throw new Error("The plugin connection is closed.");
+    }
     const id = clientUuid();
     const wire = jsonSchema.parse(input);
     return new Promise<Json>((resolve, reject) => {
