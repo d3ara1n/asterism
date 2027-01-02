@@ -24,7 +24,7 @@ export interface ToolInputRenderProps extends ToolCallProps<Json, Json> {
   /** Original unfinished input; the host derives a display-only preview when resolving the view. */
   draft?: ToolInputDraft | null;
 }
-/** Waiting for scheduling and execution share a view; complete arguments have passed contract validation. */
+/** Waiting and execution share a view. Inputs without a renderer schema remain raw JSON. */
 export interface ToolExecutionRenderProps<D = Json, T = Json, A = Json> extends ToolCallProps<T, A> {
   phase: "ready" | "executing";
   result: Extract<ToolResult<D>, { kind: "running" }> | null;
@@ -124,18 +124,27 @@ function render<P extends { phase: ToolRenderProps["phase"] }>(
   };
 }
 
+// Require a decoder for each narrow input, even when inferred from a component or specified explicitly.
 type StructuredViewContract<D extends Json, T extends Json, A extends Json> = DataContract<D> & {
   kind?: "structured";
   targetSchema?: z.ZodType<T>;
   tool?: { kind?: "structured"; argsSchema: z.ZodType<A> };
-};
+} & (Json extends T ? unknown : { targetSchema: z.ZodType<T> })
+  & (Json extends A ? unknown : { tool: { argsSchema: z.ZodType<A> } });
 type FreeformViewContract<D extends Json> = (DataContract<D> & { tool: { kind: "freeform" } })
   | (ContractReference & { kind: "freeform"; resultSchema: z.ZodType<D> });
 
-/** Structured and freeform views match only their own input kind. Completed result data is decoded in either case. */
+/** Freeform views receive the original text. Completed result data is decoded for both input kinds. */
 export function toolRenderer<D extends Json>(contract: FreeformViewContract<D>, definition: FreeformToolRendererDefinition<D>): ToolRenderer;
+/** Structured execution and result views receive raw Json for each target or argument without a corresponding schema. */
 export function toolRenderer<D extends Json, T extends Json = Json, A extends Json = Json>(
   contract: StructuredViewContract<D, T, A>, definition: ToolRendererDefinition<D, T, A>,
+): ToolRenderer;
+/** A contract with optional schemas guarantees decoded values only for its required schemas. */
+export function toolRenderer<C extends StructuredViewContract<Json, Json, Json>>(
+  contract: C, definition: ToolRendererDefinition<z.output<C["schema"]>,
+    C extends { targetSchema: z.ZodType<infer T> } ? T : Json,
+    C extends { tool: { argsSchema: z.ZodType<infer A> } } ? A : Json>,
 ): ToolRenderer;
 export function toolRenderer<D extends Json, T extends Json, A extends Json>(
   contract: StructuredViewContract<D, T, A> | FreeformViewContract<D>,
