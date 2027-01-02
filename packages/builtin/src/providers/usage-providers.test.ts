@@ -36,6 +36,23 @@ describe("built-in balance and plan queries", () => {
       value: { remaining: 0.575 }, window: { periodSeconds: 604800, resetAt: Date.parse(currentPeriod.end) },
     }]);
   });
+  it("uses the full 31-day X billing window instead of a nominal month for pace projections", () => {
+    const currentPeriod = { type: "USAGE_PERIOD_TYPE_MONTHLY", start: "2026-07-01T08:00:00+08:00", end: "2026-08-01T00:00:00Z" };
+    expect(parseXSubscription({ config: { creditUsagePercent: 50, currentPeriod } })).toMatchObject([{
+      window: { periodSeconds: 31 * 86_400, resetAt: Date.UTC(2026, 7, 1) },
+    }]);
+  });
+  it("keeps usable X allowance and reset data when period metadata is incomplete or inconsistent", () => {
+    const end = "2026-06-08T00:00:00Z";
+    const read = (type: unknown, start: string) => parseXSubscription({
+      config: { creditUsagePercent: 25, currentPeriod: { type, start, end } },
+    });
+    expect(read(null, "2026-06-07T12:00:00Z")).toMatchObject([{ window: { periodSeconds: 43_200 } }]);
+    expect(read("USAGE_PERIOD_TYPE_MONTHLY", end)).toMatchObject([{ window: { periodSeconds: 30 * 86_400 } }]);
+    expect(read("unknown", "invalid")).toMatchObject([{
+      value: { remaining: 0.75 }, window: { periodSeconds: null, resetAt: Date.parse(end) },
+    }]);
+  });
   it("only sends xAI OAuth tokens to Grok billing, independently of the inference host", async () => {
     const transport = vi.fn<typeof fetch>(async () => Response.json({ config: { creditUsagePercent: 100 } }));
     const provider = createXSubscriptionUsage(transport);
