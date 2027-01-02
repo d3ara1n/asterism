@@ -59,6 +59,45 @@ it("defers a watch-gap reread if the body leaves while an earlier read is in fli
   } finally { dispose(); }
 });
 
+it("reads again on expansion when the first listing failed after collapse", async () => {
+  const children = vi.fn(async (path: string) => ({ entries: path === "."
+    ? [{ name: "src", directory: true }] : [{ name: "main.ts", directory: false }] }));
+  const { store, dispose } = watchedTree(children);
+  try {
+    await store.refresh();
+    const hide = store.present();
+    const src = store.model.getItem("src/") as FileTreeDirectoryHandle;
+    const first = Promise.reject(new Error("Directory unavailable"));
+    children.mockReturnValueOnce(first);
+    src.expand();
+    src.collapse();
+    await first.catch(() => {});
+    expect(store.getState().failure).toBeNull();
+    children.mockClear();
+    src.expand();
+    expect(children.mock.calls.map(([path]) => path)).toEqual(["src/"]);
+    hide();
+  } finally { dispose(); }
+});
+
+it("ignores a failed refresh of a pending expansion after collapse all", async () => {
+  const { store, dispose } = watchedTree(async path => {
+    if (path === ".") return { entries: [{ name: "src", directory: true }] };
+    throw new Error("Directory unavailable");
+  });
+  try {
+    await store.refresh();
+    const hide = store.present();
+    const src = store.model.getItem("src/") as FileTreeDirectoryHandle;
+    src.expand();
+    const reading = store.refresh();
+    store.collapseAll();
+    await reading;
+    expect(store.getState().failure).toBeNull();
+    hide();
+  } finally { dispose(); }
+});
+
 it("reconciles only invalidated expanded directories on return, without replaying intermediate listings", async () => {
   let file = "old.ts";
   const children = vi.fn(async (path: string) => ({ entries: path === "."

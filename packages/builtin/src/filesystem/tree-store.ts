@@ -113,6 +113,7 @@ export class TreeStore {
   private rendered = new Set<string>();
   /** In-flight listings belong to the paths actually read, not to the movable tree cache. */
   private readonly pending = new Map<string, AbortController>();
+  /** A failed listing suppresses lazy reads only until the user collapses the directory. */
   private failed = new Set<string>();
   private visible: string[] = [];
   private applying = false;
@@ -515,7 +516,10 @@ export class TreeStore {
       } else {
         next.delete(path);
         if (!path) error = failureDisplay(result.reason, messages.directoryReadFailed);
-        else { failed.add(path); failure = failureDisplay(result.reason, messages.directoryReadFailed); }
+        else if (this.expanded.has(path)) {
+          failed.add(path);
+          failure = failureDisplay(result.reason, messages.directoryReadFailed);
+        }
       }
     });
     // A parent listing can remove an entire cached subtree even if its children weren't reread.
@@ -620,7 +624,7 @@ export class TreeStore {
     let entries: TreeEntry[];
     try { entries = (await source.children(path, signal)).entries; }
     catch (error) {
-      if (signal.aborted) return;
+      if (signal.aborted || !this.expanded.has(path) || !listedIn(this.children, path)) return;
       this.failed.add(path);
       this.setState({ failure: failureDisplay(error, messages.directoryReadFailed) });
       return;
