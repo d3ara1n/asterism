@@ -8,7 +8,7 @@ if (configuration.kind !== "json") throw new Error("Missing configuration storag
 
 function upgrade(version: number, data: unknown) {
   for (; version < configuration.version; version++) data = configuration.migrations[version]!(data);
-  return BuiltinSettings.schema.parse(data);
+  return data;
 }
 
 // Old overrides must retain their values and inheritance rather than fail decoding and fall back to defaults.
@@ -38,7 +38,7 @@ it("moves version 3 budget overrides into subagent settings while preserving unr
       ],
     },
   });
-  const effective = resolveParadigmConfiguration(upgrade(4, migrated).paradigm);
+  const effective = resolveParadigmConfiguration(BuiltinSettings.schema.parse(upgrade(4, migrated)).paradigm);
   expect(effective.agents.find(agent => agent.id === "worker")).toMatchObject({
     systemPrompt: "  User instructions\n", subagent: { budget: { maxRequests: 17, maxDurationSeconds: 2400 } },
   });
@@ -103,7 +103,7 @@ it("strips persisted builtin flags and retired role visibility while backfilling
       ],
     },
   });
-  const effective = resolveParadigmConfiguration(upgrade(5, migrated).paradigm);
+  const effective = resolveParadigmConfiguration(BuiltinSettings.schema.parse(upgrade(5, migrated)).paradigm);
   expect(effective.defaultAgentId).toBe("worker");
   expect(effective.roles.find(role => role.id === "fast")).toMatchObject({ builtin: true, enabled: false, model: "provider/fast" });
   expect(effective.roles.find(role => role.id === "custom-role")).toMatchObject({ builtin: false, model: "provider/custom" });
@@ -118,16 +118,19 @@ it("strips persisted builtin flags and retired role visibility while backfilling
   expect(explicit).toEqual({ paradigm: { defaultAgentId: "custom", roles: [], agents: [] } });
 });
 
-it("preserves saved settings that inherit the entire default paradigm", () => {
-  expect(configuration.migrations[2]!({ autoExpand: false })).toEqual({ autoExpand: false });
-  expect(configuration.migrations[3]!({ autoExpand: false })).toEqual({ autoExpand: false });
-  expect(configuration.migrations[4]!({ autoExpand: false })).toEqual({ autoExpand: false });
+it("writes inherited preferences and the default paradigm into the migrated document", () => {
+  expect(upgrade(2, { autoCollapse: false })).toEqual({
+    runningSendMode: "follow", inputPrediction: true, executionIndicator: "orbit",
+    showCallDetails: true, autoExpand: true, autoCollapse: false,
+    paradigm: { defaultAgentId: "general", roles: [], agents: [] },
+    savedText: [],
+  });
 });
 
 it("keeps next-turn delivery and existing conversation preferences when upgrading version 5", () => {
   const previous = { autoExpand: false, showCallDetails: false, savedText: [{ id: "review", name: "Review", content: "Check my changes." }] };
   const settings = upgrade(5, previous);
-  expect(settings).toMatchObject({ ...previous, runningSendMode: "follow" });
+  expect(settings).toMatchObject({ ...previous, runningSendMode: "follow", autoCollapse: true });
 });
 
 it("enables input prediction without changing the user's delivery mode on upgrade", () => {
@@ -138,4 +141,14 @@ it("enables input prediction without changing the user's delivery mode on upgrad
 it("adds the orbit indicator without resetting a customized version 7 conversation", () => {
   const previous = { runningSendMode: "steer", inputPrediction: false, autoExpand: false };
   expect(upgrade(7, previous)).toMatchObject({ ...previous, executionIndicator: "orbit" });
+});
+
+it("keeps a custom default Agent and role overrides when filling missing version 8 preferences", () => {
+  const paradigm = {
+    defaultAgentId: "custom",
+    roles: [{ id: "fast", overrides: { model: "provider/fast" } }],
+    agents: [{ id: "custom", overrides: { modelRole: "fast" } }],
+  };
+  const previous = { runningSendMode: "steer", inputPrediction: false, executionIndicator: "breath", paradigm };
+  expect(upgrade(8, previous)).toMatchObject({ ...previous, showCallDetails: true, savedText: [] });
 });

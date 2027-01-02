@@ -24,7 +24,7 @@ const settingsV4 = z.object({
 
 /** Storage entry point for the built-in plugin, with the same shape as an external plugin's manifest `asterism.storage`; imports no business runtime. */
 export default defineStorage([
-  { kind: "json", path: ".asterism/config.json", version: 8, migrations: {
+  { kind: "json", path: ".asterism/config.json", version: 9, migrations: {
     2(data) {
       const settings = settingsV2.parse(data);
       for (const agent of settings.paradigm?.agents ?? []) {
@@ -66,6 +66,15 @@ export default defineStorage([
     },
     7(data) {
       return { ...z.record(z.string(), jsonSchema).parse(data), executionIndicator: "orbit" };
+    },
+    8(data) {
+      // V8 inherited general only when the entire paradigm was absent. An existing selection may be worker.
+      return {
+        showCallDetails: true, autoExpand: true, autoCollapse: true,
+        paradigm: { defaultAgentId: "general", roles: [], agents: [] },
+        savedText: [],
+        ...z.record(z.string(), jsonSchema).parse(data),
+      };
     },
   } },
   messagingDatabaseStorage,
