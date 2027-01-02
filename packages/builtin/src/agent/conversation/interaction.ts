@@ -1,4 +1,4 @@
-import { useI18n, useRendererConfig, type RendererObjectContext, type RendererReceipt } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererConfig, type RendererResourceContext, type RendererReceipt } from "@asterism-app/sdk/renderer";
 import { SubmitAgentInput, ConfigureAgent, ContinueAgent, CancelAgent, type AgentInputPart, type AgentSelection } from "@asterism-app/builtin-api/contracts";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { toast } from "sonner";
@@ -22,12 +22,12 @@ export function useConversationInteraction() {
 const interactionKey = "asterism.builtin/agent.interaction";
 
 /** Keep only the identity-bound input capability, not the view context and its captured session observation. */
-function createInteraction(input: RendererObjectContext["input"]) {
+function createInteraction(input: RendererResourceContext["input"]) {
   return new ConversationInput(() => input(SubmitAgentInput));
 }
 // Retention also owns the disposer; defining it here avoids retaining the hook's shared closure context.
 const closeInteraction = (input: ConversationInput) => input.close();
-export function useAgentConversation(object: RendererObjectContext, hasSelection: boolean, executionState: AgentExecutionState,
+export function useAgentConversation(object: RendererResourceContext, hasSelection: boolean, executionState: AgentExecutionState,
   drafts: readonly AgentDraft[], offer: InputPrediction) {
   const i18n = useI18n();
   const { runningSendMode, inputPrediction } = useRendererConfig(BuiltinSettings);

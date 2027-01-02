@@ -2,7 +2,7 @@ import { createPortal } from "react-dom";
 import { FilePlus2, FolderPlus, GitCompare, Link2, Minus, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import type { ContextMenuItem, ContextMenuOpenContext } from "@pierre/trees";
-import { useI18n, useRendererObject, type RendererResourceLocationAction } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererResource, type RendererResourceLocationAction } from "@asterism-app/sdk/renderer";
 import { commonMessages, useResourceLocationActions, DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Spinner } from "@asterism-app/sdk/ui";
 import { editorMessages } from "../messages/editor";
 import { filesystemMessages } from "../messages/filesystem";
@@ -33,7 +33,7 @@ export function FileTreeMenu({ item, context, directory, deleted, openDiff, onRe
   gitActions?: FileTreeGitMenuActions;
 }) {
   const i18n = useI18n();
-  const { ref } = useRendererObject();
+  const { ref } = useRendererResource();
   const { actions, loading, error, run } = useResourceLocationActions(ref, item.path, !deleted);
   const locationActions = deleted ? [] : actions.filter(action => !directory || action.id !== "open");
   const menuActions: readonly RendererResourceLocationAction[] = [

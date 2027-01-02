@@ -2,7 +2,7 @@ import { TooltipHint, formatFileSize, ToolHeader, ToolScrollArea, useToolResourc
 import { Fragment } from "react";
 import type { z } from "zod";
 import { Bell, BellOff, Eye, Hash, List, MessageSquare, Paperclip, Send } from "lucide-react";
-import { toolRenderer, useI18n, useRendererObject, type ContentReader, type ToolRenderProps } from "@asterism-app/sdk/renderer";
+import { toolRenderer, useI18n, useRendererResource, type ContentReader, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import { fileReferencePartSchema, messagingText, type Json, type MessagingConnectionInfo, type MessagingConversation,
   type MessagingMessage } from "@asterism-app/sdk/contracts";
 import { inputFileName } from "@asterism-app/builtin-api/contracts";
@@ -106,7 +106,7 @@ function ReadHeader({ invocation, result }: ReadProps) {
     meta={data && i18n.formatMessage(messages.messageCount, { count: data.messages.length, truncated: data.truncated })} />;
 }
 function ReadBody({ target, result }: ReadProps) {
-  const i18n = useI18n(), object = useRendererObject(), data = result?.data;
+  const i18n = useI18n(), object = useRendererResource(), data = result?.data;
   if (!data) return null;
   if (!data.messages.length) return <Note>{i18n.text(inputText(target, "since") === undefined ? messages.noMessages : messages.noNewMessages)}</Note>;
   return <div className={shared.toolStackSpacious}>
@@ -146,7 +146,7 @@ function Transcript({ items, content }: { items: readonly ChatMessage[]; content
 function QuoteLine({ id, quote, quoted, nameOf }: {
   id: string | undefined; quote: ChatMessage["quote"]; quoted: ChatMessage | undefined; nameOf(message: MessagingMessage): string;
 }) {
-  const i18n = useI18n(), object = useRendererObject(), snapshot = quote ?? quoted;
+  const i18n = useI18n(), object = useRendererResource(), snapshot = quote ?? quoted;
   return <div className={shared.stackXs}>
     <p className={cn("type-caption", styles.transcriptQuote)}>
       {quoted ? <>
@@ -176,7 +176,7 @@ function SendHeader({ phase, target, invocation, result }: SendProps) {
     meta={phase === "settled" && result.kind === "succeeded" ? i18n.text(messages.sent) : undefined} />;
 }
 function SendBody({ args, result, phase }: SendProps) {
-  const object = useRendererObject(), data = result?.data;
+  const object = useRendererResource(), data = result?.data;
   if (data) return <ToolScrollArea><MessageBody message={data} content={object.content} /></ToolScrollArea>;
   const draft = <DraftParts args={args} />;
   return phase === "input" ? <StreamingPreview>{draft}</StreamingPreview> : <ToolScrollArea>{draft}</ToolScrollArea>;
@@ -205,7 +205,7 @@ function SeeHeader({ target, invocation, result }: SeeProps) {
     meta={data && formatFileSize(i18n, data.size)} />;
 }
 function SeeBody({ result }: SeeProps) {
-  const object = useRendererObject(), image = result?.data;
+  const object = useRendererResource(), image = result?.data;
   return image ? <FilePreview content={object.content} part={{ kind: "file", file: image.file, ref: image.ref,
     mediaType: image.mediaType, size: image.size, ...(image.filename ? { filename: image.filename } : {}) }} /> : null;
 }

@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { ChevronDown, CircleSlash } from "lucide-react";
 import { builtin } from "@asterism-app/builtin-api/contracts";
-import { useI18n, useRendererObject } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererResource } from "@asterism-app/sdk/renderer";
 import { ScrollArea, StatusIcon, StatusLabel, TooltipHint, cn } from "@asterism-app/sdk/ui";
 import { stepsMessages as messages } from "../../messages/steps";
 import { conversationTransition, immediateTransition } from "../conversation/motion";
@@ -21,7 +21,7 @@ const disclosureKey = builtin.name("agent.steps-hud");
  */
 export function AgentStepsHud({ steps, running }: { steps: readonly AgentStep[] | null; running: boolean }) {
   const i18n = useI18n();
-  const { retained } = useRendererObject();
+  const { retained } = useRendererResource();
   const reducedMotion = useReducedMotion() === true;
   const contentId = useId();
   const state = retained.get(disclosureKey, () => ({ open: false }));

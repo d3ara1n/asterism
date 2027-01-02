@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { AtSign, MessageSquareText, PenLine, Send, Users } from "lucide-react";
 import { agentUrl } from "@asterism-app/sdk/contracts";
-import { toolRenderer, useI18n, useRendererObject, type I18n, type ToolRenderProps } from "@asterism-app/sdk/renderer";
+import { toolRenderer, useI18n, useRendererResource, type I18n, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import { Markdown, ReferenceChip, ToolHeader, ToolScrollArea, useToolResourceSubject, Badge, cn } from "@asterism-app/sdk/ui";
 import { SkillReferences } from "../skills/references";
 import { partsOf } from "../shared/send-view";
@@ -24,7 +24,7 @@ function ListHeader({ invocation, result }: ListProps) {
 }
 function ListBody({ result }: ListProps) {
   const i18n = useI18n();
-  const object = useRendererObject();
+  const object = useRendererResource();
   const data = result?.data;
   if (!data) return null;
   return <SkillReferences><div className={styles.toolSection}>
@@ -57,7 +57,7 @@ function ReadHeader({ invocation, result }: ReadProps) {
 }
 function ReadBody({ result }: ReadProps) {
   const i18n = useI18n();
-  const object = useRendererObject();
+  const object = useRendererResource();
   const data = result?.data;
   if (!data) return null;
   if (!data.messages.length) return <p className="type-caption">{i18n.text(messages.noMessages)}</p>;
@@ -97,7 +97,7 @@ function SendHeader({ invocation, result }: SendProps) {
 }
 function SendBody({ args, result }: SendProps) {
   const i18n = useI18n();
-  const object = useRendererObject();
+  const object = useRendererResource();
   const text = partsOf(args).flatMap(part =>
     part && typeof part === "object" && !Array.isArray(part) && part.kind === "text" && typeof part.text === "string"
       ? [part.text] : []).join("\n").trim();

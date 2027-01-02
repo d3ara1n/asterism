@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererCalls, useRendererResource } from "@asterism-app/sdk/renderer";
 import { Check, List, ListTree, Minus, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { TooltipHint, Checkbox, IconButton, StatefulButton, Textarea, ToggleGroup, ToggleGroupItem, failureDisplay, cn } from "@asterism-app/sdk/ui";
@@ -27,7 +27,7 @@ export function GitCommitPanel({
 }) {
   const i18n = useI18n();
   const calls = useRendererCalls();
-  const object = useRendererObject();
+  const object = useRendererResource();
 
   const [commitMessage, setCommitMessage] = useState("");
   const [amend, setAmend] = useState(false);

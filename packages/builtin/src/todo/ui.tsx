@@ -1,7 +1,7 @@
 import { TooltipHint, cn, Alert, AlertDescription, StatusIcon, type StatusTone, failureDisplay } from "@asterism-app/sdk/ui";
 import { useRef, useState } from "react";
 import type { z } from "zod";
-import { useI18n, useOptionalRendererObject, type I18n, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
+import { useI18n, type I18n, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { todoMessages as messages } from "../messages/todo";
 import shared from "../shared/shared.module.css";
@@ -38,19 +38,16 @@ export function TodoStatusIcon({ status, tooltip = true }: { status: Todo["statu
 }
 
 /** Each mounted entry gates only its own submission. */
-export function useTodoMutation(onError?: (error: UiText) => void, options?: { invoke?: RendererResourceOpenContext["invoke"]; onSuccess?: () => void }) {
-  const object = useOptionalRendererObject();
+export function useTodoMutation(invoke: RendererResourceOpenContext["invoke"], options?: { onError?(error: UiText): void; onSuccess?(): void }) {
   const gate = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<UiText | null>(null);
-  const fail = (value: UiText) => { setError(value); onError?.(value); };
+  const fail = (value: UiText) => { setError(value); options?.onError?.(value); };
   const run = async (input: z.input<typeof MutateTodo.schema>) => {
     if (gate.current) return false;
     gate.current = true; setPending(true); setError(null);
     try {
-      const execute = options?.invoke ?? object?.invoke;
-      if (!execute) throw new Error("Todo mutation requires a mounted object or open-context invoke.");
-      const result = await execute(MutateTodo, input);
+      const result = await invoke(MutateTodo, input);
       if (!result.ok) { fail(todoFailure(result.error)); return false; }
       options?.onSuccess?.();
       return true;

@@ -1,6 +1,6 @@
-import { RendererViewStateProvider, useI18n, useRendererObject, useRendererViewState, type RendererViewStateEntry, type RendererObjectContext } from "@asterism-app/sdk/renderer";
+import { RendererViewStateProvider, useI18n, useRendererResource, useRendererViewState, type RendererViewStateEntry } from "@asterism-app/sdk/renderer";
 import { Info } from "lucide-react";
-import { createContext, memo, PureComponent, use, useMemo, useState, type ReactNode, type RefObject } from "react";
+import { createContext, memo, PureComponent, use, useState, type RefObject } from "react";
 import { motion } from "motion/react";
 
 import { Notice } from "./Notice";
@@ -37,19 +37,10 @@ const messageSurface: Record<Extract<TimelineItem, { kind: "message" }>["sender"
 export function ConversationTimeline({ items, viewState }: { items: readonly TimelineItem[]; viewState?: TimelineViewState }) {
   const [local] = useState(() => new TimelineViewState());
   const store = viewState ?? local;
-  return <MessageSourceProvider>{items.map(node => {
+  return items.map(node => {
     const key = timelineKey(node);
     return <NodeView key={key} node={node} entry={store.entry(key)} />;
-  })}</MessageSourceProvider>;
-}
-
-const MessageSource = createContext<Pick<RendererObjectContext, "ref" | "content"> | null>(null);
-
-/** Attachment reads and copy-reference actions depend on object identity, not the session cursor. */
-export function MessageSourceProvider({ children }: { children: ReactNode }) {
-  const { ref, content } = useRendererObject();
-  const value = useMemo(() => ({ ref, content }), [ref, content]);
-  return <MessageSource value={value}>{children}</MessageSource>;
+  });
 }
 
 const StreamingRows = createContext<ConversationOutput["updates"]>(new Map());
@@ -182,8 +173,7 @@ function NodeContent({ node }: { node: TimelineItem }) {
 }
 /** Attachments sit beside the text surface on the sender's side; a files-only message carries the landing highlight on its attachments. */
 function MessageNode({ node }: { node: Extract<TimelineItem, { kind: "message" }> }) {
-  const source = use(MessageSource);
-  if (!source) throw new Error("Conversation messages require a message source.");
+  const source = useRendererResource();
   const user = node.sender.kind === "user";
   const parts = displayInputParts(node);
   const files = parts.filter((part): part is InputFile => part.kind !== "text");

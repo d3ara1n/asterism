@@ -4,7 +4,7 @@ import { fragmentIds } from "./anchors";
 import { MarkdownDocumentContext, MarkdownStandaloneContext, MarkdownStreamingContext } from "./presentation";
 import { useDocumentImage } from "./document-image";
 import { referenceKind } from "../references";
-import { useRendererObject } from "@asterism-app/sdk/renderer";
+import { useRendererResource } from "@asterism-app/sdk/renderer";
 import { externalWebUrl } from "../links";
 import { TooltipHint } from "../tooltip-hint";
 import { ReferenceChip } from "../reference-chip";
@@ -83,6 +83,6 @@ function WebLinkLabel({ favicon, children }: { favicon: string | null; children:
 
 /** Resource IDs are scoped to the session of the object rendering the message. */
 function ResourceReference({ href, children }: { href: string; children: AnchorProps["children"] }) {
-  const object = useRendererObject();
+  const object = useRendererResource();
   return <ReferenceChip appearance="link" href={href} sessionId={object.ref.sessionId} openable>{children}</ReferenceChip>;
 }

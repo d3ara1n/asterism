@@ -1,5 +1,5 @@
 import { IconButton, cn, Button, failureDisplay, InputGroup, InputGroupAddon, Kbd, useDelayedBusy } from "@asterism-app/sdk/ui";
-import { useI18n, useRendererApplication, useRendererObject } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererApplication, useRendererResource } from "@asterism-app/sdk/renderer";
 import type { UiText } from "@asterism-app/sdk/contracts";
 import { Square, ArrowUp, Paperclip, FileType } from "lucide-react";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
@@ -109,7 +109,7 @@ export function MessageComposer({ draft, prediction, inputRef, ready, executionS
   const cancelDisabled = !ready || controlPending;
   const busy = state.locked;
   const dropsEnabled = ready && !busy;
-  const object = useRendererObject();
+  const object = useRendererResource();
   const { visible, hasDraft, pending } = composerContent(state, prediction);
   const replyId = writable && visible?.status === "idle" ? visible.replyId : null;
   useEffect(() => {

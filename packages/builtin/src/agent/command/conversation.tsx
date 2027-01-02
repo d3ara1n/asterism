@@ -1,6 +1,6 @@
 import { Shrink } from "lucide-react";
 import { toast } from "sonner";
-import { useI18n, useRendererObject } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererResource } from "@asterism-app/sdk/renderer";
 import { useSettingsAction } from "@asterism-app/sdk/ui";
 import { commandMessages } from "../../messages/command";
 import { conversationMessages } from "../../messages/conversation";
@@ -12,7 +12,7 @@ import type { CommandContribution, CommandHost } from "./CommandPalette";
 /** Conversation operations share one root group; Peek still owns its retained exchange and panel. */
 export function useConversationCommands(host: CommandHost): CommandContribution {
   const i18n = useI18n();
-  const object = useRendererObject();
+  const object = useRendererResource();
   const interaction = useConversationInteraction();
   const peek = usePeekCommand(host);
   const { run, busy } = useSettingsAction(commandMessages.compactFailed, message => { toast.error(i18n.text(message)); });

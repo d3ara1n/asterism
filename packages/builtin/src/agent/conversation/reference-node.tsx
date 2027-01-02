@@ -1,7 +1,7 @@
 import { Node, mergeAttributes } from "@tiptap/core";
 import { ReactNodeViewRenderer, NodeViewWrapper, type NodeViewProps } from "@tiptap/react";
 import { referenceMarkdown } from "@asterism-app/sdk/contracts";
-import { useRendererObject } from "@asterism-app/sdk/renderer";
+import { useRendererResource } from "@asterism-app/sdk/renderer";
 import { ReferenceChip as ReferenceChipControl } from "@asterism-app/sdk/ui";
 import { referenceNodeName } from "./reference-serialization";
 import styles from "./composer.module.css";
@@ -17,7 +17,7 @@ export interface ReferenceAttrs {
 /** Node views render through the editor's React portals, so the Agent's object and skill reference contexts apply. */
 function ReferenceChipView({ node, selected, editor, deleteNode }: NodeViewProps) {
   const { label, href } = node.attrs as ReferenceAttrs;
-  const object = useRendererObject();
+  const object = useRendererResource();
   return <NodeViewWrapper as="span" className={styles.referenceNode}>
     {/* Editability is read at click time; node views do not re-render when the editor locks. */}
     <ReferenceChipControl href={href} sessionId={object.ref.sessionId} selected={selected}

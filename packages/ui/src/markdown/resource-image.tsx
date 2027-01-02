@@ -1,6 +1,6 @@
 import { useContext, useEffect, useState } from "react";
 import type { ResourceUrl } from "@asterism-app/sdk/contracts";
-import { useI18n, useRendererObject, useRendererResourceNavigation } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererResource, useRendererResourceNavigation } from "@asterism-app/sdk/renderer";
 import { markdownMessages } from "../messages/markdown";
 import { TooltipHint } from "../tooltip-hint";
 import { MarkdownLink } from "./link";
@@ -18,7 +18,7 @@ export function ResourceImage(props: Props) {
 
 function LocationImage({ href, address: { resourceId: id, location, fragment }, alt, title }: Props) {
   const i18n = useI18n();
-  const { sessionId } = useRendererObject().ref;
+  const { sessionId } = useRendererResource().ref;
   const navigation = useRendererResourceNavigation();
   const [src, setSrc] = useState<string | null>();
   useEffect(() => {

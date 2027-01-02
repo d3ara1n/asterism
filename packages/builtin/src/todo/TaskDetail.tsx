@@ -2,7 +2,7 @@ import type { z } from "zod";
 import { ScrollArea, Markdown, ResourceSource, Button, InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea, PopoverDescription, Separator, Spinner, StatefulButton, StatefulIconButton, cn, commonMessages } from "@asterism-app/sdk/ui";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Check, FilePenLine, NotebookPen, Pencil, Trash2, Undo2, UserRoundCheck } from "lucide-react";
-import { CardHeader, IslandPanel, useI18n, useOptionalRendererObject, useRendererCalls, useRendererIsland, useRendererResourceNavigation, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
+import { CardHeader, IslandPanel, useI18n, useRendererCalls, useRendererIsland, useRendererResourceNavigation, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
 import { referenceMarkdown, resourceUrl, type ResourceRef, type UiText } from "@asterism-app/sdk/contracts";
 import { todoMessages as messages } from "../messages/todo";
 import { DetailActionsMenu } from "../shared/detail-actions-menu";
@@ -35,10 +35,10 @@ function useTodo(resource: ResourceRef, id: string, latest: number) {
 }
 
 /** Completion note composer that replaces the action bar; Cmd/Ctrl+Enter completes the task and Escape returns to the actions. */
-function CompletionComposer({ todo, invoke, onSuccess, onDone }: { todo: Todo; invoke?: RendererResourceOpenContext["invoke"]; onSuccess?: () => void; onDone(): void }) {
+function CompletionComposer({ todo, invoke, onSuccess, onDone }: { todo: Todo; invoke: RendererResourceOpenContext["invoke"]; onSuccess?: () => void; onDone(): void }) {
   const i18n = useI18n();
   const [note, setNote] = useState("");
-  const { run, pending, error } = useTodoMutation(undefined, { invoke, onSuccess });
+  const { run, pending, error } = useTodoMutation(invoke, { onSuccess });
   const submit = async () => {
     if (await run({ action: "complete", id: todo.id, ...(note.trim() ? { note } : {}) })) onDone();
   };
@@ -65,9 +65,9 @@ function CompletionComposer({ todo, invoke, onSuccess, onDone }: { todo: Todo; i
   </form>;
 }
 
-function ActionBar({ todo, invoke, onSuccess, onComplete }: { todo: Todo; invoke?: RendererResourceOpenContext["invoke"]; onSuccess?: () => void; onComplete(): void }) {
+function ActionBar({ todo, invoke, onSuccess, onComplete }: { todo: Todo; invoke: RendererResourceOpenContext["invoke"]; onSuccess?: () => void; onComplete(): void }) {
   const i18n = useI18n();
-  const { run, pending, error } = useTodoMutation(undefined, { invoke, onSuccess });
+  const { run, pending, error } = useTodoMutation(invoke, { onSuccess });
   const act = (action: "claim" | "release" | "reopen") => { void run({ action, id: todo.id }); };
   return <div className={styles.detailFooter}>
     <TodoError error={error} />
@@ -81,17 +81,14 @@ function ActionBar({ todo, invoke, onSuccess, onComplete }: { todo: Todo; invoke
   </div>;
 }
 
-export function TaskDetail({ id, latest, focus, back, resource: providedResource, invoke, onMutated }: {
-  id: string; latest: number; focus: boolean; back(): void; resource?: ResourceRef; invoke?: RendererResourceOpenContext["invoke"]; onMutated?: () => void;
+export function TaskDetail({ id, latest, focus, back, resource, invoke, isIsland = false, onMutated }: {
+  id: string; latest: number; focus: boolean; back(): void; resource: ResourceRef; invoke: RendererResourceOpenContext["invoke"]; isIsland?: boolean; onMutated?: () => void;
 }) {
-  const i18n = useI18n(), object = useOptionalRendererObject(), island = useRendererIsland(), navigation = useRendererResourceNavigation();
-  const resource = providedResource ?? object?.ref;
-  if (!resource) throw new Error("Todo TaskDetail requires a mounted object or resource reference.");
-  const isIsland = !object && providedResource !== undefined;
+  const i18n = useI18n(), island = useRendererIsland(), navigation = useRendererResourceNavigation();
   const { todo, gone, error } = useTodo(resource, id, latest);
   const [completing, setCompleting] = useState(false), [confirming, setConfirming] = useState(false);
   const [opening, setOpening] = useState<"content" | "completion" | null>(null), [openError, setOpenError] = useState<UiText | null>(null);
-  const removal = useTodoMutation(undefined, { invoke, onSuccess: onMutated });
+  const removal = useTodoMutation(invoke, { onSuccess: onMutated });
   /** The description and the completion note open in the same Markdown editor island, each saving through its own mutation. */
   const openEditor = async (origin: HTMLElement, field: "content" | "completion") => {
     if (!todo || opening) return;
@@ -105,9 +102,7 @@ export function TaskDetail({ id, latest, focus, back, resource: providedResource
               const input: z.input<typeof MutateTodo.schema> = field === "content"
                 ? { action: "write", id: todo.id, content: text }
                 : { action: "complete", id: todo.id, ...(text.trim() ? { note: text } : {}) };
-              const execute = invoke ?? object?.invoke;
-              if (!execute) throw new Error("Todo editor requires a mounted object or open-context invoke.");
-              const receipt = await execute(MutateTodo, input);
+              const receipt = await invoke(MutateTodo, input);
               if (!receipt.ok) throw receipt.error;
               onMutated?.();
             }} />
@@ -206,6 +201,6 @@ export function TodoTaskIsland({
   const [version, setVersion] = useState(0);
   const refresh = useCallback(() => { setVersion(value => value + 1); }, []);
   useEffect(() => subscribe(refresh), [subscribe, refresh]);
-  return <TaskDetail id={id} latest={version} focus={false} resource={resource} invoke={invoke} onMutated={refresh}
+  return <TaskDetail isIsland id={id} latest={version} focus={false} resource={resource} invoke={invoke} onMutated={refresh}
     back={() => { void island.close(); }} />;
 }

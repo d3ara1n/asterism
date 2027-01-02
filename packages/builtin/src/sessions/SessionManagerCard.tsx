@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { RefreshCw, Folder, CheckCircle2, Flame } from "lucide-react";
 import { toast } from "sonner";
-import { CardHeader, useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
+import { CardHeader, useI18n, useRendererCalls, useRendererResource } from "@asterism-app/sdk/renderer";
 import { ScrollArea, IconButton, failureDisplay, cn } from "@asterism-app/sdk/ui";
 import { RefreshSessionManager, type SessionManagerCardData } from "./contract";
 import { sessionManagerMessages as messages } from "../messages/sessions";
@@ -21,7 +21,7 @@ function storeKey(sessionId: string, objectId: string): string {
 }
 
 function useLiveCardData(initial: SessionManagerCardData): SessionManagerCardData {
-  const { ref } = useRendererObject();
+  const { ref } = useRendererResource();
   const key = storeKey(ref.sessionId, ref.id);
   const latest = useSyncExternalStore(
     listener => {
@@ -66,7 +66,7 @@ function Metric({ label, value }: { label: string; value: string }) {
 export function SessionManagerHeader({ data: initial }: { data: SessionManagerCardData }) {
   const i18n = useI18n();
   const calls = useRendererCalls();
-  const { ref } = useRendererObject();
+  const { ref } = useRendererResource();
   const data = useLiveCardData(initial);
   const [refreshing, setRefreshing] = useState(false);
 

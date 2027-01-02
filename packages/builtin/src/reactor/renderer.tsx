@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { withValues, type ModelLiveBlock } from "@asterism-app/sdk/contracts";
 import { CancelRun, CreateReactor, Reactor, type AgentMessageSender } from "@asterism-app/builtin-api/contracts";
 import { CardHeader, cardRenderer, creationEntry, recordRenderer, useCardPresentationActive, useI18n, useRendererModels, useRendererObject,
-  useRendererResources, useRendererTools, useSessionRead, type RendererModule, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
+  useRendererResource, useRendererResources, useRendererTools, useSessionRead, type RendererModule, type RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount, Button, cn, commonMessages, EmptyState, IconButton, ListRow,
   NumberFlow, PanelList, Popover, PopoverContent, PopoverDescription, PopoverTrigger, Skeleton, StatusBadge,
   useVisibleClock, type PanelListEntry } from "@asterism-app/sdk/ui";
@@ -164,7 +164,7 @@ function RunRow({ snapshot, run, live, select }: RunProps & { select(): void }) 
 }
 
 function Cancel({ id }: { id: string }) {
-  const object = useRendererObject(), i18n = useI18n();
+  const object = useRendererResource(), i18n = useI18n();
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
   const cancel = async () => {
     setBusy(true);

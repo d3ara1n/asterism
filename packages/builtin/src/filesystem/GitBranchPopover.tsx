@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Check, ChevronDown, FolderOpen, GitBranch, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { useI18n, useRendererCalls, useRendererObject, useRendererResourceNavigation } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererCalls, useRendererResource, useRendererResourceNavigation } from "@asterism-app/sdk/renderer";
 import { Badge, ConfirmDialog, Button, Checkbox, IconButton, Input, Popover, PopoverContent, PopoverTrigger, SearchInput, Spinner, ToggleGroup, ToggleGroupItem, TooltipHint, failureDisplay, cn } from "@asterism-app/sdk/ui";
 import type { GitSummary } from "./contract";
 import {
@@ -36,7 +36,7 @@ export function GitBranchPopover({
 }) {
   const i18n = useI18n();
   const calls = useRendererCalls();
-  const object = useRendererObject();
+  const object = useRendererResource();
   const navigation = useRendererResourceNavigation();
 
   const [open, setOpen] = useState(false);

@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowDown, AtSign, Check, CornerUpLeft, Link2, MessagesSquare, Paperclip, PenLine, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { agentUrl, referenceMarkdown, resourceUrl, type FileRef } from "@asterism-app/sdk/contracts";
-import { CardHeader, cardRenderer, creationEntry, recordRenderer, useCardPresentationActive, useI18n, useRendererObject, useSessionRead,
+import { CardHeader, cardRenderer, creationEntry, recordRenderer, useCardPresentationActive, useI18n, useRendererObject, useRendererResource, useSessionRead,
   type CreationInputProps, type RendererModule } from "@asterism-app/sdk/renderer";
 import { inputFileName, inputSummary } from "@asterism-app/builtin-api/contracts";
 import { Markdown, ReferenceChip, TooltipHint, Badge, Bubble, BubbleContent, Button, IconButton, StatefulIconButton, Input, Marker, MarkerContent, Message, MessageContent, MessageHeader, MessageScroller, MessageScrollerButton, MessageScrollerItem, MessageScrollerProvider, useMessageScroller, useMessageScrollerScrollable, Popover, PopoverContent, PopoverTrigger, Spinner, VirtualMessageList, TextField, commonMessages, cn, CreationForm } from "@asterism-app/sdk/ui";
@@ -549,7 +549,7 @@ function RoomRow({ entry, first, fresh, quoted, nameOf, onReply, onJump }: {
   nameOf(sender: RoomRecordSender): string; onReply(entry: RoomRecordEntry): void; onJump(id: string): void;
 }) {
   const i18n = useI18n();
-  const object = useRendererObject();
+  const object = useRendererResource();
   const reducedMotion = useReducedMotion();
   const self = entry.sender.kind === "user";
   const align = self ? "end" : "start";

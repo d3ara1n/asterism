@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Download, File as FileIcon, FileArchive, FileAudio, FileText, FileVideo, Image as ImageIcon } from "lucide-react";
 import { previewsAsImage, type ModelFilePart, type UiText } from "@asterism-app/sdk/contracts";
-import { useRendererApplication, useRendererObject, type ContentReader } from "@asterism-app/sdk/renderer";
+import { useRendererApplication, useRendererResource, type ContentReader } from "@asterism-app/sdk/renderer";
 import { formatFileSize } from "@asterism-app/ui/format-file-size";
 import { commonMessages } from "@asterism-app/ui/messages/common";
 import { TooltipHint } from "@asterism-app/ui/tooltip-hint";
@@ -154,7 +154,7 @@ function ScriptFileItem({ part, index, content }: { part: ModelFilePart; index: 
 
 /** Ordered list of files attached to the script outcome, matching [file:1], [file:2], ... anchors in logs and return value. */
 export function ScriptFiles({ files }: { files: readonly ModelFilePart[] }) {
-  const object = useRendererObject();
+  const object = useRendererResource();
   if (!files.length) return null;
   return <div className="flex flex-wrap items-start gap-2">
     {files.map((part, index) => <ScriptFileItem key={`${part.file["$asterism.content"]}:${index}`} part={part} index={index} content={object.content} />)}

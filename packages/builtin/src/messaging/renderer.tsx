@@ -5,7 +5,7 @@ import type { z } from "zod";
 import type { VirtualizerHandle } from "virtua";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { Bell, BellOff, CornerUpLeft, Hash, Link2, List, MessageSquare, RefreshCw, Send, Settings, X } from "lucide-react";
-import { CardHeader, cardRenderer, creationEntry, recordRenderer, useCardPresentationActive, useI18n, useRendererCalls, useRendererObject, useRendererSettings,
+import { CardHeader, cardRenderer, creationEntry, recordRenderer, useCardPresentationActive, useI18n, useRendererCalls, useRendererResource, useRendererSettings,
   type CreationInputProps, type I18n, type RendererModule, type RendererReceipt } from "@asterism-app/sdk/renderer";
 import { messagingText, referenceMarkdown, resourceUrl, type MessagingConversation, type MessagingConnectionInfo, type MessagingMessage } from "@asterism-app/sdk/contracts";
 import { MessageAttachments } from "../shared/attachments";
@@ -120,7 +120,7 @@ function Page({ children, direction }: { children: ReactNode; direction: number 
 /* ---------- Conversations: messaging providers, then a provider's observed conversations ---------- */
 
 function ConversationsCard({ data }: { data: z.infer<typeof ConversationsView.schema> }) {
-  const object = useRendererObject(), i18n = useI18n(), settings = useRendererSettings(), operations = useOperations();
+  const object = useRendererResource(), i18n = useI18n(), settings = useRendererSettings(), operations = useOperations();
   const retained = object.retained.get("asterism.builtin/conversations-selection", () => ({ id: null as string | null }));
   const [selectedId, setSelectedId] = useState(retained.id);
   const [focusedId, setFocusedId] = useState<string | null>(null);
@@ -232,7 +232,7 @@ const liveEdgeThreshold = 8;
 const entrance = { duration: 0.22, ease: [0.23, 1, 0.32, 1] } as const;
 
 function ChatCard({ data }: { data: z.infer<typeof ChatView.schema> }) {
-  const object = useRendererObject(), calls = useRendererCalls(), i18n = useI18n(), operations = useOperations(), reducedMotion = useReducedMotion();
+  const object = useRendererResource(), calls = useRendererCalls(), i18n = useI18n(), operations = useOperations(), reducedMotion = useReducedMotion();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [text, setText] = useState(""), [replyTo, setReplyTo] = useState<MessagingMessage | null>(null);
   // Each successful send asks the timeline to return to the newest message, which it then follows as the reload arrives.
@@ -435,7 +435,7 @@ function ChatRow({ message, first, fresh, usable, quoted, nameOf, onReply, onJum
   message: ChatMessage; first: boolean; fresh: boolean; usable: boolean; quoted: ChatMessage | undefined;
   nameOf(message: MessagingMessage): string; onReply(message: MessagingMessage): void; onJump(id: string): void;
 }) {
-  const i18n = useI18n(), object = useRendererObject(), reducedMotion = useReducedMotion();
+  const i18n = useI18n(), object = useRendererResource(), reducedMotion = useReducedMotion();
   const self = message.sender.role === "self", align = self ? "end" : "start";
   const texts = chatTexts(message), sentAt = Date.parse(message.sentAt);
   return <motion.div initial={fresh && !reducedMotion ? { opacity: 0, y: 8, scale: 0.98 } : false} animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -476,7 +476,7 @@ function Quote({ id, quote, quoted, self, nameOf, onJump }: {
   id: string | undefined; quote: ChatMessage["quote"]; quoted: ChatMessage | undefined;
   self: boolean; nameOf(message: MessagingMessage): string; onJump(id: string): void;
 }) {
-  const i18n = useI18n(), object = useRendererObject(), snapshot = quote ?? quoted;
+  const i18n = useI18n(), object = useRendererResource(), snapshot = quote ?? quoted;
   const name = quoted ? nameOf(quoted) : id ?? i18n.text(messages.reply), label = i18n.formatMessage(messages.inReplyTo, { name });
   const className = cn(styles.quote, self && styles.quoteSelf);
   const body = <>

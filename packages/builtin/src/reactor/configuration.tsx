@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import type { z } from "zod";
 import { Settings2 } from "lucide-react";
 import { ConfigureReactor, reactorCreateSchema } from "@asterism-app/builtin-api/contracts";
-import { useI18n, useRendererObject, type CreationInputProps } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererResource, type CreationInputProps } from "@asterism-app/sdk/renderer";
 import { Field, FieldLabel, FormDialog, IconButton, Input } from "@asterism-app/sdk/ui";
 import { AgentInput, useAgentChoice } from "../agent/creation";
 import { reactorMessages as messages } from "../messages/reactor";
@@ -31,7 +31,7 @@ export function ReactorInput(props: CreationInputProps<z.input<typeof reactorCre
 
 type Settings = ReactorCardData["settings"];
 function SettingsForm({ initial, close }: { initial: Settings; close(): void }) {
-  const object = useRendererObject();
+  const object = useRendererResource();
   const { selection, fields } = useAgentChoice(initial.selection);
   const concurrency = useConcurrency(initial.concurrency);
   return <FormDialog title={messages.settings} action={messages.save} onClose={close}

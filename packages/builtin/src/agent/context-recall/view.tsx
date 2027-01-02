@@ -1,6 +1,6 @@
 import { History } from "lucide-react";
 import { inputFileName } from "@asterism-app/builtin-api/contracts";
-import { toolRenderer, useI18n, useRendererObject, type ToolRenderProps, type ToolResultRenderProps } from "@asterism-app/sdk/renderer";
+import { toolRenderer, useI18n, useRendererResource, type ToolRenderProps, type ToolResultRenderProps } from "@asterism-app/sdk/renderer";
 import { ToolHeader } from "@asterism-app/sdk/ui";
 import { contextRecallMessages as messages } from "../../messages/context-recall";
 import { FilePreview } from "../../shared/attachments";
@@ -14,7 +14,7 @@ function Header({ args, result }: ToolRenderProps<ContextRecallData>) {
 }
 
 function Body({ result }: ToolResultRenderProps<ContextRecallData>) {
-  const { content } = useRendererObject();
+  const { content } = useRendererResource();
   return result.data ? <FilePreview part={result.data.attachment} content={content} /> : null;
 }
 

@@ -1,5 +1,5 @@
 import type { ModelLiveBlock } from "@asterism-app/sdk/contracts";
-import { dynamicIslandEntry, useI18n, useRendererModels, useRendererObject, useRendererTools, useSessionRead,
+import { dynamicIslandEntry, useI18n, useRendererModels, useRendererObject, useRendererResource, useRendererTools, useSessionRead,
   type DynamicIslandProps, type RendererSessionSnapshot, type RendererTools } from "@asterism-app/sdk/renderer";
 import { Button, IconButton, IslandLine, IslandMessage, IslandOrbit, Markdown, MarkdownCodeBlocksProvider,
   MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from "@asterism-app/sdk/ui";
@@ -91,7 +91,7 @@ function useActivity(props: Props) {
   const models = useRendererModels();
   const blocks = useMemo(() => models.blocks.filter(block => block.group === undefined), [models.blocks]);
   const tools = useRendererTools();
-  const waiting = useRendererObject().retained.get("asterism.builtin/agent.island-order", () => ({ order: [] as string[] }));
+  const waiting = useRendererResource().retained.get("asterism.builtin/agent.island-order", () => ({ order: [] as string[] }));
   const queue = props.data.executionState === "running" ? interactions(blocks, tools, waiting.order) : [];
   useLayoutEffect(() => { waiting.order = queue.map(entry => entry.id); }, [waiting, queue]);
   const current = activity(props, blocks, tools, i18n, queue[0]);

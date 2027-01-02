@@ -11,7 +11,7 @@ import { prepareTerminalImages } from "./image-renderer";
 import { CreateTerminal, TerminalResource, TerminalView, TerminalInput, TerminalRead, TerminalWait, TerminalSee } from "./contract";
 import { ShellProfilesCatalog, type TerminalStatus } from "@asterism-app/sdk/contracts";
 import type { z } from "zod";
-import { useRendererObject, useRendererApplication } from "@asterism-app/sdk/renderer";
+import { useRendererResource, useRendererApplication } from "@asterism-app/sdk/renderer";
 import { ScreenshotPreview } from "../shared/attachments";
 import { WaitHeader, type WaitProps } from "../shared/ToolTiming";
 import { inputField, inputText, toolTextTail } from "../shared/tool-preview";
@@ -54,7 +54,7 @@ function ReadBody({ result }: ToolRenderProps<z.infer<typeof TerminalRead.schema
 }
 function ImageBody({ result }: ToolRenderProps<z.infer<typeof TerminalSee.schema>>) {
   const i18n = useI18n();
-  const object = useRendererObject();
+  const object = useRendererResource();
   const data = result?.data;
   if (!data) return null;
   return <div className={shared.toolStack}>

@@ -1,7 +1,7 @@
 import { StatusIcon, EmptyState, ScrollArea, failureDisplay, commonMessages, cn, useDelayedBusy } from "@asterism-app/sdk/ui";
 import { MessageSquare, RotateCw } from "lucide-react";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
-import { AgentTimeline, MessageSourceProvider, StreamingRowsProvider } from "./ConversationTimeline";
+import { AgentTimeline, StreamingRowsProvider } from "./ConversationTimeline";
 import { rowIndexAt } from "./navigation";
 import { MessageEditing } from "./MessageEditing";
 import { ConversationSharing } from "./share/ConversationSharing";
@@ -11,7 +11,7 @@ import { ConversationSeam } from "./ConversationSeam";
 import { ComposerTray, MessageComposer } from "./Composer";
 import type { ComposerEditorHandle } from "./composer-editor";
 import { conversationMessages } from "../../messages/conversation";
-import { CardHeader, useCardPresentationActive, useI18n, useRendererCalls, useRendererConfig, useRendererObject, useSessionRead } from "@asterism-app/sdk/renderer";
+import { CardHeader, useCardPresentationActive, useI18n, useRendererCalls, useRendererConfig, useRendererObject, useRendererResource, useSessionRead } from "@asterism-app/sdk/renderer";
 import type { ResourceRef } from "@asterism-app/sdk/contracts";
 import { BuiltinSettings } from "../../settings/contract";
 import { toast } from "sonner";
@@ -144,7 +144,7 @@ function timelineState(source: string, group: string | null) {
 export function Conversation({ activity = null, ...props }: Omit<TimelineExecution, "running" | "activity"> & {
   manualThrough: string | null; activity?: AgentActivity | null;
 }) {
-  const object = useRendererObject();
+  const object = useRendererResource();
   const { executionState } = useConversationInteraction();
   const state = object.retained.get(viewStateKey, () => timelineState(object.ref.id, null));
   return <Timeline {...state} {...props} activity={activity} running={executionState === "running"} />;
@@ -152,7 +152,7 @@ export function Conversation({ activity = null, ...props }: Omit<TimelineExecuti
 
 /** The selected run owns its reading position and disclosure state for the lifetime of its keyed view. */
 export function RunTimeline({ runId, ...props }: TimelineExecution & { runId: string }) {
-  const object = useRendererObject();
+  const object = useRendererResource();
   const [state] = useState(() => timelineState(object.ref.id, runId));
   return <Timeline {...state} {...props} manualThrough={null} />;
 }
@@ -343,10 +343,8 @@ const TimelineSurface = memo(function TimelineSurface({ viewState, historyWindow
             <span className={styles.retryAction}><RotateCw aria-hidden="true" size={12} />{i18n.text(commonMessages.retry)}</span>
           </ConversationSeam></div>}
         </div>
-        <MessageSourceProvider>
-          <AgentTimeline rows={rows} scroll={scroll} viewState={viewState} items={timeline} entering={entering} owners={processOwners}
-            reducedMotion={reducedMotion} isFollowing={isFollowing} onLayout={onLayout} onToggleProcess={toggleProcess} />
-        </MessageSourceProvider>
+        <AgentTimeline rows={rows} scroll={scroll} viewState={viewState} items={timeline} entering={entering} owners={processOwners}
+          reducedMotion={reducedMotion} isFollowing={isFollowing} onLayout={onLayout} onToggleProcess={toggleProcess} />
         <div className={styles.timelineTail}>
           {later && activeLoadingDirection === "later" && (
             <div className={styles.edgeLoading} role="status">
@@ -390,16 +388,12 @@ function AgentConversationFrame({ children, historyWindow, items, earlier, edge,
 }) {
   const i18n = useI18n();
   const calls = useRendererCalls();
-  const object = useRendererObject();
+  const object = useRendererResource();
   const { ready } = object.view;
   const interaction = useConversationInteraction();
   const { executionState } = interaction;
   const composer = useRef<ComposerEditorHandle>(null);
   const composerHidden = useComposerHidden();
-  const stepsSnapshot = useHistoryObservation(object.session.snapshot(), historyWindow.source, "steps");
-  const steps = useSessionRead(stepsSnapshot,
-    useCallback((snapshot, signal) => readAgentSteps(snapshot, historyWindow.source, historyWindow.stepsPrefix, signal), [historyWindow]),
-    { keepPrevious: true });
   const send = async () => {
     if (composerHidden) return;
     if (!await interaction.send()) return;
@@ -427,21 +421,32 @@ function AgentConversationFrame({ children, historyWindow, items, earlier, edge,
       {children}
     </MessageEditing>
     <AgentUIRegion position="bottom" />
-    {composerHidden
-      // An overlay that hides the composer keeps the edge light where the tray would stand.
-      ? edge && <div className={styles.hiddenComposerEdge}>{edge}</div>
-      : <footer className={styles.composerFooter}>
-        <AgentStepsHud steps={steps.data?.steps ?? null} running={executionState === "running"} />
-        <ComposerTray>
-          {edge}
-          <AgentComposerPanels />
-          <AgentDraftsPanel onTake={() => composer.current?.focus()} />
-          <MessageComposer draft={interaction.draft} prediction={interaction.prediction} inputRef={composer}
-            ready={ready} executionState={executionState} writable={interaction.writable} onSend={send}
-            onSave={async () => { if (await interaction.save()) composer.current?.focus(); }} onCancel={interaction.cancel} onContinue={resume}
-            onAttachDirectories={attachDirectories} />
-          <AgentToolbar className={styles.toolbar} />
-        </ComposerTray>
-      </footer>}
+    <AgentComposerFooter historyWindow={historyWindow} running={executionState === "running"} hidden={composerHidden} edge={edge}>
+      <ComposerTray>
+        {edge}
+        <AgentComposerPanels />
+        <AgentDraftsPanel onTake={() => composer.current?.focus()} />
+        <MessageComposer draft={interaction.draft} prediction={interaction.prediction} inputRef={composer}
+          ready={ready} executionState={executionState} writable={interaction.writable} onSend={send}
+          onSave={async () => { if (await interaction.save()) composer.current?.focus(); }} onCancel={interaction.cancel} onContinue={resume}
+          onAttachDirectories={attachDirectories} />
+        <AgentToolbar className={styles.toolbar} />
+      </ComposerTray>
+    </AgentComposerFooter>
   </ConversationSharing>;
+}
+
+/** Keep observing steps behind overlays without subscribing the input tray to session history. */
+function AgentComposerFooter({ historyWindow, running, hidden, edge, children }: {
+  historyWindow: ConversationHistoryWindow; running: boolean; hidden: boolean; edge: ReactNode; children: ReactNode;
+}) {
+  const snapshot = useHistoryObservation(useRendererObject().session.snapshot(), historyWindow.source, "steps");
+  const steps = useSessionRead(snapshot,
+    useCallback((snapshot, signal) => readAgentSteps(snapshot, historyWindow.source, historyWindow.stepsPrefix, signal), [historyWindow]),
+    { keepPrevious: true });
+  if (hidden) return edge && <div className={styles.hiddenComposerEdge}>{edge}</div>;
+  return <footer className={styles.composerFooter}>
+    <AgentStepsHud steps={steps.data?.steps ?? null} running={running} />
+    {children}
+  </footer>;
 }

@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { useI18n } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererResource } from "@asterism-app/sdk/renderer";
 import { FormDialog, Input, Textarea, Field, FieldGroup, FieldLabel, commonMessages } from "@asterism-app/sdk/ui";
 import { todoMessages as messages } from "../messages/todo";
 import { todoCreationSchema } from "./model";
@@ -13,7 +13,7 @@ export function NewTaskDialog({ onClose, onCreated }: { onClose(): void; onCreat
   const i18n = useI18n(), id = useId();
   const [title, setTitle] = useState(""), [content, setContent] = useState("");
   const form = useRef<HTMLFormElement>(null), body = useRef<HTMLTextAreaElement>(null);
-  const { error, run } = useTodoMutation();
+  const { error, run } = useTodoMutation(useRendererResource().invoke);
   const valid = todoCreationSchema.safeParse({ title, content }).success;
   return <FormDialog size="form" title={messages.newTask} action={commonMessages.create} formRef={form}
     disabled={!valid} error={error} onClose={onClose} onSubmit={async () => {

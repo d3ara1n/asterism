@@ -1,6 +1,6 @@
 import { TooltipHint, Button, Textarea, cn, commonMessages as uiMessages } from "@asterism-app/sdk/ui";
 import { useState } from "react";
-import { useI18n, useRendererObject, type RendererReceipt } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererResource, type RendererReceipt } from "@asterism-app/sdk/renderer";
 import { scheduleMessages as messages } from "../messages/schedules";
 import styles from "./schedules.module.css";
 
@@ -17,7 +17,7 @@ export const weekOrder = [1, 2, 3, 4, 5, 6, 0] as const;
 export const weekdayDate = (day: number) => new Date(2024, 0, 7 + day).getTime();
 
 export function useScheduleAction() {
-  const object = useRendererObject(), i18n = useI18n();
+  const object = useRendererResource(), i18n = useI18n();
   const [pending, setPending] = useState(false), [error, setError] = useState<string | null>(null);
   const disabled = pending || !object.view.ready;
   const run = async (work: () => Promise<RendererReceipt>) => {

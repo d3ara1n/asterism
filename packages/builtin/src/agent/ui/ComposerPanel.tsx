@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useRendererObject } from "@asterism-app/sdk/renderer";
+import { useRendererResource } from "@asterism-app/sdk/renderer";
 import { builtin } from "@asterism-app/builtin-api/contracts";
 import type { AgentComposerPanelProps } from "@asterism-app/builtin-api/renderer";
 import { ScrollArea } from "@asterism-app/sdk/ui";
@@ -12,7 +12,7 @@ const disclosureKey = builtin.name("agent.composer-panels");
 export function ComposerPanel({ contributionId, id, title, icon, count, summary, actions, children }: AgentComposerPanelProps & {
   contributionId: string;
 }) {
-  const { retained } = useRendererObject();
+  const { retained } = useRendererResource();
   const expanded = retained.get(disclosureKey, () => new Set<string>());
   const identity = JSON.stringify([contributionId, id]);
   const [open, setOpen] = useState(() => expanded.has(identity));

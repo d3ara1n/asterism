@@ -5,7 +5,7 @@ import {
   creationEntry,
   toolRenderer,
   useI18n,
-  useRendererObject,
+  useRendererResource,
   type CreationInputProps,
   type RendererModule,
   type ToolRenderProps,
@@ -120,7 +120,7 @@ function ReadBody({ result }: ToolRenderProps<z.infer<typeof BrowserRead.schema>
 
 function SeeBody({ result }: ToolRenderProps<z.infer<typeof BrowserSee.schema>>) {
   const i18n = useI18n();
-  const object = useRendererObject();
+  const object = useRendererResource();
   const data = result?.data;
   if (!data) return null;
   return (

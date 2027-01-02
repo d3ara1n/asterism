@@ -1,5 +1,5 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererCalls, useRendererResource } from "@asterism-app/sdk/renderer";
 import { AgentModal } from "@asterism-app/builtin-api/renderer";
 import { Button, cn } from "@asterism-app/sdk/ui";
 import { questionMessages as messages } from "../messages/questions";
@@ -27,7 +27,7 @@ export interface QuestionControls {
  * While it waits, the form sits on a raised sheet inside the tool call, whose ring-tone line marks the block that needs the user.
  */
 export function QuestionPanel({ requestId, questions, island = false }: { requestId: string; questions: Question[]; island?: boolean }) {
-  const { ref } = useRendererObject();
+  const { ref } = useRendererResource();
   const calls = useRendererCalls();
   const i18n = useI18n();
   const entry = useMemo(() => questionDrafts.get(ref.sessionId, ref.id, { id: requestId, questions }), [ref.sessionId, ref.id, requestId]);

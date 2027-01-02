@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { Check, MoreHorizontal, Network, Pencil, Plus, Settings2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { CardHeader, useI18n, useRendererObject, type RendererReceipt } from "@asterism-app/sdk/renderer";
+import { CardHeader, useI18n, useRendererResource, type RendererReceipt } from "@asterism-app/sdk/renderer";
 import { commonMessages, TooltipHint, ActionMenu, ActionMenuContent, ActionMenuGroup, ActionMenuItem, ActionMenuTarget, ActionMenuTrigger, Button, EmptyState, Field, FieldLabel, IconButton, Input, ItemGroup, ListRow, ListRowAction, OptimisticSwitch, Popover, PopoverAnchor, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger, Spinner, StatefulButton, VirtualList, cn } from "@asterism-app/sdk/ui";
 import { ConfigureMeshConnection, CreateMeshChannel, DeleteMeshChannel, RenameMeshChannel, SelectMeshChannel, type MeshCardData } from "./contract";
 import { meshMessages as messages } from "../messages/mesh";
@@ -12,7 +12,7 @@ type Channel = MeshCardData["channels"][number];
 
 /** Each entry gates only its own channel update; later updates from other entries win in processing order. */
 function useChannelAction(onError?: (message: string) => void) {
-  const object = useRendererObject(), i18n = useI18n();
+  const object = useRendererResource(), i18n = useI18n();
   const gate = useRef(false);
   const [pending, setPending] = useState(false), [error, setError] = useState<string | null>(null);
   const fail = (message: string) => { setError(message); onError?.(message); };

@@ -2,7 +2,7 @@ import { TooltipHint, VirtualList, ScrollArea, cn, Button, IconButton, Alert, Al
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { AnimatePresence, useIsPresent } from "motion/react";
 import { CircleSlash, Send, Square } from "lucide-react";
-import { CardHeader, IslandPanel, useCardPresentationActive, useI18n, useRendererCalls, useRendererObject, useRendererResourceNavigation, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
+import { CardHeader, IslandPanel, useCardPresentationActive, useI18n, useRendererCalls, useRendererResource, useRendererResourceNavigation, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
 import { referenceMarkdown, resourceUrl, type ResourceRef } from "@asterism-app/sdk/contracts";
 import { Disclosure } from "../agent/conversation/Disclosure";
 import { SlidePage } from "../shared/slide-page";
@@ -213,7 +213,7 @@ function usePoolTaskFrame(
 }
 
 function TaskDetail({ id, back, focus }: { id: string; back(): void; focus: boolean }) {
-  const object = useRendererObject(), i18n = useI18n();
+  const object = useRendererResource(), i18n = useI18n();
   const presenting = useCardPresentationActive(), present = useIsPresent();
   const { frame, disconnected, reconnect, ready } = usePoolTaskFrame(id, object.ref, object.openChannel, presenting && present);
 
@@ -268,7 +268,7 @@ export function PoolHeader({ data }: { data: { tasks: TaskRow[] } }) {
 }
 
 export function PoolCard({ data }: { data: { tasks: TaskRow[] } }) {
-  const object = useRendererObject(), i18n = useI18n();
+  const object = useRendererResource(), i18n = useI18n();
   const retained = object.retained.get("asterism.builtin/subagent-selection", () => ({ id: null as string | null }));
   const [selected, setSelected] = useState(retained.id);
   /** Focus moves into the details only when the user opens them, not when a retained selection is restored. */

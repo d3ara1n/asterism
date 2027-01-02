@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { ArrowUp, FileText, ScanSearch, Search, Square } from "lucide-react";
-import { useI18n, useRendererObject } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererResource } from "@asterism-app/sdk/renderer";
 import { createPeekClient } from "@asterism-app/builtin-api/renderer";
 import type { PeekResult } from "@asterism-app/builtin-api/contracts";
 import { Alert, AlertDescription, Button, InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea, StatusBadge, StatusIcon, StatusText, MessageScroller, MessageScrollerButton, MessageScrollerItem, MessageScrollerProvider, Markdown, VirtualMessageList, cn } from "@asterism-app/sdk/ui";
@@ -23,7 +23,7 @@ const starterSuggestions = [
 /** Ephemeral conversation investigator: starts focused on the question, then switches to a report stream with follow-ups. */
 export function PeekPanel({ ready }: { ready: boolean }) {
   const i18n = useI18n();
-  const object = useRendererObject();
+  const object = useRendererResource();
   const [conversation] = useState<PeekConversation>(() => createPeekConversation(createPeekClient(object)));
   const { turns, draft, pending } = useSyncExternalStore(conversation.subscribe, conversation.getSnapshot);
   const form = useRef<HTMLFormElement>(null);

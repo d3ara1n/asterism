@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useIsPresent } from "motion/react";
 import type { ChannelContract, ChannelEnd, ResourceRef } from "@asterism-app/sdk/contracts";
-import { useCardPresentationActive, type RendererChannel, type RendererObjectContext } from "@asterism-app/sdk/renderer";
+import { useCardPresentationActive, type RendererChannel, type RendererResourceContext } from "@asterism-app/sdk/renderer";
 import {
   BrowserChannel,
   inactiveBrowserStatus,
@@ -52,7 +52,7 @@ class BrowserLink {
 
   constructor(
     initial: BrowserResourceState,
-    open: RendererObjectContext["openChannel"],
+    open: RendererResourceContext["openChannel"],
     private readonly released: () => void,
   ) {
     this.status = inactiveBrowserStatus(initial, true);
@@ -204,7 +204,7 @@ class BrowserLink {
 const links = new Map<string, BrowserLink>();
 const keyOf = (ref: ResourceRef) => `${ref.sessionId}\n${ref.id}`;
 
-function getLink(object: RendererObjectContext, initial: BrowserResourceState): BrowserLink {
+function getLink(object: RendererResourceContext, initial: BrowserResourceState): BrowserLink {
   const id = keyOf(object.ref);
   let current = links.get(id);
   if (!current) {
@@ -216,7 +216,7 @@ function getLink(object: RendererObjectContext, initial: BrowserResourceState): 
   return current;
 }
 
-function useBrowserLink(object: RendererObjectContext, initial: BrowserResourceState) {
+function useBrowserLink(object: RendererResourceContext, initial: BrowserResourceState) {
   const current = getLink(object, initial);
   useEffect(() => {
     current.acquire();
@@ -225,7 +225,7 @@ function useBrowserLink(object: RendererObjectContext, initial: BrowserResourceS
   return current;
 }
 
-export function useBrowserHeader(object: RendererObjectContext, initial: BrowserResourceState) {
+export function useBrowserHeader(object: RendererResourceContext, initial: BrowserResourceState) {
   const current = useBrowserLink(object, initial);
   const state = useSyncExternalStore(current.subscribe, () => current.status.state);
   const title = useSyncExternalStore(current.subscribe, () => current.status.title);
@@ -233,12 +233,12 @@ export function useBrowserHeader(object: RendererObjectContext, initial: Browser
   return { state, title, url };
 }
 
-export function useBrowserAlive(object: RendererObjectContext, initial: BrowserResourceState) {
+export function useBrowserAlive(object: RendererResourceContext, initial: BrowserResourceState) {
   const current = useBrowserLink(object, initial);
   return useSyncExternalStore(current.subscribe, () => current.status.state === "ready" || current.status.state === "navigating");
 }
 
-export function useBrowserView(object: RendererObjectContext, initial: BrowserResourceState) {
+export function useBrowserView(object: RendererResourceContext, initial: BrowserResourceState) {
   const current = useBrowserLink(object, initial);
   const status = useSyncExternalStore(current.subscribe, () => current.status);
   const cursor = useSyncExternalStore(current.subscribe, () => current.cursor);
@@ -251,12 +251,17 @@ export function useBrowserView(object: RendererObjectContext, initial: BrowserRe
 /** Each active panel owns its subscription, independently of the page's image stream.
  * Fold every change in order, publishing at most one immutable list per paint. */
 export function useBrowserLog<T extends ConsoleEntry | NetworkEntry>(
-  { openChannel }: RendererObjectContext, contract: ChannelContract<never, BrowserLogFrame<T>>,
+  { openChannel }: RendererResourceContext, contract: ChannelContract<never, BrowserLogFrame<T>>,
 ) {
   const presenting = useCardPresentationActive();
   const present = useIsPresent();
   const [entries, setEntries] = useState<readonly T[]>([]);
   const [error, setError] = useState<ChannelEnd | null>(null);
+  // A suspended panel resumes from a fresh snapshot. Keep the last rows only during a visible exit.
+  if (!presenting) {
+    if (entries.length) setEntries([]);
+    if (error) setError(null);
+  }
   useEffect(() => {
     if (!presenting || !present) return;
     const channel = openChannel(contract);

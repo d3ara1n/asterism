@@ -2,7 +2,7 @@ import { TooltipHint, ToolHeader, ToolScrollArea, StreamingPreview, characterCou
 import type { ReactNode } from "react";
 import { z } from "zod";
 import { FileSearch, ListTree, Plug, Search, Zap } from "lucide-react";
-import { toolRenderer, useI18n, useRendererObject, type ToolRenderProps } from "@asterism-app/sdk/renderer";
+import { toolRenderer, useI18n, useRendererResource, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import type { Json, UiText } from "@asterism-app/sdk/contracts";
 import { McpList, McpSearch, McpInspect, McpConnect, McpCall, type McpCallData } from "./contract";
 import { connectionPhases } from "@asterism-app/sdk/contracts";
@@ -179,7 +179,7 @@ const codeBlock = cn("type-code", styles.codeBlock);
 
 /** Arguments come from the call itself; results show text and files in part order, appending structured output only when the text contains no equivalent JSON. */
 function CallBody({ args, phase, result }: ToolRenderProps<McpCallData>) {
-  const i18n = useI18n(), object = useRendererObject();
+  const i18n = useI18n(), object = useRendererResource();
   const callArguments = inputField(args, "arguments");
   if (phase === "input") return callArguments !== undefined ? <StreamingPreview>
     <pre className={codeBlock}>{toolTextTail(JSON.stringify(callArguments, null, 2))}</pre>

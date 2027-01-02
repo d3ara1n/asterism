@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import type { VirtualizerHandle } from "virtua";
 import { Check, ListFilter, ListTodo, ListX, Plus, Undo2, UserRoundCheck } from "lucide-react";
-import { CardHeader, useI18n, useRendererObject } from "@asterism-app/sdk/renderer";
+import { CardHeader, useI18n, useRendererResource } from "@asterism-app/sdk/renderer";
 import { toast } from "sonner";
 import { todoMessages as messages } from "../messages/todo";
 import { SlidePage } from "../shared/slide-page";
@@ -22,7 +22,7 @@ import sharedStyles from "../shared/shared.module.css";
 /** The row's next step in the lifecycle, revealed on hover or focus; the detail page offers every transition. */
 function QuickAction({ todo }: { todo: TodoSummary }) {
   const i18n = useI18n();
-  const { run, pending } = useTodoMutation(error => { toast.error(i18n.text(error)); });
+  const { run, pending } = useTodoMutation(useRendererResource().invoke, { onError: error => { toast.error(i18n.text(error)); } });
   const showPending = useDelayedBusy(pending);
   const [label, Icon, input] = todo.status === "pending" ? [messages.claim, UserRoundCheck, { action: "claim", id: todo.id } as const]
     : todo.status === "in_progress" ? [messages.complete, Check, { action: "complete", id: todo.id } as const]
@@ -92,7 +92,7 @@ export function TodoListHeader({ data }: { data: TodoListCardData }) {
 }
 
 export function TodoListCard({ data }: { data: TodoListCardData }) {
-  const object = useRendererObject(), i18n = useI18n();
+  const object = useRendererResource(), i18n = useI18n();
   const retained = object.retained.get("asterism.builtin/todo-view", () => ({ id: null as string | null, filter: "open" as TodoFilterKey }));
   const [selected, setSelected] = useState(retained.id), [filter, setFilter] = useState(retained.filter);
   // Only automatic refresh follows presentation. Keep list availability, filter actions and pagination live.
@@ -109,7 +109,7 @@ export function TodoListCard({ data }: { data: TodoListCardData }) {
   return <div className={cn("nodrag nopan", styles.cardRoot)}>
     <AnimatePresence initial={false} mode="popLayout" custom={direction.current}>
       <SlidePage key={selected ? `task:${selected}` : "list"} direction={direction.current}>
-        {selected ? <TaskDetail id={selected} latest={latest} focus={opened} back={() => select(null)} />
+        {selected ? <TaskDetail id={selected} latest={latest} focus={opened} resource={object.ref} invoke={object.invoke} back={() => select(null)} />
           : <ListPage list={data.list} latest={latest} filter={filter} onOpen={select}
             onFilter={value => { retained.filter = value; setFilter(value); }} />}
       </SlidePage>

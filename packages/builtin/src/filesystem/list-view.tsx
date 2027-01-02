@@ -1,5 +1,5 @@
 import { TooltipHint, ToolHeader, ToolScrollArea, useToolResourceSubject, Button, cn } from "@asterism-app/sdk/ui";
-import { useI18n, useRendererObject, useRendererResourceNavigation, useRendererViewState, type ToolRenderProps } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererResource, useRendererResourceNavigation, useRendererViewState, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import type { z } from "zod";
 import { File, FileQuestion, Folder } from "lucide-react";
 import { filesystemMessages } from "../messages/filesystem";
@@ -26,7 +26,7 @@ const entryIcons = { directory: Folder, file: File, other: FileQuestion } as con
 
 /** Files open in the listing resource's own file surface; directories and special entries are labels only. */
 function EntryRow({ entry, path, resource }: { entry: Entry; path: string; resource: ListProps["invocation"]["resource"] }) {
-  const object = useRendererObject();
+  const object = useRendererResource();
   const navigation = useRendererResourceNavigation();
   const Icon = entryIcons[entry.type];
   const content = <>

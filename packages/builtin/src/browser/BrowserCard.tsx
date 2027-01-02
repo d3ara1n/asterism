@@ -39,7 +39,8 @@ import {
   useI18n,
   useRendererApplication,
   useRendererCalls,
-  useRendererObject,
+  useRendererCard,
+  useRendererResource,
   useRendererSettings,
   type CardStatusTone,
 } from "@asterism-app/sdk/renderer";
@@ -89,7 +90,7 @@ import {
   type Viewport,
   type ViewportPresetId,
 } from "./contract.ts";
-import { useBrowserAlive, useBrowserHeader, useBrowserLog, useBrowserView, type BrowserFrame } from "./browser-link.ts";
+import { useBrowserAlive, useBrowserHeader, useBrowserLog, useBrowserView, type BrowserFrame, type ViewerRegistration } from "./browser-link.ts";
 import { consoleError, networkError } from "./log.ts";
 import { computeCanvasFit, mapClientToLogical, resolveViewportSelectionKey } from "./viewport-layout.ts";
 import styles from "./browser.module.css";
@@ -143,7 +144,7 @@ function editCommandsForKey(event: KeyboardEvent): readonly string[] | undefined
 }
 
 export function BrowserHeader({ data }: { data: BrowserResourceState }) {
-  const object = useRendererObject();
+  const object = useRendererResource();
   const calls = useRendererCalls();
   const settings = useRendererSettings();
   const i18n = useI18n();
@@ -208,7 +209,8 @@ export function BrowserHeader({ data }: { data: BrowserResourceState }) {
 export function BrowserCard({ data }: { data: BrowserResourceState }) {
   const app = useRendererApplication();
   const presenting = useCardPresentationActive();
-  const object = useRendererObject();
+  const { activePanel } = useRendererCard();
+  const object = useRendererResource();
   const calls = useRendererCalls();
   const i18n = useI18n();
   const { link, status, cursor, ime, surfaceId, end } = useBrowserView(object, data);
@@ -258,6 +260,12 @@ export function BrowserCard({ data }: { data: BrowserResourceState }) {
     [status.viewportMode, stageSize, status.viewport],
   );
 
+  // A narrow panel hides the stage without resizing it or changing its intersection.
+  // Recheck the same viewer so a side-by-side panel never interrupts the stream.
+  const recheckStage = useRef<(() => void) | null>(null);
+  const [viewerActive, setViewerActive] = useState(false);
+  useEffect(() => { recheckStage.current?.(); }, [activePanel]);
+
   // Track unscaled layout dimensions (immune to React Flow zoom) and gate streaming on visibility.
   useEffect(() => {
     const stage = stageRef.current;
@@ -265,29 +273,26 @@ export function BrowserCard({ data }: { data: BrowserResourceState }) {
     const viewerId = Symbol("browser-viewer");
     let disposed = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    let sentOnce = false;
-    let lastW = 0;
-    let lastH = 0;
-    let lastDpr = 0;
-    let lastActive = false;
+    let last: Omit<ViewerRegistration, "updatedAt"> | null = null;
     let docVisible = typeof document === "undefined" || document.visibilityState === "visible";
     // The host can prewarm the card outside the visible area. Only the actual stage requests frames.
     let inView = typeof IntersectionObserver === "undefined";
+    const updateViewer = (active: boolean, width = 0, height = 0, dpr = 1) => {
+      last = { width, height, dpr, active, liveSurface: hasLiveSurface };
+      setViewerActive(active);
+      link.updateViewer(viewerId, last);
+    };
 
     const pushSize = (immediate: boolean) => {
       if (disposed) return;
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
       const rawW = stage.clientWidth;
       const rawH = stage.clientHeight;
       if (rawW <= 0 || rawH <= 0) {
-        if (lastActive || !sentOnce) {
-          if (timer) {
-            clearTimeout(timer);
-            timer = null;
-          }
-          lastActive = false;
-          sentOnce = true;
-          link.updateViewer(viewerId, { width: 0, height: 0, dpr: 1, active: false, liveSurface: hasLiveSurface });
-        }
+        if (!last || last.active) updateViewer(false);
         return;
       }
       const w = Math.max(200, Math.round(rawW));
@@ -296,27 +301,12 @@ export function BrowserCard({ data }: { data: BrowserResourceState }) {
       stageSizeRef.current = { width: w, height: h, dpr };
       setStageSize(prev => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
 
-      const nextActive = docVisible && inView;
-      if (nextActive === lastActive && w === lastW && h === lastH && dpr === lastDpr && sentOnce) return;
-      const emit = () => {
-        if (disposed) return;
-        const active = docVisible && inView && stage.clientWidth > 0 && stage.clientHeight > 0;
-        lastW = w;
-        lastH = h;
-        lastDpr = dpr;
-        lastActive = active;
-        sentOnce = true;
-        link.updateViewer(viewerId, { width: w, height: h, dpr, active, liveSurface: hasLiveSurface });
-      };
-
-      if (timer) {
-        clearTimeout(timer);
-        timer = null;
-      }
-      if (immediate || !sentOnce || nextActive !== lastActive) {
-        emit();
+      const active = docVisible && inView && getComputedStyle(stage).visibility === "visible";
+      if (last?.active === active && w === last.width && h === last.height && dpr === last.dpr) return;
+      if (immediate || last?.active !== active) {
+        updateViewer(active, w, h, dpr);
       } else {
-        timer = setTimeout(emit, 60);
+        timer = setTimeout(() => pushSize(true), 60);
       }
     };
 
@@ -341,15 +331,17 @@ export function BrowserCard({ data }: { data: BrowserResourceState }) {
       intersectionObserver.observe(stage);
     }
 
-    const observer = new ResizeObserver(() => pushSize(false));
+    recheckStage.current = () => pushSize(false);
+    const observer = new ResizeObserver(recheckStage.current);
     observer.observe(stage);
     return () => {
       disposed = true;
+      recheckStage.current = null;
       if (timer) clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       intersectionObserver?.disconnect();
       observer.disconnect();
-      link.updateViewer(viewerId, { width: 0, height: 0, dpr: 1, active: false, liveSurface: hasLiveSurface });
+      updateViewer(false);
     };
   }, [link, hasLiveSurface, presenting]);
 
@@ -377,7 +369,7 @@ export function BrowserCard({ data }: { data: BrowserResourceState }) {
 
   // Zero-copy GPU LiveSurface VideoFrame subscription on desktop hosts.
   useEffect(() => {
-    if (!presenting || !surfaceId || !hasLiveSurface || !app.liveSurface) return;
+    if (!viewerActive || !surfaceId || !hasLiveSurface || !app.liveSurface) return;
     const unsubscribe = app.liveSurface.subscribe(surfaceId, ({ frame, width, height }) => {
       try {
         drawSurfaceImage(frame, width, height);
@@ -387,11 +379,11 @@ export function BrowserCard({ data }: { data: BrowserResourceState }) {
     });
     link.send({ type: "refresh" });
     return unsubscribe;
-  }, [app.liveSurface, hasLiveSurface, link, surfaceId, presenting]);
+  }, [app.liveSurface, hasLiveSurface, link, surfaceId, viewerActive]);
 
   // Encoded JPEG frame decoder for Web Access viewers without LiveSurface.
   useEffect(() => {
-    if (!presenting || hasLiveSurface) return;
+    if (!viewerActive || hasLiveSurface) return;
     let disposed = false;
     let decoding = false;
     let latestPending: BrowserFrame | null = null;
@@ -449,7 +441,7 @@ export function BrowserCard({ data }: { data: BrowserResourceState }) {
       disposed = true;
       detach();
     };
-  }, [hasLiveSurface, link, presenting]);
+  }, [hasLiveSurface, link, viewerActive]);
 
   // Non-passive wheel listener with rAF coalescing and deltaMode normalization.
   useEffect(() => {
@@ -968,7 +960,7 @@ export function BrowserCard({ data }: { data: BrowserResourceState }) {
 type ConsoleFilter = "all" | "errors" | "warnings";
 
 export function BrowserConsolePanel({ data }: { data: BrowserResourceState }) {
-  const object = useRendererObject();
+  const object = useRendererResource();
   const calls = useRendererCalls();
   const i18n = useI18n();
   const isAlive = useBrowserAlive(object, data);
@@ -1121,7 +1113,7 @@ const ConsoleRow = memo(function ConsoleRow({ entry }: { entry: ConsoleEntry }) 
 type NetworkFilter = "all" | "fetch" | "errors";
 
 export function BrowserNetworkPanel() {
-  const object = useRendererObject();
+  const object = useRendererResource();
   const calls = useRendererCalls();
   const i18n = useI18n();
   const { entries: networkEntries, error } = useBrowserLog(object, BrowserNetwork);

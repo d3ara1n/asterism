@@ -3,7 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
-import { CardHeader, useCardPresentationActive, useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
+import { CardHeader, useCardPresentationActive, useI18n, useRendererCalls, useRendererResource } from "@asterism-app/sdk/renderer";
 import { Button, IconButton, ConfirmDialog, type StatusTone, cn } from "@asterism-app/sdk/ui";
 import { toast } from "sonner";
 import { Play, Power, RotateCcw } from "lucide-react";
@@ -58,7 +58,7 @@ const tones: Record<TerminalState, StatusTone> = { inactive: "neutral", starting
 
 /** Card header: instance status, working directory, and close action. Closing ends the shell while retaining the resource object for reopening. */
 export function TerminalHeader({ data }: { data: TerminalConfig }) {
-  const object = useRendererObject(), calls = useRendererCalls(), i18n = useI18n();
+  const object = useRendererResource(), calls = useRendererCalls(), i18n = useI18n();
   const { status } = useTerminalStatus(object);
   const [confirming, setConfirming] = useState(false), [closing, setClosing] = useState(false);
   const close = async () => {
@@ -87,7 +87,7 @@ export function TerminalHeader({ data }: { data: TerminalConfig }) {
 
 /** Card body: terminal screen and open/reopen entry point; configuration and status appear in the header. */
 export function TerminalCard() {
-  const object = useRendererObject(), calls = useRendererCalls(), i18n = useI18n();
+  const object = useRendererResource(), calls = useRendererCalls(), i18n = useI18n();
   const { status, end: statusEnd } = useTerminalStatus(object);
   const { openChannel } = object;
   const [screenEnd, setScreenEnd] = useState<ChannelEnd | null>(null);

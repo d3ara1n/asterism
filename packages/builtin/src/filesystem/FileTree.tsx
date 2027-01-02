@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
-import { setReferenceDrag, useCardPresentationActive, useI18n, useRendererCalls, useRendererResourceNavigation, useRendererObject, useRendererIsland } from "@asterism-app/sdk/renderer";
+import { setReferenceDrag, useCardPresentationActive, useI18n, useRendererCalls, useRendererResourceNavigation, useRendererResource, useRendererIsland } from "@asterism-app/sdk/renderer";
 import { FileTree } from "@pierre/trees/react";
 import { CircleCheck, FilePlus2, FolderMinus, FolderPlus, GitBranch, GitCompare, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
@@ -108,7 +108,7 @@ export function FileTreeBody({ store, state, rowMenu = false, directoryPath }: {
   const i18n = useI18n();
   const calls = useRendererCalls();
   const navigation = useRendererResourceNavigation();
-  const object = useRendererObject();
+  const object = useRendererResource();
   const island = useRendererIsland();
 
   const [gitActionBusy, setGitActionBusy] = useState(false);

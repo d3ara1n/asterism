@@ -1,5 +1,5 @@
 import { AgentView, ReadAgentAttachment } from "./data.ts";
-import { IslandPanel, creationEntry, cardRenderer, useRendererObject, type RendererModule } from "@asterism-app/sdk/renderer";
+import { IslandPanel, creationEntry, cardRenderer, useRendererResource, type RendererModule } from "@asterism-app/sdk/renderer";
 import { Bot, File } from "lucide-react";
 import type { z } from "zod";
 
@@ -77,7 +77,7 @@ export default {
 } satisfies RendererModule;
 
 function AgentBody({ data }: { data: z.infer<typeof AgentView.schema> }) {
-  const object = useRendererObject();
+  const object = useRendererResource();
   const interaction = useAgentConversation(object, data.selection !== null, data.executionState, data.drafts, data.prediction);
   return <SkillReferences><AgentConversationProvider value={interaction}>
     <AgentUI selection={data.selection}><Conversation feedback={data.feedback}

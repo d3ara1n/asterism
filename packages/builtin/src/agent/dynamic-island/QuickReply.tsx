@@ -1,6 +1,6 @@
 import { SubmitAgentInput } from "@asterism-app/builtin-api/contracts";
 import type { UiText } from "@asterism-app/sdk/contracts";
-import { useI18n, useRendererConfig, useRendererObject, type RendererObjectContext } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererConfig, useRendererResource, type RendererResourceContext } from "@asterism-app/sdk/renderer";
 import { failureDisplay, IslandComposer } from "@asterism-app/sdk/ui";
 import { useSyncExternalStore } from "react";
 import { commonMessages } from "../../messages/common";
@@ -12,7 +12,7 @@ import { composerTextLimit } from "../conversation/draft";
 import { islandMessages as messages } from "./messages";
 import styles from "./island.module.css";
 
-function createQuickReply(input: RendererObjectContext["input"]) {
+function createQuickReply(input: RendererResourceContext["input"]) {
   return {
     editor: new ConversationInput(() => input(SubmitAgentInput)),
     error: null as UiText | null,
@@ -24,7 +24,7 @@ const closeQuickReply = (reply: ReturnType<typeof createQuickReply>) => reply.ed
 /** Keep feedback with the editor while a tool owns the action area. Draft edits and lock changes publish both. */
 export function QuickReply({ running, drafts }: { running: boolean; drafts: readonly AgentDraft[] }) {
   const i18n = useI18n();
-  const object = useRendererObject();
+  const object = useRendererResource();
   const { runningSendMode } = useRendererConfig(BuiltinSettings);
   const reply = object.retained.get("asterism.builtin/agent.island-reply", () => createQuickReply(object.input), closeQuickReply);
   const { draft, submission } = reply.editor;
