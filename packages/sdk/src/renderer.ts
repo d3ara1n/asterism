@@ -127,7 +127,8 @@ export interface DynamicIslandStatus {
 }
 export type DynamicIslandProps<T extends Json> = DynamicIslandStatus & { data: T };
 export interface DynamicIslandEntry {
-  resolve(presentation: Presentation, context: RendererObjectContext, status: DynamicIslandStatus):
+  /** Mounted views read the host's resource and session bindings independently of projection and status changes. */
+  resolve(presentation: Presentation, status: DynamicIslandStatus):
     { compact?: ReactNode; expanded?: ReactNode } | null;
 }
 
@@ -136,7 +137,7 @@ export function dynamicIslandEntry<T extends Json>(contract: DataContract<T>, vi
   Compact?: ComponentType<DynamicIslandProps<T>>;
   Expanded?: ComponentType<DynamicIslandProps<T>>;
 }): DynamicIslandEntry {
-  return { resolve(presentation, _context, status) {
+  return { resolve(presentation, status) {
     if (presentation.contract.id !== contract.id) return null;
     const parsed = contract.schema.safeParse(presentation.data);
     if (!parsed.success) return null;

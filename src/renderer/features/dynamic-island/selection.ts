@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { SessionPreviewObject } from "@asterism-app/runtime/shared/session";
 import type { ApplicationController } from "../../app/controller";
 import { host } from "../../host";
@@ -56,6 +56,8 @@ export function useIslandSelection(controller: ApplicationController) {
   if (state !== selection) select(state);
   const viewed = state.viewing?.resource;
   useEffect(() => { host.dynamicIsland?.view(viewed ?? null); }, [viewed]);
+  const target = item?.available ? item.resource : null;
+  const openMain = useCallback(() => { if (target) host.dynamicIsland?.open(target); }, [target]);
 
   const count = items.length;
   return {
@@ -72,6 +74,6 @@ export function useIslandSelection(controller: ApplicationController) {
     async pin() {
       if (item) await host.dynamicIsland?.pin({ resource: item.resource, title: item.title }, !item.pinned);
     },
-    openMain() { if (item?.available) host.dynamicIsland?.open(item.resource); },
+    openMain,
   };
 }

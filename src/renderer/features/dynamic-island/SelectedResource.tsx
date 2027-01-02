@@ -1,8 +1,7 @@
 import { MarkdownStandaloneContext } from "@asterism-app/ui/markdown";
-import type { ReactNode } from "react";
-import type { ResourceRef } from "@asterism-app/sdk/contracts";
-import { RendererObjectProvider, useRendererObject, type DynamicIslandEntry, type DynamicIslandStatus } from "@asterism-app/sdk/renderer";
-import type { WorkbenchObject } from "@asterism-app/runtime/shared/workbench";
+import { useMemo, type ReactNode } from "react";
+import type { Presentation, ResourceRef } from "@asterism-app/sdk/contracts";
+import { RendererObjectProvider, type DynamicIslandEntry, type DynamicIslandStatus } from "@asterism-app/sdk/renderer";
 import { RendererCatalogProvider, SessionObjectServices, useObjectSession, useSessionObjectContext } from "../../modules/object-context";
 import { SlotBoundary } from "../../modules/SlotBoundary";
 import { useModuleViews } from "../../modules/views";
@@ -20,7 +19,7 @@ export function SelectedResource(props: Props) {
   return <SelectedSession {...props} entry={entry} />;
 }
 
-function SelectedSession({ resource, expanded, fallback, entry, working, notice, openMain }: Props & { entry: DynamicIslandEntry }) {
+function SelectedSession({ resource, expanded, fallback, entry, ...status }: Props & { entry: DynamicIslandEntry }) {
   const i18n = useI18n();
   const controller = sessionController(resource.sessionId);
   const { state, snapshot } = useSession(controller);
@@ -37,7 +36,7 @@ function SelectedSession({ resource, expanded, fallback, entry, working, notice,
       <SlotBoundary key={JSON.stringify([resource.sessionId, resource.id, expanded])}>
         <PluginCallScope>
           <RendererObjectProvider value={binding}>
-            <EntryView entry={entry} object={object} status={{ working, notice, openMain }} expanded={expanded} fallback={fallback} />
+            <EntryView entry={entry} presentation={object.presentation} {...status} expanded={expanded} fallback={fallback} />
           </RendererObjectProvider>
         </PluginCallScope>
       </SlotBoundary>
@@ -45,11 +44,11 @@ function SelectedSession({ resource, expanded, fallback, entry, working, notice,
   </RendererCatalogProvider>;
 }
 
-function EntryView({ entry, object, status, expanded, fallback }: {
-  entry: DynamicIslandEntry; object: WorkbenchObject;
-  status: DynamicIslandStatus; expanded: boolean; fallback: ReactNode;
+function EntryView({ entry, presentation, working, notice, openMain, expanded, fallback }: DynamicIslandStatus & {
+  entry: DynamicIslandEntry; presentation: Presentation; expanded: boolean; fallback: ReactNode;
 }) {
-  const views = entry.resolve(object.presentation, useRendererObject(), status);
+  const views = useMemo(() => entry.resolve(presentation, { working, notice, openMain }),
+    [entry, presentation, working, notice, openMain]);
   return <MarkdownStandaloneContext value>
     {(expanded ? views?.expanded : views?.compact) ?? fallback}
   </MarkdownStandaloneContext>;
