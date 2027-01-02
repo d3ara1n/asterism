@@ -788,8 +788,14 @@ export class SessionService {
         return { kind: "records", nodes: command.ids.map(id => nodes.get(id)!) };
       }
       case "open":
-      case "watch": {
+      case "watch":
+      case "unwatch": {
+        // Resume all watch changes in command order, even when there is no cleanup to await.
         await this.deactivations.get(command.sessionId);
+        if (command.type === "unwatch") {
+          this.unwatch(command.sessionId, watchOwner);
+          return { kind: "accepted", sessionId: command.sessionId };
+        }
         if (this.closed || !watchOwner.active) throw new SessionError("unavailable", "The watch connection is closed.");
         if (command.type === "open") this.openSession(command.sessionId, watchOwner);
         const data = this.current(command.sessionId);
@@ -798,9 +804,6 @@ export class SessionService {
         this.changed({ kind: "session.snapshot", sessionId: command.sessionId, data });
         return { kind: "accepted", sessionId: command.sessionId };
       }
-      case "unwatch":
-        this.unwatch(command.sessionId, watchOwner);
-        return { kind: "accepted", sessionId: command.sessionId };
       case "select":
         if (!this.settled(command.sessionId)) throw new SessionError("conflict", "Wait for all captured resources to settle before moving through history.");
         this.commit(command.sessionId, () => this.tree.select(command.sessionId, command.nodeId), { workbench: true });

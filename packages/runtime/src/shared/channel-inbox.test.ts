@@ -29,6 +29,38 @@ describe("Channel inbox", () => {
     expect(second).toEqual(["C", "D"]);
   });
 
+  it("starts replacement subscriptions on the next frame, including reentrant frames", () => {
+    const inbox = new ChannelInbox();
+    const first: unknown[] = [], second: unknown[] = [];
+    const other = (data: unknown) => second.push(data);
+    const listener = (data: unknown) => {
+      first.push(data);
+      if (first.length !== 1) return;
+      removeFirst();
+      inbox.onMessage(listener);
+      removeSecond();
+      inbox.onMessage(other);
+      inbox.receive("B");
+    };
+    const removeFirst = inbox.onMessage(listener);
+    const removeSecond = inbox.onMessage(other);
+    inbox.receive("A");
+    expect(first).toEqual(["A", "B"]);
+    expect(second).toEqual(["B"]);
+  });
+
+  it("stops a live frame at close even after a listener joins during delivery", () => {
+    const inbox = new ChannelInbox();
+    const seen: unknown[] = [];
+    inbox.onMessage(() => {
+      inbox.onMessage(data => seen.push(data));
+      inbox.close();
+    });
+    inbox.onMessage(data => seen.push(data));
+    inbox.receive(1);
+    expect(seen).toEqual([]);
+  });
+
   it("reports synchronous errors without interrupting registration, replay or other listeners", () => {
     const inbox = new ChannelInbox();
     const seen: unknown[] = [];

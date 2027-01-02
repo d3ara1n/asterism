@@ -429,6 +429,21 @@ it.each(["unwatch", "close"] as const)(
   },
 );
 
+it("releases the owner when unwatch arrives before an earlier open has resumed", async () => {
+  const root = mkdtempSync(join(tmpdir(), "watch-session-"));
+  roots.push(root);
+  const service = new ApplicationService(root);
+  services.push(service);
+  const { sessions } = service;
+  const sessionId = sessions.tree.create("Watched");
+  const owner = { active: true };
+  await Promise.all([
+    sessions.execute({ type: "open", sessionId }, owner),
+    sessions.execute({ type: "unwatch", sessionId }, owner),
+  ]);
+  expect(sessions.isWatching(sessionId, owner)).toBe(false);
+});
+
 it("does not install a pending watch after its concrete connection disconnects", async () => {
   const root = mkdtempSync(join(tmpdir(), "watch-session-"));
   roots.push(root);

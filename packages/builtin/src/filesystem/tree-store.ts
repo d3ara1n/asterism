@@ -1,8 +1,8 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useIsPresent } from "motion/react";
 import { FileTree, type FileTreeDirectoryHandle, type FileTreeLabelsOption, type FileTreeRenameEvent } from "@pierre/trees";
-import { useCardPresentationActive, useRendererCalls, useRendererObject, type RendererObjectContext } from "@asterism-app/sdk/renderer";
-import type { ResourceRef, UiText } from "@asterism-app/sdk/contracts";
+import { useCardPresentationActive, useRendererCalls, useRendererResource, type RendererResourceContext } from "@asterism-app/sdk/renderer";
+import type { UiText } from "@asterism-app/sdk/contracts";
 import { failureDisplay } from "@asterism-app/sdk/ui";
 import type { DirectoryWatchEvent, GitSummary } from "./contract.ts";
 import { sameChanges } from "./changes-model.ts";
@@ -86,7 +86,7 @@ export class TreeStore {
   private users = 0;
   private presentations = 0;
   private disposed = false;
-  private renaming = false;
+  private renaming: string | undefined;
   private renameErrorHandler: ((error: UiText) => void) | undefined;
   private watch: TreeWatch | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -111,7 +111,8 @@ export class TreeStore {
   private expanded = new Set<string>();
   /** Directories whose ancestors are all expanded in the model, as of the last observation. */
   private rendered = new Set<string>();
-  private pending = new Set<string>();
+  /** In-flight listings belong to the paths actually read, not to the movable tree cache. */
+  private readonly pending = new Map<string, AbortController>();
   private failed = new Set<string>();
   private visible: string[] = [];
   private applying = false;
@@ -149,10 +150,19 @@ export class TreeStore {
   private remapCachedPaths(from: string, to: string) {
     const move = (path: string) => remapTreePath(path, from, to);
     const remap = (paths: Set<string>) => new Set([...paths].map(move));
+    const parent = parentOf(from);
+    // A parent read could undo the optimistic move. Requeue interrupted refreshes;
+    // first reads resume from the model's expansion intent once the rename settles.
+    this.queuedListings?.add(parent);
+    for (const [path, controller] of this.pending) {
+      if (path !== parent && move(path) === path) continue;
+      controller.abort();
+      this.pending.delete(path);
+      if (this.children.has(path) || this.failed.has(path)) this.queuedListings?.add(path);
+    }
     this.children = renameTreeChildren(this.children, from, to);
     this.expanded = remap(this.expanded);
     this.rendered = remap(this.rendered);
-    this.pending = remap(this.pending);
     this.failed = remap(this.failed);
     this.visible = this.visible.map(move);
     if (this.invalidated) this.invalidated = remap(this.invalidated);
@@ -166,33 +176,27 @@ export class TreeStore {
     const to = isFolder ? `${destinationPath}/` : destinationPath;
     const slash = destinationPath.lastIndexOf("/");
     const nextName = slash < 0 ? destinationPath : destinationPath.slice(slash + 1);
-    const parent = parentOf(from);
-    // A listing already being read under the old name cannot refresh the renamed subtree.
-    const reconcile = new Set([parent]);
-    if (isFolder && this.state.refreshing) {
-      for (const path of this.children.keys()) {
-        if (path.startsWith(from)) reconcile.add(remapTreePath(path, from, to));
-      }
-    }
     // FileTreeController calls onRename right before its own optimistic model.move(from, to); mirror the move in cached state now.
     this.remapCachedPaths(from, to);
-    this.renaming = true;
+    this.renaming = to;
     const { signal } = this.controller;
     try {
       await source.rename(sourcePath, nextName, signal);
       if (signal.aborted) return;
       this.watch?.refresh();
-      void this.refreshFiles(reconcile);
     } catch (error) {
       if (signal.aborted) return;
       this.applying = true;
-      try { this.model.move(to, from); } catch { /* refreshFiles below reconciles authoritative disk listings */ }
+      try { this.model.move(to, from); } catch { /* The queued parent listing reconciles the tree. */ }
       finally { this.applying = false; }
       this.remapCachedPaths(to, from);
-      void this.refreshFiles(new Set([parent]));
       this.renameErrorHandler?.(failureDisplay(error, messages.renameFailed));
     } finally {
-      this.renaming = false;
+      if (!signal.aborted) {
+        this.renaming = undefined;
+        void this.flushListings();
+        this.observe();
+      }
     }
   }
 
@@ -347,7 +351,7 @@ export class TreeStore {
     if (!this.presentations || this.state.mode !== "files") return;
     if (this.searchDue) this.scheduleSearch(this.state.query, false);
     // A running read can finish after the card goes dormant. Keep automatic work out of the explicit queue.
-    if (this.state.refreshing || this.timer !== undefined || this.invalidated?.size === 0) return;
+    if (this.renaming || this.state.refreshing || this.timer !== undefined || this.invalidated?.size === 0) return;
     const paths = this.invalidated;
     this.invalidated = new Set();
     void this.refreshFiles(paths ?? undefined);
@@ -427,6 +431,8 @@ export class TreeStore {
     this.searchDue = this.canSearch && !!this.state.query.trim();
     this.queuedListings = new Set();
     this.children.clear();
+    this.renaming = undefined;
+    for (const controller of this.pending.values()) controller.abort();
     this.pending.clear();
     this.failed.clear();
     this.rendered.clear();
@@ -460,28 +466,46 @@ export class TreeStore {
     return this.refreshFiles();
   }
 
-  private async refreshFiles(parents?: ReadonlySet<string>) {
-    const source = this.source;
-    if (!this.controller || !source) return;
-    if (!parents) this.invalidated = new Set();
-    if (this.state.refreshing) {
-      if (!parents) this.queuedListings = null;
-      else if (this.queuedListings) for (const path of parents) this.queuedListings.add(path);
-      return;
+  private beginRead(path: string) {
+    // An explicit refresh can supersede a first expansion read.
+    this.pending.get(path)?.abort();
+    const controller = new AbortController();
+    this.pending.set(path, controller);
+    return controller.signal;
+  }
+
+  private refreshFiles(parents?: ReadonlySet<string>) {
+    if (!this.controller) return Promise.resolve();
+    if (!parents) {
+      this.invalidated = new Set();
+      this.queuedListings = null;
+    } else {
+      for (const path of parents) this.queuedListings?.add(path);
     }
+    return this.flushListings();
+  }
+
+  private async flushListings() {
+    const source = this.source;
+    if (!this.controller || !source || this.renaming || this.state.refreshing) return;
+    const parents = this.queuedListings;
+    this.queuedListings = new Set();
     const paths = parents ? [...parents].filter(path => this.tracks(path))
-      : [...new Set(["", ...this.children.keys(), ...this.pending, ...this.failed])];
-    if (!paths.length) return;
+      : [...new Set(["", ...this.children.keys(), ...this.pending.keys(), ...this.failed])];
+    if (!paths.length) return this.syncFiles();
     paths.sort((a, b) => depth(a) - depth(b));
     this.setState({ refreshing: true });
     const { signal } = this.controller;
-    const results = await Promise.allSettled(paths.map(path => source.children(path || ".", signal)));
+    const reads = paths.map(path => ({ path, signal: this.beginRead(path) }));
+    const results = await Promise.allSettled(reads.map(read => source.children(read.path || ".", read.signal)));
     if (signal.aborted) return;
     const next = new Map(this.children);
     const failed = new Set(this.failed);
     let { error, failure } = this.state;
     if (!parents) failure = null;
-    paths.forEach((path, index) => {
+    reads.forEach(({ path, signal }, index) => {
+      if (signal.aborted) return;
+      this.pending.delete(path);
       if (!listedIn(next, path)) return;
       const result = results[index]!;
       if (result.status === "fulfilled") {
@@ -501,11 +525,7 @@ export class TreeStore {
     this.failed = failed;
     this.setState({ refreshing: false, error, failure: failed.size ? failure : null });
     this.sync();
-    const queued = this.queuedListings;
-    this.queuedListings = new Set();
-    if (queued === null) void this.refreshFiles();
-    else if (queued.size) void this.refreshFiles(queued);
-    else this.syncFiles();
+    void this.flushListings();
   }
 
   private updateChangeFilter() {
@@ -561,7 +581,6 @@ export class TreeStore {
    */
   private observe() {
     if (this.applying || !this.controller) return;
-    const prevHasExpanded = this.expanded.size > 0;
     this.applying = true;
     try {
       for (const path of this.visible) {
@@ -581,11 +600,14 @@ export class TreeStore {
         }
       }
     } finally { this.applying = false; }
-    if ((this.expanded.size > 0) !== prevHasExpanded) {
-      this.setState({ hasExpanded: this.expanded.size > 0 });
+    const hasExpanded = this.expanded.size > 0;
+    const failure = this.failed.size ? this.state.failure : null;
+    if (hasExpanded !== this.state.hasExpanded || failure !== this.state.failure) {
+      this.setState({ hasExpanded, failure });
     }
     if (this.presentations && this.state.mode === "files") {
       for (const path of this.rendered) {
+        if (this.renaming?.endsWith("/") && path.startsWith(this.renaming)) continue;
         if (this.expanded.has(path) && !this.children.has(path) && !this.pending.has(path) && !this.failed.has(path)) void this.load(path);
       }
     }
@@ -594,8 +616,7 @@ export class TreeStore {
   private async load(path: string) {
     const source = this.source;
     if (!this.controller || !source) return;
-    const { signal } = this.controller;
-    this.pending.add(path);
+    const signal = this.beginRead(path);
     let entries: TreeEntry[];
     try { entries = (await source.children(path, signal)).entries; }
     catch (error) {
@@ -615,13 +636,13 @@ const disposeTreeStore = (store: TreeStore) => store.dispose();
 
 /** Retained UI intent survives session switches; effects own active reads and native subscriptions. */
 export function useTreeStore(key: string, part: "header" | "body",
-  createSource: (calls: Calls, ref: ResourceRef, object: RendererObjectContext) => TreeSource) {
-  const object = useRendererObject();
+  createSource: (calls: Calls, resource: RendererResourceContext) => TreeSource) {
+  const resource = useRendererResource();
   const calls = useRendererCalls();
-  const store = object.retained.get(key, () => new TreeStore(createSource(calls, object.ref, object)), disposeTreeStore);
+  const store = resource.retained.get(key, () => new TreeStore(createSource(calls, resource)), disposeTreeStore);
   const present = useIsPresent();
-  useEffect(() => present ? store.acquire(createSource(calls, object.ref, object)) : undefined,
-    [present, store, calls, object.ref.sessionId, object.ref.id, object.ref.kind, object.openChannel]);
+  useEffect(() => present ? store.acquire(createSource(calls, resource)) : undefined,
+    [present, store, calls, resource.ref.sessionId, resource.ref.id, resource.ref.kind, resource.openChannel]);
   const presenting = useCardPresentationActive();
   const needsTree = present && presenting && part === "body";
   useEffect(() => needsTree ? store.present() : undefined, [needsTree, store]);

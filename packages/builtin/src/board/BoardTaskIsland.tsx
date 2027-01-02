@@ -46,8 +46,13 @@ export function BoardTaskIsland({
       failure => {
         if (controller.signal.aborted) return;
         const display = failureDisplay(failure, messages.failed);
+        if (loadedRef.current && failure?.code !== "unavailable" && failure?.code !== "not_found") {
+          toast.error(i18n.text(display));
+          return;
+        }
+        loadedRef.current = false;
+        setFull(null);
         setError(display);
-        if (loadedRef.current) toast.error(i18n.text(display));
       },
     );
     return () => controller.abort();

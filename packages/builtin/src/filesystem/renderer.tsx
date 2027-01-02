@@ -3,7 +3,7 @@ import { ResourceLocationActions, TooltipHint, ToolHeader, useToolResourceSubjec
 import { fileReferenceProvider } from "./reference-provider";
 import { SearchDirectoryReferences } from "./search-contract";
 import { lazy } from "react";
-import { useI18n, useRendererObject, creationEntry, cardRenderer, toolRenderer, CardHeader, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererResource, creationEntry, cardRenderer, toolRenderer, CardHeader, type RendererModule, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import type { z } from "zod";
 import { Copy, Eye, Folder, FileSymlink, FileText, FileDown, FilePenLine, FilePlus2, Info, ListTree, Replace, Trash2 } from "lucide-react";
 
@@ -40,7 +40,7 @@ function SeeHeader({ target, invocation }: SeeProps) {
     summary={path && <TooltipHint content={path}><span className={shared.mono}>{path}</span></TooltipHint>} />;
 }
 function SeeBody({ result }: SeeProps) {
-  const object = useRendererObject();
+  const object = useRendererResource();
   const data = result?.data;
   return data ? <FilePreview part={{ kind: "file", file: data.image, mediaType: data.mediaType, filename: imageFilename(data.path, data.mediaType) }} content={object.content} /> : null;
 }
@@ -76,16 +76,16 @@ function CopyHeader(props: TransferProps) {
 const moveViews = { input: { headerRenderer: MoveHeader }, execution: { headerRenderer: MoveHeader }, result: { headerRenderer: MoveHeader } };
 const copyViews = { input: { headerRenderer: CopyHeader }, execution: { headerRenderer: CopyHeader }, result: { headerRenderer: CopyHeader } };
 
-const useDirectoryTree = (part: "header" | "body") => useTreeStore("asterism.builtin/directory-tree", part, (calls, ref, object) => ({
+const useDirectoryTree = (part: "header" | "body") => useTreeStore("asterism.builtin/directory-tree", part, (calls, { ref, openChannel }) => ({
   children: (path, signal) => calls.invoke(DirectoryChildren, { path }, { object: ref, signal }),
-  watch: receive => subscribeDirectoryWatch(ref, () => object.openChannel(DirectoryWatch), receive),
+  watch: receive => subscribeDirectoryWatch(ref, () => openChannel(DirectoryWatch), receive),
   rename: (path, name, signal) => calls.invoke(RenameDirectoryEntry, { path, name }, { object: ref, signal }),
   search: (query, signal) => calls.invoke(SearchDirectoryPaths, { query, limit: 200 }, { object: ref, signal }),
 }));
 
 function DirectoryTreeHeader() {
   const { store, state } = useDirectoryTree("header");
-  const { ref } = useRendererObject();
+  const { ref } = useRendererResource();
   return <CardHeader summary={state.changes ? <FileTreeChanges state={state} /> : undefined} actions={<>
     <FileTreeActions store={store} state={state} />
     <ResourceLocationActions resource={ref} location="" />

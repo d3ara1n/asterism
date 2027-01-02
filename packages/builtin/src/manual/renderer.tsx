@@ -16,7 +16,7 @@ import { useTreeStore } from "../filesystem/tree-store";
 import { fileOpener } from "../filesystem/open-file";
 
 const ManualFile = lazy(() => import("./ManualFile"));
-const useManualTree = (part: "header" | "body") => useTreeStore("asterism.builtin/manual-tree", part, (calls, ref) => ({
+const useManualTree = (part: "header" | "body") => useTreeStore("asterism.builtin/manual-tree", part, (calls, { ref }) => ({
   children: (path, signal) => calls.invoke(ManualChildren, { path }, { object: ref, signal }),
 }));
 
