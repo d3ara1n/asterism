@@ -237,7 +237,11 @@ export interface SessionServices {
   moveToFolder(sessionId: string, folderId: string | null): SessionSummary;
   /** Renew the inactivity interval and activate a sleeping session. Archived sessions require restore() first. */
   open(sessionId: string): SessionSummary;
-  /** Archive a session. Must not be called with force=true from inside an execution hold belonging to the same sessionId. */
+  /**
+   * Archive a session. Never force archival from an execution hold in the target session.
+   * Even without force, accepted archival waits for object-bound work, including tasks with affectsHistory: false.
+   * Awaiting archival from that work would make each wait for the other.
+   */
   archive(sessionId: string, options?: { readonly force?: boolean }): Promise<SessionArchiveResult>;
   restore(sessionId: string): SessionSummary;
   /**

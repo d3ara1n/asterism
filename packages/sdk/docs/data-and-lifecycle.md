@@ -64,6 +64,18 @@ Keep retained references in the saved encoding and transfer ownership before clo
 
 ## End work with its owner
 
-Bind shared services to the plugin and object-owned work to the resource. Register cleanup at the point of ownership, pass cancellation into the I/O it controls, and wait for actual completion before releasing dependencies.
+Choose the owner by asking who needs the result and what must stay alive until the work ends.
 
-Track timeline activity when work depends on a history position. A service may otherwise need to stop when its resource disappears without preventing history navigation. Choose based on that dependency, not simply because an operation is asynchronous.
+| Need | Use | Example |
+|---|---|---|
+| A result or failure from work that depends on the current timeline path | Await `object.withBusy(work)` and handle its rejection | Compute a result against the current branch and commit it before releasing the hold |
+| Background work that outlives the initiating call | `plugin.tasks.start(key, run, options)` | Supervise a resource's external process independently of its card |
+| Cleanup when an owner goes away | `lifetime.defer(cleanup)` at acquisition | Unsubscribe a resource listener on detach or close a shared pool at plugin shutdown |
+
+Task keys are shared across the plugin. Include the resource identity when different objects can run the same operation independently. `start` checks the plugin context and object owner before checking the key. For example, a resource that has left the current path can cause a synchronous exception even if the key is occupied. Handle that exception separately from a `false` return, which means the key is occupied or the task host is closing.
+
+A `true` return means accepted, not completed. If users need an outcome, publish it from the work itself. Cancellation before the callback starts can skip its `finally`, so register cleanup for previously acquired resources with their owner instead.
+
+Bind background work to its resource with `options.object`. Keep the default timeline hold when the work depends on the current path. For an external service that can survive a change of path while its resource remains present, set `affectsHistory: false`. The host still cancels the task when the resource leaves and waits for it to finish. Pass the task's own signal to the I/O it controls. Neither `cancel` nor a timeout forces the callback to return.
+
+Keep shutdown dependencies in one direction. An object-bound task must be able to finish before the object's deferred cleanup runs. For the same reason, arrange session archival from an independent management operation. Even without `force`, an archive can proceed while a task holds no timeline position and then wait for that very task to exit.

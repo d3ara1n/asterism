@@ -37,8 +37,10 @@ export type * from "./objects.ts";
 export type { ResourceRef, ResourceCreationResult, ResourceSnapshot, SessionSnapshot } from "./workspace.ts";
 
 /**
- * Lifecycle scope: on termination, abort signal first, then await all cleanup in reverse registration order.
- * The host maintains application, session, and object scopes; child scopes end before their parent. Exit, archival, and object removal share the same cleanup path.
+ * A lifetime signals termination before awaiting cleanup in reverse registration order.
+ * Object removal, session sleep or archival, and application exit all end the object's attachment lifetime.
+ * Object cleanup runs after owned tasks settle and before plugin cleanup. Tasks must respond to their
+ * own cancellation signals rather than waiting for object cleanup to stop them.
  */
 export interface Lifetime {
   readonly signal: AbortSignal;

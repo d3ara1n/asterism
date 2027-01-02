@@ -91,7 +91,10 @@ export interface ObjectExecutor extends ObjectReader {
   readonly content: ContentScope;
   readonly session: SessionExecutor;
   commit(work: (writer: ObjectWriter) => undefined): void;
-  /** Mark asynchronous work that depends on the current timeline path; nested holds release independently, and cancellation waits for work to actually end. */
+  /**
+   * Hold the current timeline path until work settles and return its result or rejection.
+   * Nested holds release independently. Cancellation signals the work but does not release its hold early.
+   */
   withBusy<T>(work: (signal: AbortSignal) => Promise<T>, options?: { signal?: AbortSignal }): Promise<T>;
   /** Notify the host to query the projection again after in-memory display data changes; does not append history or save resource data. */
   invalidate(): void;

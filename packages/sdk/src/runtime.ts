@@ -48,9 +48,17 @@ export interface PluginSecrets {
 }
 /** Host-managed asynchronous tasks: object removal and shutdown cancel owned work and await completion; tasks are not resumed after restart. */
 export interface PluginTasks {
-  /** Object-bound tasks protect the timeline by default; external runtime work can opt out while retaining lifetime ownership. */
+  /**
+   * Submit background work under a plugin-local key. An unavailable plugin context or invalid object owner
+   * throws synchronously. After validation, an occupied key or a closing task host returns false.
+   * Acceptance is not completion: cancellation before entry can skip run entirely. The host logs failures unless
+   * the task signal is aborted. timeoutMs requests cancellation through that signal; it does not terminate work.
+   * Object-bound tasks protect the timeline by default. affectsHistory: false removes that hold, not ownership.
+   */
   start(key: string, run: (signal: AbortSignal) => Promise<void>, options?: { timeoutMs?: number; object?: ResourceRef; affectsHistory?: boolean }): boolean;
+  /** Request cancellation without waiting. The key remains occupied until the task finishes. */
   cancel(key: string): void;
+  /** Whether the key is occupied, including while cancellation is being handled. */
   has(key: string): boolean;
 }
 
