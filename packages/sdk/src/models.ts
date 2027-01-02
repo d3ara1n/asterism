@@ -52,7 +52,13 @@ export type StreamPart =
   | { id: string; kind: "text" | "thinking" }
   | { id: string; kind: "toolcall"; callId: string; name: string; inputKind: ToolCallInput["kind"] };
 /** Opaque protocol-owned prefix. Replay the entire checkpoint on the same protocol, including any readable text. */
-export type NativeCheckpoint = { kind: "native"; protocol: LanguageModelProtocolId; payload: Json; text?: string };
+export type NativeCheckpoint = {
+  kind: "native"; protocol: LanguageModelProtocolId; payload: Json;
+  /** A readable summary, when the protocol provides one. */
+  text?: string;
+  /** Unicode code points in readable history retained in the payload, separate from the summary. */
+  retainedCharacters?: number;
+};
 export type ModelEvent =
   | { type: "compaction"; checkpoint: NativeCheckpoint }
   | { type: "part.start"; part: StreamPart }

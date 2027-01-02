@@ -47,7 +47,8 @@ export const ContextPruning = defineRecord(builtin.name("agent.context-pruning")
 });
 const checkpointContentSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("summary"), text: z.string().trim().min(1) }),
-  z.strictObject({ kind: z.literal("native"), protocol: z.enum(languageModelProtocolIds), payload: jsonSchema, text: z.string().optional() }),
+  z.strictObject({ kind: z.literal("native"), protocol: z.enum(languageModelProtocolIds), payload: jsonSchema,
+    text: z.string().optional(), retainedCharacters: z.number().int().positive().optional() }),
 ]);
 export type CheckpointContent = z.infer<typeof checkpointContentSchema>;
 
