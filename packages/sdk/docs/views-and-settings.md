@@ -22,6 +22,16 @@ Use `useRendererObject()` when a component also needs the session. For example, 
 
 For a live channel, register a listener before sending a request when possible. Registration can synchronously deliver buffered messages before `onMessage` returns its unsubscribe function. Call `close()` to stop delivery immediately. Throwing from a listener reports a failure but does not reject the connection or stop later frames. Reject an unavailable channel in the backend's `open` handler instead. Handle asynchronous work and its failures inside the listener; ordered delivery does not await completion.
 
+## Decide when a read is still useful
+
+Use `useCardPresentationActive()` to defer expensive previews or automatic refreshes. The host can request detail before a card enters the viewport and keep a distant card mounted. A main view receives `active` instead, which becomes false when another screen covers it. Neither signal determines whether a resource exists or its background work should stop. For example, a note can pause Markdown rendering while its editor still checks for external changes.
+
+For asynchronous history reads, pass a fixed snapshot and a `useCallback` reader to `useSessionRead`. It cancels the previous observation when the snapshot or reader changes. `keepPrevious` can retain data during a reread of the same logical query in the same session while the previous position remains on the timeline. The reader is the default query key. If you supply `key`, include the target and any filters that distinguish the results.
+
+For current data, give each read an owner. Pass an `AbortSignal` to `calls.invoke`, abort it when the view unmounts or the query changes, and ignore late results and errors from that scope. Cancelling a wait does not undo a write. Keep submission and draft lifetimes separate from automatic refreshes.
+
+Decide separately what can stay visible and what can still drive an action. For example, a paginated list can show previous rows during a refresh. If the refresh replaces the loaded rows, continue from the position returned with the replacement, not the old list's offset. A temporary read failure may leave the last result useful. If a projection explicitly marks the resource unavailable, remove its stale actions even while automatic refreshes are paused.
+
 ## Offer a desktop Dynamic Island entry
 
 An active resource, reminder or pin can appear without any plugin view. For a custom presentation, set `ResourceDescription.dynamicIsland` with `dynamicIslandEntry` and the resource's projection contract. The optional `Compact` and `Expanded` components receive validated data, work and notice status, and `openMain`. Supply just the views that add value. The host supplies the missing ones and owns navigation, pinning and dismissal.
