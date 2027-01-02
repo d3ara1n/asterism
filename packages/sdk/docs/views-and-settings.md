@@ -6,13 +6,21 @@ Views present state and accept input. Backend services own the work, results, an
 
 A resource card presents an object; an operation view explains one attempt to do something. An input preview may still be incomplete and is not evidence that execution began. Present final outcomes according to what actually happened, including partial effects or failure.
 
-Use `cardRenderer` for a card whose layout and slots follow its projection. Treat the validated `data` prop as immutable. Read the current object and session through `useRendererObject()` in the components that need them. A session update can reach those components without recreating an unchanged projection. A custom `CardRenderer.resolve` can use the supplied context to choose the view itself; layout also calls it without an object context.
+Use `cardRenderer` for a card whose layout and slots follow its projection. Treat the validated `data` prop as immutable. A custom `CardRenderer.resolve` can use the supplied context to choose the view itself; layout also calls it without an object context.
 
 Use host presentation for containment and navigation. Keep the plugin's domain content within it instead of rebuilding the surrounding application. Localize the view's styling so one plugin does not redefine another's interface.
 
 Use a main view for a session-independent destination users return to directly, such as a report browser. Use a settings page to configure the plugin, a Home session entry to start a workspace, or a resource view for work tied to a particular object. A main view can open detail and editor islands with the host's island API. Switching to another main destination closes those islands rather than saving their arrangement; a close guard can keep the user on the current page to finish editing.
 
 Use `StandardMarkdown` for ordinary documents such as package READMEs and fetched web content. It renders tables, task lists and code without interpreting workbench references, component directives, raw HTML or plugin previews. Use `Markdown` for rich messages, including their saved history. The `streaming` and `document` options control presentation, not which syntax the author intended.
+
+## Choose what a card observes
+
+Use `useRendererResource()` for the current resource's identity, content, retained state, commands, channels and view status. For example, a counter button reads `const { invoke, view } = useRendererResource()`. Disable the button while `!view.ready` or an operation is pending, and check the receipt from `invoke` even when the view was ready. This hook does not subscribe to session history. It still follows view status changes, and its parent can still render it again.
+
+Use `useRendererObject()` when a component also needs the session. For example, a record count can read `session.snapshot()` in a child without making its parent button observe history. The snapshot belongs to that render, not to the time a callback reads it. Keep it with the corresponding displayed data when opening a preview or exporting a selection. `useOptionalRendererObject()` returns `null` outside an object binding.
+
+For a live channel, register a listener before sending a request when possible. Registration can synchronously deliver buffered messages before `onMessage` returns its unsubscribe function. Call `close()` to stop delivery immediately. Throwing from a listener reports a failure but does not reject the connection or stop later frames. Reject an unavailable channel in the backend's `open` handler instead. Handle asynchronous work and its failures inside the listener; ordered delivery does not await completion.
 
 ## Offer a desktop Dynamic Island entry
 

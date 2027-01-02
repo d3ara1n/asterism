@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import {
   defineRendererPlugin, cardRenderer, creationEntry, toolRenderer, entryView,
-  useRendererObject, useRendererConfiguration, useRendererCalls, useI18n, type EntryViewProps, useRendererIsland, IslandPanel,
+  useRendererResource, useRendererConfiguration, useRendererCalls, useI18n, type EntryViewProps, useRendererIsland, IslandPanel,
 } from "@asterism-app/sdk/renderer";
 import { ns, card, Counter, View, Create, Increment, Settings, ReadStep, ReadCounter, CounterEntry } from "./contracts.ts";
 import styles from "./panel.module.css";
@@ -25,12 +25,12 @@ function Operation({ label, disabled = false, run }: {
 }
 
 function CounterBody({ data }: { data: number }) {
-  const object = useRendererObject();
+  const { invoke, view } = useRendererResource();
   const i18n = useI18n();
   return <div className={styles.panel}>
     <output>{data}</output>
-    <Operation label="Increment" disabled={!object.view.ready} run={async () => {
-      const receipt = await object.invoke(Increment, null);
+    <Operation label="Increment" disabled={!view.ready} run={async () => {
+      const receipt = await invoke(Increment, null);
       if (!receipt.ok) throw new Error(i18n.text(receipt.error.display ?? receipt.error.message));
     }} />
   </div>;

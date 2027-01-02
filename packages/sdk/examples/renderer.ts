@@ -2,11 +2,20 @@ import { Counter, CounterView as Card, CreateCounter, ChangeCount, CounterUpdate
 /** Frontend author example: depends only on React, Zod, and the public SDK, without accessing window.host. */
 import { createElement, useEffect, useState } from "react";
 import { z } from "zod";
-import { defineRendererPlugin, cardRenderer, useRendererCard, useRendererObject, type RendererModule, type RendererObjectContext } from "@asterism-app/sdk/renderer";
+import {
+  defineRendererPlugin, cardRenderer, useRendererCard, useRendererObject, useRendererResource,
+  type RendererModule, type RendererObjectContext, type RendererResourceContext,
+} from "@asterism-app/sdk/renderer";
+
+function RecordCount() {
+  const snapshot = useRendererObject().session.snapshot();
+  return snapshot ? `${snapshot.records.index({ scope: "timeline" }).length} records` : "—";
+}
 
 function CounterBody({ data }: { data: z.infer<typeof Card.schema> }) {
-  const { openChannel, invoke, view, session } = useRendererObject();
+  const { openChannel, invoke, view } = useRendererResource();
   const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const card = useRendererCard();
   const [live, setLive] = useState<number | null>(null);
   useEffect(() => {
@@ -17,11 +26,17 @@ function CounterBody({ data }: { data: z.infer<typeof Card.schema> }) {
   }, [openChannel]);
   return createElement("div", null, createElement("button", {
     disabled: !view.ready || pending,
-    onClick: () => {
+    onClick: async () => {
       setPending(true);
-      void invoke(ChangeCount, { amount: 1 }).finally(() => setPending(false));
+      setError(null);
+      try {
+        const receipt = await invoke(ChangeCount, { amount: 1 });
+        if (!receipt.ok) setError(receipt.error.message);
+      } catch (failure) { setError(String(failure)); }
+      finally { setPending(false); }
     },
-  }, `${data.value} · live ${live ?? "-"} · ${session.snapshot()?.records.index({ scope: "timeline" }).length ?? 0} records`),
+  }, `${data.value} · live ${live ?? "-"} · `, createElement(RecordCount)),
+  error && createElement("p", { role: "alert" }, error),
   createElement("button", { onClick: () => card.openPanel("details") }, "Details"));
 }
 function CounterDetails({ data }: { data: z.infer<typeof Card.schema> }) {
@@ -42,6 +57,6 @@ export function createCounter(object: RendererObjectContext) {
 }
 
 /** Frontend state retained per object: survives remounts and session switches; the host calls release when the object leaves the projection. */
-export function counterNote(object: RendererObjectContext) {
+export function counterNote(object: RendererResourceContext) {
   return object.retained.get("example.counter/note", () => ({ text: "" }), note => { note.text = ""; });
 }

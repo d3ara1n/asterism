@@ -1,5 +1,5 @@
 /** SDK renderer entry point: plugin views, application commands, and frontend capabilities; React is shared by the host. */
-import { createContext, createElement, useContext, type ComponentType, type ReactNode } from "react";
+import { createContext, createElement, useContext, useMemo, type ComponentType, type ReactNode } from "react";
 import type { UiText } from "./i18n.ts";
 import type { CardAppearance } from "./card.ts";
 export type { CardAppearance } from "./card.ts";
@@ -66,8 +66,8 @@ export interface RendererRetained {
   /** End retention immediately and call release; no effect if absent. */
   discard(key: string): void;
 }
-/** Frontend capabilities bound to a card object; the host handles subscriptions, command gating, and current-view consistency. */
-export interface RendererObjectContext {
+/** Capabilities and view state of the bound resource, independent of session history. */
+export interface RendererResourceContext {
   readonly ref: ResourceRef;
   readonly content: ContentReader;
   input<I, O extends Json>(contract: ActionContract<I, O> | CreationContract<I, Json, O>): RendererContentInput;
@@ -77,21 +77,38 @@ export interface RendererObjectContext {
     /** View read error; object action and creation failures are returned through their respective call receipts. */
     error: UiText | null; missing: boolean;
   };
-  readonly session: {
-    snapshot(): RendererSessionSnapshot | null;
-    subscribe(listener: () => void): () => void;
-    create<I, O extends Json>(contract: CreationContract<I, Json, O>, input: NoInfer<I> & Json, position: { x: number; y: number }, options?: RendererInputOptions): Promise<RendererReceipt>;
-    refresh(): Promise<void>;
-  };
   invoke<I, O extends Json>(contract: ActionContract<I, O>, input: NoInfer<I> & Json, options?: RendererInputOptions): Promise<RendererReceipt>;
   /** Open a duplex channel for this object; the host validates that it is on the current path and routes to its owning plugin. Ends when the object leaves the current set or the connection disconnects. */
   openChannel<Up extends ChannelValue, Down extends ChannelValue>(contract: ChannelContract<Up, Down>): RendererChannel<Up, Down>;
   /** Object-level retained state with a lifecycle managed uniformly by the host. */
   readonly retained: RendererRetained;
 }
+/** A resource together with the session observation for this render. */
+export interface RendererObjectContext extends RendererResourceContext {
+  readonly session: {
+    /** The fixed observation for this render, even when read later from a callback. */
+    snapshot(): RendererSessionSnapshot | null;
+    subscribe(listener: () => void): () => void;
+    create<I, O extends Json>(contract: CreationContract<I, Json, O>, input: NoInfer<I> & Json, position: { x: number; y: number }, options?: RendererInputOptions): Promise<RendererReceipt>;
+    refresh(): Promise<void>;
+  };
+}
+const ResourceContext = createContext<RendererResourceContext | null>(null);
 const ObjectContext = createContext<RendererObjectContext | null>(null);
-/** Host binding for a projection-only card slot. */
-export const RendererObjectProvider = ObjectContext.Provider;
+/** Bind both observations at the same boundary. A null value masks any enclosing resource. */
+export function RendererObjectProvider({ value, children }: { value: RendererObjectContext | null; children?: ReactNode }) {
+  const resource = useMemo<RendererResourceContext | null>(() => value && ({
+    ref: value.ref, content: value.content, input: value.input, retained: value.retained,
+    invoke: value.invoke, openChannel: value.openChannel, view: value.view,
+  }), [value?.ref, value?.content, value?.input, value?.retained, value?.invoke, value?.openChannel, value?.view]);
+  return createElement(ResourceContext.Provider, { value: resource }, createElement(ObjectContext.Provider, { value }, children));
+}
+/** Read resource capabilities and view state without subscribing to changes in session history. */
+export function useRendererResource(): RendererResourceContext {
+  const resource = useContext(ResourceContext);
+  if (!resource) throw new Error("The renderer must be bound to an object.");
+  return resource;
+}
 export function useOptionalRendererObject(): RendererObjectContext | null {
   return useContext(ObjectContext);
 }
@@ -121,7 +138,7 @@ export function dynamicIslandEntry<T extends Json>(contract: DataContract<T>, vi
     if (presentation.contract.id !== contract.id) return null;
     const parsed = contract.schema.safeParse(presentation.data);
     if (!parsed.success) return null;
-    const bind = (View: ComponentType<DynamicIslandProps<T>>) => createElement(ObjectContext.Provider, { value: context },
+    const bind = (View: ComponentType<DynamicIslandProps<T>>) => createElement(RendererObjectProvider, { value: context },
       createElement(View, { ...status, data: parsed.data }));
     return { compact: views.Compact && bind(views.Compact), expanded: views.Expanded && bind(views.Expanded) };
   } };
@@ -277,7 +294,7 @@ export function cardRenderer<T extends Json>(
   const renderer: CardRenderer = { contract: reference(contract), resolve(raw, context) {
     const parsed = contract.schema.safeParse(raw);
     if (!parsed.success) return null;
-    const bind = (node: ReactNode) => context ? createElement(ObjectContext.Provider, { value: context }, node) : node;
+    const bind = (node: ReactNode) => context ? createElement(RendererObjectProvider, { value: context }, node) : node;
     return { ...appearance, body: bind(createElement(Body, { data: parsed.data })),
       header: Header ? bind(createElement(Header, { data: parsed.data })) : undefined,
       panels: panels?.map(({ Body: PanelBody, ...panel }) => ({
