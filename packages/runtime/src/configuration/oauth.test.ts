@@ -120,8 +120,17 @@ it("keeps the xAI device credential out of the browser prompt and cancels a pend
     user_code: "ABCD", device_code: "private-polling-credential", expires_in: 600,
   }));
   try {
+    const before = Date.now();
     const prompt = await oauth.start(id, "xai", null, undefined);
-    expect(prompt).toEqual({ authorizationUrl: "https://auth.example.test/device?code=ABCD", authorizationUserCode: "ABCD" });
+    const after = Date.now();
+    expect(prompt).toMatchObject({
+      authorizationUrl: "https://auth.example.test/device?code=ABCD",
+      authorizationVerificationUrl: "https://auth.example.test/device",
+      authorizationUserCode: "ABCD",
+    });
+    expect(prompt.authorizationExpiresAt).toBeGreaterThanOrEqual(before + 600_000);
+    expect(prompt.authorizationExpiresAt).toBeLessThanOrEqual(after + 600_000);
+    expect(JSON.stringify(prompt)).not.toContain("private-polling-credential");
     const result = oauth.finish(id);
     oauth.cancel(id);
     await expect(result).rejects.toThrow(/cancelled/);

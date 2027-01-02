@@ -17,7 +17,8 @@ function failure(stage: keyof typeof messages, provider?: OAuthProviderId) {
 }
 
 type Attempt = {
-  provider: OAuthProviderId; connectionId: string | null; controller: AbortController; timeout: AbortSignal;
+  provider: OAuthProviderId; connectionId: string | null; controller: AbortController; timeout: AbortSignal | null;
+  expiresAt?: number;
   phase: { kind: "opening" } | { kind: "authorizing"; result: ModelAuthorization["result"] }
     | Extract<Awaited<ModelAuthorization["result"]>, { kind: "retry" }>;
 };
@@ -30,10 +31,13 @@ export class ModelOAuth {
 
   async start(id: string, provider: OAuthProviderId, connectionId: string | null, previous: ModelOAuthData | undefined) {
     if (this.attempts.has(id)) throw unavailable("This authorization is already in progress.");
-    const timeout = AbortSignal.timeout(authorizationTimeoutMs);
-    const attempt: Attempt = { controller: new AbortController(), timeout, provider, connectionId, phase: { kind: "opening" } };
+    const deviceFlow = adapters[provider].flow === "device";
+    // Callback flows have no upstream code lifetime; device flows own their expiration via expires_in.
+    const timeout = deviceFlow ? null : AbortSignal.timeout(authorizationTimeoutMs);
+    const expiresAt = deviceFlow ? undefined : Date.now() + authorizationTimeoutMs;
+    const attempt: Attempt = { controller: new AbortController(), timeout, expiresAt, provider, connectionId, phase: { kind: "opening" } };
     this.attempts.set(id, attempt);
-    timeout.addEventListener("abort", () => this.cancel(id), { once: true });
+    timeout?.addEventListener("abort", () => this.cancel(id), { once: true });
     return this.open(id, attempt, signal => adapters[provider].start(this.root, previous, signal));
   }
   async retry(id: string) {
@@ -43,8 +47,8 @@ export class ModelOAuth {
   }
   private async open(id: string, attempt: Attempt, start: (signal: AbortSignal) => Promise<ModelAuthorization>) {
     const { controller, timeout, provider } = attempt;
-    const signal = AbortSignal.any([this.shutdown, controller.signal, timeout]);
-    const report = (error: unknown) => timeout.aborted && error === signal.reason ? failure("timedOut", provider)
+    const signal = AbortSignal.any(timeout ? [this.shutdown, controller.signal, timeout] : [this.shutdown, controller.signal]);
+    const report = (error: unknown) => timeout?.aborted && error === signal.reason ? failure("timedOut", provider)
       : signal.aborted && error === signal.reason ? unavailable("Authorization was cancelled.") : error;
     attempt.phase = { kind: "opening" };
     try {
@@ -52,7 +56,15 @@ export class ModelOAuth {
       const result = started.result.catch(error => { throw report(error); });
       void result.catch(() => {});
       attempt.phase = { kind: "authorizing", result };
-      return { authorizationUrl: started.url, authorizationUserCode: started.userCode };
+      const expiresAt = started.expiresAt !== undefined && attempt.expiresAt !== undefined
+        ? Math.min(started.expiresAt, attempt.expiresAt)
+        : started.expiresAt ?? attempt.expiresAt;
+      return {
+        authorizationUrl: started.url,
+        ...(started.userCode && { authorizationUserCode: started.userCode }),
+        ...(started.verificationUrl && { authorizationVerificationUrl: started.verificationUrl }),
+        ...(expiresAt !== undefined && { authorizationExpiresAt: expiresAt }),
+      };
     } catch (error) {
       const reported = report(error);
       this.cancel(id);

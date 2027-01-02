@@ -297,7 +297,7 @@ function ProviderEditor({ initialId, initialValue = blank, service, keyUrl }: { 
     }}><fieldset disabled={formBusy} className="contents">
       <EditorSection title={i18n.formatMessage(providersMessages.connection)}><FieldGroup>
         <ProviderSettingFields settings={fields} values={values} onValue={setField} />
-        <FoldPresence>{oauthProvider && <Fold key="oauth"><ModelOAuthField providerName={modelOAuthProviderNames[oauthProvider]} state={oauthState} draft={oauth.draft} error={oauth.error}
+        <FoldPresence>{oauthProvider && <Fold key="oauth"><ModelOAuthField provider={oauthProvider} providerName={modelOAuthProviderNames[oauthProvider]} state={oauthState} draft={oauth.draft} error={oauth.error}
           onConnect={() => void oauth.start(oauthProvider, id)} onRetry={() => void oauth.retry()}
           onStopWaiting={oauth.stopWaiting} onChange={oauth.change} /></Fold>}</FoldPresence>
       </FieldGroup></EditorSection>

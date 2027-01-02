@@ -42,8 +42,9 @@ function tokenGrant({ body, status }: Awaited<ReturnType<typeof post>>, previous
   return { accessToken: tokens.access_token, refreshToken, expiresAt: Date.now() + tokens.expires_in * 1000 };
 }
 
-async function poll(device: z.infer<typeof deviceSchema>, attempt: AbortSignal): ModelAuthorization["result"] {
-  const signal = AbortSignal.any([attempt, AbortSignal.timeout(device.expires_in * 1000)]);
+async function poll(device: z.infer<typeof deviceSchema>, expiresAt: number, attempt: AbortSignal): ModelAuthorization["result"] {
+  const remainingMs = Math.max(1, expiresAt - Date.now());
+  const signal = AbortSignal.any([attempt, AbortSignal.timeout(remainingMs)]);
   // RFC 8628: wait before each poll and keep the longer interval after slow_down.
   let interval = device.interval || 5;
   try {
@@ -70,12 +71,20 @@ async function poll(device: z.infer<typeof deviceSchema>, attempt: AbortSignal):
 }
 
 export const xaiOAuth: ModelOAuthAdapter = {
+  flow: "device",
   async start(_root, _previous, signal) {
-    const reply = await post("device/code", { scope, referrer: applicationSlug }, signal);
+    const reply = await post("device/code", { scope, referrer: applicationSlug }, AbortSignal.any([signal, AbortSignal.timeout(30_000)]));
     if (!reply.ok) throw failure("rejected", reply.status, reply.code);
     const device = deviceSchema.safeParse(reply.body).data;
     if (!device) throw failure("invalid", reply.status);
-    return { url: device.verification_uri_complete ?? device.verification_uri, userCode: device.user_code, result: poll(device, signal) };
+    const expiresAt = Date.now() + device.expires_in * 1000;
+    return {
+      url: device.verification_uri_complete ?? device.verification_uri,
+      userCode: device.user_code,
+      verificationUrl: device.verification_uri,
+      expiresAt,
+      result: poll(device, expiresAt, signal),
+    };
   },
   read(data) {
     const grant = grantSchema.safeParse(data).data;

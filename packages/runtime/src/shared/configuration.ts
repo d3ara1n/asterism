@@ -45,6 +45,7 @@ const modelOAuthStateSchema = z.enum(["connected", "disconnected", "reauthorize"
 export type ModelOAuthState = z.infer<typeof modelOAuthStateSchema>;
 const modelProviderViewSchema = modelProviderSchema.extend({ oauthState: modelOAuthStateSchema.optional() });
 export const modelOAuthProviderNames = { chatgpt: "ChatGPT", huggingface: "Hugging Face", xai: "xAI" } satisfies Record<z.infer<typeof oauthProviderIdSchema>, string>;
+export const modelOAuthProviderFlows = { chatgpt: "callback", huggingface: "callback", xai: "device" } as const satisfies Record<z.infer<typeof oauthProviderIdSchema>, "callback" | "device">;
 export const modelOAuthProviderOptions = Object.entries(modelOAuthProviderNames).map(([id, label]) => ({
   value: oauthProviderIdSchema.parse(id), label,
 }));
@@ -187,7 +188,9 @@ export const configurationErrorSchema = z.strictObject({
 });
 export const configurationResultSchema = z.discriminatedUnion("ok", [
   z.strictObject({ ok: z.literal(true), snapshot: configurationSnapshotSchema, savedId: z.string().max(321).nullable(), parameterUpdate: modelParameterUpdateSchema.optional(),
-    authorizationUrl: z.string().url().optional(), authorizationUserCode: z.string().min(1).optional(), authorizationRetry: z.literal(true).optional() }),
+    authorizationUrl: z.string().url().optional(), authorizationUserCode: z.string().min(1).optional(),
+    authorizationVerificationUrl: z.string().url().optional(), authorizationExpiresAt: z.number().positive().optional(),
+    authorizationRetry: z.literal(true).optional() }),
   z.strictObject({ ok: z.literal(false), error: configurationErrorSchema }),
 ]);
 export type ModelProvider = z.infer<typeof modelProviderSchema>;

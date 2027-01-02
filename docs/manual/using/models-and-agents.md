@@ -6,7 +6,7 @@ Configure shared language model connections under **Language model providers** i
 
 The **ChatGPT** connection uses an eligible ChatGPT account and plan; **OpenAI** uses an API key and separate API billing. After browser authorization, save the connection before discovering models. If the grant later needs authorization again, reconnect the existing connection to keep its configured models and Agent selections.
 
-For **xAI**, choose **The X Subscription** to sign in with an eligible Grok account. Enter or confirm the code shown in Asterism in your browser, then save the connection. The subscription usage provider sends the xAI access token to `cli-chat-proxy.grok.com` to check the remaining included allowance and reset time. A missing percentage does not mean the full allowance is available. The separate pay-as-you-go xAI preset uses an API key and reports rate limits instead.
+For **xAI**, choose **The X Subscription** to sign in with an eligible Grok account. Copy the verification code shown in Asterism, open the verification page to enter or confirm it in your browser, then save the connection. The subscription usage provider sends the xAI access token to `cli-chat-proxy.grok.com` to check the remaining included allowance and reset time. A missing percentage does not mean the full allowance is available. The separate pay-as-you-go xAI preset uses an API key and reports rate limits instead.
 
 ## Choose for the work, not just the model name
 

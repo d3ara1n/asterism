@@ -149,7 +149,7 @@ export class ConfigurationService {
   current(): ConfigurationSnapshot { this.assertOpen(); return this.snapshot(); }
   private async authorize(command: Extract<ConfigurationCommand, { type: `languageModelProvider.oauth.${string}` }>) {
     this.assertOpen();
-    let result: Pick<ConfigurationSuccess, "authorizationUrl" | "authorizationUserCode" | "authorizationRetry"> = {};
+    let result: Pick<ConfigurationSuccess, "authorizationUrl" | "authorizationUserCode" | "authorizationVerificationUrl" | "authorizationExpiresAt" | "authorizationRetry"> = {};
     if (command.type === "languageModelProvider.oauth.start") {
       const previous = command.connectionId ? this.store.get("languageModelProvider", command.connectionId) : null;
       result = await this.oauth.start(command.id, command.provider, command.connectionId,
