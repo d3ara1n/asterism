@@ -12,6 +12,7 @@ import { ComposerTray, MessageComposer } from "./Composer";
 import type { ComposerEditorHandle } from "./composer-editor";
 import { conversationMessages } from "../../messages/conversation";
 import { CardHeader, useCardPresentationActive, useI18n, useRendererCalls, useRendererConfig, useRendererObject, useSessionRead } from "@asterism-app/sdk/renderer";
+import type { ResourceRef } from "@asterism-app/sdk/contracts";
 import { BuiltinSettings } from "../../settings/contract";
 import { toast } from "sonner";
 import { AttachAgentDirectories } from "../data";
@@ -160,16 +161,17 @@ type TimelineProps = TimelineExecution & ReturnType<typeof timelineState>;
 
 /** Streaming content reaches subscribed rows without rebuilding the scroll surface or input tray. */
 function Timeline({ manualThrough, ...props }: TimelineProps & { manualThrough: string | null }) {
-  const snapshot = useRendererObject().session.snapshot();
-  const { history, updates } = useConversationHistory(snapshot, props.historyWindow, props.running, props.feedback, manualThrough);
-  return <StreamingRowsProvider value={updates}><TimelineSurface {...props} history={history} /></StreamingRowsProvider>;
-}
-
-const TimelineSurface = memo(function TimelineSurface({ viewState, historyWindow, running, feedback, activity, executionStartedAt, history }:
-  TimelineProps & { history: ReturnType<typeof useConversationHistory>["history"] }) {
-  const i18n = useI18n();
   const object = useRendererObject();
   const snapshot = object.session.snapshot();
+  const { history, updates } = useConversationHistory(snapshot, props.historyWindow, props.running, props.feedback, manualThrough);
+  return <StreamingRowsProvider value={updates}>
+    <TimelineSurface {...props} history={history} resource={object.ref} hasSnapshot={snapshot !== null} />
+  </StreamingRowsProvider>;
+}
+
+const TimelineSurface = memo(function TimelineSurface({ viewState, historyWindow, running, feedback, activity, executionStartedAt, history, resource, hasSnapshot }:
+  TimelineProps & { history: ReturnType<typeof useConversationHistory>["history"]; resource: ResourceRef; hasSnapshot: boolean }) {
+  const i18n = useI18n();
   const presenting = useCardPresentationActive();
   const agent = historyWindow.group === null;
   const { read, items, activeTail, hasFooter, loadEarlier, loadLater, locate, jumpToLatest, evict } = history;
@@ -177,7 +179,6 @@ const TimelineSurface = memo(function TimelineSurface({ viewState, historyWindow
   const { timeline, processOwners, toggle } = useConversationProcesses(items, viewState, activeTail);
   const reducedMotion = useReducedMotion() === true;
   const entering = useTimelineEntrances(timeline, processOwners, read.data);
-  const hasSnapshot = snapshot !== null;
   const [presented, setPresented] = useState(false);
   const rows = useRef<HTMLDivElement>(null);
   const {
@@ -255,7 +256,7 @@ const TimelineSurface = memo(function TimelineSurface({ viewState, historyWindow
       toast.info(i18n.text(conversationMessages.jumpNotFound));
     }
   };
-  usePendingResourceJump(object.ref, presenting && agent && read.status === "ready", jumpToInput);
+  usePendingResourceJump(resource, presenting && agent && read.status === "ready", jumpToInput);
 
   useEffect(() => {
     if (read.status !== "loading") setLoadingDirection(null);
@@ -311,7 +312,7 @@ const TimelineSurface = memo(function TimelineSurface({ viewState, historyWindow
   // Historical windows have no status row to measure.
   const statusAbsent = useMotionValue(0);
 
-  if (!snapshot) return null;
+  if (!hasSnapshot) return null;
   const operation = runningMaintenance(feedback);
   const execution = executionRow({ running, activeTail, hasFooter, activity, operation });
   const light = agent && <LiveExecutionLight kind={executionIndicator} running={execution === "status" || (running && later)}
@@ -319,7 +320,7 @@ const TimelineSurface = memo(function TimelineSurface({ viewState, historyWindow
   const body = (
     <ConversationBody preparing={!presented && read.status !== "error"} reducedMotion={reducedMotion}>
       <ConversationNavigation ref={navigation} timeline={timeline} outline={read.data?.outline} scroll={scroll} rows={rows}
-        onSelect={agent ? id => requestResourceJump(object.ref, id) : jumpToInput} onScrollTo={jumpTo} />
+        onSelect={agent ? id => requestResourceJump(resource, id) : jumpToInput} onScrollTo={jumpTo} />
       <ScrollArea viewportRef={scroll} className={styles.scrollArea}
         viewportClassName={styles.scrollViewport} contentClassName={styles.scrollContent}
         viewportProps={{ onScrollEnd: presenting && presented ? handleScrollEnd : undefined, onScroll: () => {

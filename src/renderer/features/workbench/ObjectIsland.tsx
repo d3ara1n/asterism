@@ -11,7 +11,7 @@ import type { IslandSpec } from "../../shared/weave/Weave";
 import { useIsland } from "../../shared/weave/Weave";
 import { IconButton } from "@asterism-app/ui/ui/icon-button";
 import { useWorkbench, WorkbenchScope, type WorkbenchStore } from "./context";
-import { useObjectView } from "./object-view";
+import { ObjectViewProvider, useObjectView } from "./object-view";
 import { ObjectSurface } from "./ObjectSurface";
 
 /** Shares the screen by default; size presets scale its 720px medium width. */
@@ -45,13 +45,17 @@ function IslandContent({ objectId }: { objectId: string }) {
   const { session, islands } = useWorkbench();
   const object = session.objects.find(item => item.id === objectId && !item.retiring);
   // The workbench closes islands whose content left the projection; render nothing in the meantime.
-  return object ? <WorkbenchObjectProvider><IslandObject object={object} canvasVisible={islands.canvasVisible} /></WorkbenchObjectProvider> : null;
+  return object ? <WorkbenchObjectProvider>
+    <ObjectViewProvider object={object}>
+      <IslandObject object={object} canvasVisible={islands.canvasVisible} />
+    </ObjectViewProvider>
+  </WorkbenchObjectProvider> : null;
 }
 
 const IslandObject = memo(function IslandObject({ object, canvasVisible }: { object: WorkbenchObject; canvasVisible: boolean }) {
   const i18n = useI18n();
   const island = useIsland();
-  const content = useObjectView(object);
+  const content = useObjectView();
   useEffect(() => {
     island.setMeta({ label: object.title, icon: content.icon });
   }, [island, object.title, content.icon]);

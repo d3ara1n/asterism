@@ -15,7 +15,7 @@ import { useIslandOpen } from "../../shared/weave/Weave";
 import { minimumCardHeight, minimumCardWidth } from "./layout";
 import { ObjectActions } from "./ObjectActions";
 import { ObjectCard, type ViewPatch } from "./ObjectCard";
-import { useObjectView } from "./object-view";
+import { ObjectViewProvider, useObjectView } from "./object-view";
 import { cardPresentation } from "./viewport";
 import { useModuleViews } from "../../modules/views";
 import { Spinner } from "@asterism-app/ui/ui/spinner";
@@ -53,7 +53,9 @@ export const ObjectNode = memo(function ObjectNode({
       isConnectable={isConnectable} isConnectableEnd={data.object.receivesLinks} />)}
     {data.object.retiring ? <RetiringObject data={data} overview={overview} />
       : <RendererCardPresentationProvider value={active && presentation === "detail"}>
-        <ObjectNodeContent id={id} data={data} selected={selected} overview={overview} />
+        <ObjectViewProvider object={data.object}>
+          <ObjectNodeContent id={id} data={data} selected={selected} overview={overview} />
+        </ObjectViewProvider>
       </RendererCardPresentationProvider>}
   </>;
 });
@@ -83,7 +85,7 @@ const ObjectNodeContent = memo(function ObjectNodeContent({ id, data, selected, 
   const { object, collapsed } = data;
   const { openObject, closeObject, run, sessionId } = useCardActions();
   const opened = useIslandOpen(objectIslandId(object.id));
-  const content = useObjectView(object);
+  const content = useObjectView();
   const onObjectView = useCallback((patch: ViewPatch) => {
     void run({ type: "view.set", sessionId, objectId: id, ...patch });
   }, [run, sessionId, id]);

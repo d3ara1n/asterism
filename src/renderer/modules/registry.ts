@@ -1,5 +1,5 @@
 import { pluginOf, withValues, type CardAppearance, type ContractReference, type Presentation, type SessionRecord, type UiText } from "@asterism-app/sdk/contracts";
-import type { RecordRenderer, RecordRenderContext, RecordView, CardRenderer, CardView, CreationEntry, ResourceDescription, RendererModule, RendererObjectContext, AnyToolRenderProps, ToolRenderer, ToolView } from "@asterism-app/sdk/renderer";
+import type { RecordRenderer, RecordRenderContext, RecordView, CardRenderer, CreationEntry, ResourceDescription, RendererModule, AnyToolRenderProps, ToolRenderer, ToolView } from "@asterism-app/sdk/renderer";
 import { Box } from "lucide-react";
 import { createElement, type ReactNode } from "react";
 
@@ -59,8 +59,8 @@ export class ViewRegistry {
     this.appearances.set(presentation, appearance);
     return appearance ?? undefined;
   }
-  card(presentation: Presentation, context: RendererObjectContext): CardView | null {
-    return this.cards.get(presentation.contract.id)?.resolve(presentation.data, context) ?? null;
+  cardRenderer(presentation: Presentation): CardRenderer | undefined {
+    return this.cards.get(presentation.contract.id);
   }
   /** Return null for unregistered contracts or decoding failure so the host displays an unknown record; errors from individual views are also treated as unknown. */
   record(record: SessionRecord, context: RecordRenderContext): RecordView | null {
