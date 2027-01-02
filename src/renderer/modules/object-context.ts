@@ -58,14 +58,22 @@ export function useObjectContext(object: WorkbenchObject) {
   return { controller, context };
 }
 
+// Keep the command bound to its controller and object, outside the snapshot's closure scope.
+function objectInvoke(controller: SessionController, id: string): RendererObjectContext["invoke"] {
+  return (contract, input, options) => contentCommand(options?.content,
+    { kind: "resource", sessionId: controller.sessionId, objectId: id, resourceKind: contract.resource.kind, contractId: contract.id },
+    contentScopeId => controller.execute({ type: "resource.command", sessionId: controller.sessionId, objectId: id, command: resourceCall(contract, input), contentScopeId }));
+}
+
 export function useSessionObjectContext(controller: SessionController, object: Pick<WorkbenchObject, "id" | "kind">,
   { ready, error, missing }: RendererObjectContext["view"], records = controller.recordSnapshot()): RendererObjectContext {
   const { id, kind } = object;
   // Build identity-only capabilities outside this hook's closure scope: retained drafts and clients may outlive the view.
   const capabilities = useMemo(() => objectCapabilities(controller.sessionId, id, kind), [controller.sessionId, id, kind]);
+  const invoke = useMemo(() => objectInvoke(controller, id), [controller, id]);
+  const view = useMemo(() => ({ ready, error, missing }), [ready, error, missing]);
   return useMemo<RendererObjectContext>(() => ({
-    ...capabilities,
-    view: { ready, error, missing },
+    ...capabilities, invoke, view,
     session: {
       snapshot: () => records, subscribe: controller.subscribe,
       create: (contract, input, position, options) => contentCommand(options?.content,
@@ -73,10 +81,7 @@ export function useSessionObjectContext(controller: SessionController, object: P
         contentScopeId => controller.execute({ type: "resource.create", sessionId: controller.sessionId, kind: contract.resource.kind, creation: reference(contract), input, position, contentScopeId })),
       refresh: controller.refresh,
     },
-    invoke: (contract, input, options) => contentCommand(options?.content,
-      { kind: "resource", sessionId: controller.sessionId, objectId: id, resourceKind: contract.resource.kind, contractId: contract.id },
-      contentScopeId => controller.execute({ type: "resource.command", sessionId: controller.sessionId, objectId: id, command: resourceCall(contract, input), contentScopeId })),
-  }), [capabilities, controller, records, ready, error, missing, id]);
+  }), [capabilities, invoke, view, controller, records]);
 }
 
 export function SessionObjectServices({ controller, object, children }: {

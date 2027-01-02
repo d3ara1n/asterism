@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { z } from "zod";
 import { AtSign, FileText, FolderKanban, ListChecks, Pencil, RotateCcw, Trash2, TriangleAlert, UserRoundCheck } from "lucide-react";
 import { agentUrl } from "@asterism-app/sdk/contracts";
-import { toolRenderer, useI18n, useRendererObject, type ToolRenderProps } from "@asterism-app/sdk/renderer";
+import { toolRenderer, useI18n, useRendererResource, type ToolRenderProps } from "@asterism-app/sdk/renderer";
 import { Markdown, ReferenceChip, ToolHeader, ToolScrollArea, useToolResourceSubject, Badge, cn } from "@asterism-app/sdk/ui";
 import { SkillReferences } from "../skills/references";
 import { boardMessages as messages } from "../messages/board";
@@ -13,7 +13,7 @@ import styles from "./board.module.css";
 import shared from "../shared/shared.module.css";
 function NotifiedChips({ notified }: { notified: readonly NotifiedRecipient[] }) {
   const i18n = useI18n();
-  const object = useRendererObject();
+  const { ref } = useRendererResource();
   if (!notified.length) return null;
   return <div className={styles.notifiedRow}>
     <Badge variant="outline" className={styles.notifiedBadge}>
@@ -21,7 +21,7 @@ function NotifiedChips({ notified }: { notified: readonly NotifiedRecipient[] })
     </Badge>
     {notified.map((entry, index) => entry.kind === "reactor"
       ? <Badge key={index} variant="outline">{actorDisplayName(i18n, entry)}</Badge>
-      : <ReferenceChip key={index} href={agentUrl(entry.title)} sessionId={object.ref.sessionId} openable>
+      : <ReferenceChip key={index} href={agentUrl(entry.title)} sessionId={ref.sessionId} openable>
           {entry.title}
         </ReferenceChip>
     )}

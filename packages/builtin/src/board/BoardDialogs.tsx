@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
-import { useI18n } from "@asterism-app/sdk/renderer";
+import { useI18n, useRendererResource } from "@asterism-app/sdk/renderer";
 import {
   commonMessages, Button, Dialog, DialogContent, FormDialog, DialogHeader, DialogTitle, Field, FieldGroup, FieldLabel,
   IconButton, Input, ItemGroup, PopoverDescription, ScrollArea, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -38,7 +38,7 @@ export function NewTaskDialog({
   const [blockedBy, setBlockedBy] = useState<string[]>([]);
   const [description, setDescription] = useState("");
   const [acceptance, setAcceptance] = useState("");
-  const { run, error } = useBoardMutation();
+  const { run, error } = useBoardMutation(useRendererResource().invoke);
 
   const taskMap = buildTaskMap(tasks);
   const toggleDep = (taskId: string) => {
@@ -218,7 +218,7 @@ export function GroupsDialog({
   const [creating, setCreating] = useState(false);
   const showCreate = creating || groups.length === 0;
   const [editingId, setEditingId] = useState<string | null>(null);
-  const { run, pending, error } = useBoardMutation();
+  const { run, pending, error } = useBoardMutation(useRendererResource().invoke);
 
   const closeCreate = () => {
     setTitle("");

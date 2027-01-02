@@ -68,6 +68,7 @@ export function BoardTaskIsland({
   }
 
   return <TaskDetail
+    isIsland
     taskId={taskId}
     state={full.state}
     recipients={full.recipients}

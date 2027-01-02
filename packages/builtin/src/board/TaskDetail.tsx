@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } 
 import { ArrowRight, Ban, Check, CheckCircle2, ChevronRight, Eye, Pencil, Play, Plus, RotateCcw, Trash2, TriangleAlert, X } from "lucide-react";
 import { agentUrl, referenceMarkdown, resourceUrl, type ResourceRef } from "@asterism-app/sdk/contracts";
 import {
-  CardHeader, IslandPanel, useI18n, useOptionalRendererObject, useRendererIsland, useRendererResourceNavigation,
+  CardHeader, IslandPanel, useI18n, useRendererIsland, useRendererResourceNavigation,
   type RendererResourceOpenContext,
 } from "@asterism-app/sdk/renderer";
 import {
@@ -128,6 +128,7 @@ export function TaskDetail({
   onSelectTask,
   resource,
   invoke,
+  isIsland = false,
   onMutated,
 }: {
   taskId: string;
@@ -138,19 +139,16 @@ export function TaskDetail({
   initialComposer?: ComposerMode | null;
   back(): void;
   onSelectTask(id: string): void;
-  /** When supplied outside a BoardCard (e.g. a resource island), renders inside IslandPanel and mutates via open-context invoke. */
-  resource?: ResourceRef;
-  invoke?: RendererResourceOpenContext["invoke"];
+  resource: ResourceRef;
+  invoke: RendererResourceOpenContext["invoke"];
+  isIsland?: boolean;
   onMutated?: () => void;
 }) {
   const i18n = useI18n();
-  const object = useOptionalRendererObject();
   const island = useRendererIsland();
   const navigation = useRendererResourceNavigation();
-  const targetResource = resource ?? object?.ref;
-  const sessionId = targetResource?.sessionId ?? "";
-  const isIsland = !object && resource !== undefined;
-  const { run, pending, error } = useBoardMutation(undefined, { invoke, onSuccess: onMutated });
+  const { sessionId } = resource;
+  const { run, pending, error } = useBoardMutation(invoke, { onSuccess: onMutated });
 
   const taskMap = useMemo(() => buildTaskMap(state.tasks), [state.tasks]);
   const blocksMap = useMemo(() => buildBlocksMap(state.tasks), [state.tasks]);
@@ -180,7 +178,7 @@ export function TaskDetail({
   }, [task, editingTitle]);
 
   if (!task || !derived) {
-    if (isIsland && resource) {
+    if (isIsland) {
       return <IslandPanel title={taskId} source={<ResourceSource resource={resource} />} layout="fill">
         <EmptyState className={styles.goneState} icon={<TriangleAlert />} label={i18n.text(messages.taskGone)} />
       </IslandPanel>;
@@ -216,19 +214,17 @@ export function TaskDetail({
 
   /** Each Markdown field opens in the shared editor island and saves through its own patch; cleared optional fields become empty. */
   const openEditor = async (origin: HTMLElement, section: EditableSection) => {
-    if (opening || !targetResource) return;
+    if (opening) return;
     setOpening(section);
     setOpenError(null);
     const title = `${task.id} · ${i18n.text(sectionLabels[section])}`;
     try {
       await island.open({
-        key: `board-${section}:${targetResource.sessionId}:${targetResource.id}:${task.id}`, label: title, size: "content", origin,
+        key: `board-${section}:${sessionId}:${resource.id}:${task.id}`, label: title, size: "content", origin,
         render: () => <Suspense fallback={<IslandPanel title={title}><Spinner /></IslandPanel>}>
           <EditorIsland title={title} filename={`${section}.md`} text={sectionValue(task, section) ?? ""} onSave={async text => {
-            const execute = invoke ?? object?.invoke;
-            if (!execute) throw new Error("Board editor requires a mounted object or open-context invoke.");
             const patch: BoardUpdateArgs = section === "description" ? { description: text } : { [section]: text.trim() || null };
-            const receipt = await execute(MutateBoard, { action: "update_task", id: task.id, patch });
+            const receipt = await invoke(MutateBoard, { action: "update_task", id: task.id, patch });
             if (!receipt.ok) throw receipt.error;
             onMutated?.();
           }} />
@@ -253,14 +249,10 @@ export function TaskDetail({
 
   const headerActions = <>
     <DetailActionsMenu
-      onCopyReference={targetResource
-        ? () => referenceMarkdown(`${task.id} · ${task.title}`, resourceUrl(targetResource.id, boardItemLocation(task.id)))
-        : undefined}
+      onCopyReference={() => referenceMarkdown(`${task.id} · ${task.title}`, resourceUrl(resource.id, boardItemLocation(task.id)))}
       onCopyAll={() => formatBoardTaskMarkdown(task, { groupTitle: currentGroup?.title ?? null, blocks: derived.blocks })}
       copyId={task.id}
-      onOpenInIsland={!isIsland && targetResource
-        ? () => { void navigation.open(targetResource, boardItemLocation(task.id)); }
-        : undefined}
+      onOpenInIsland={isIsland ? undefined : () => { void navigation.open(resource, boardItemLocation(task.id)); }}
     />
     <ConfirmButton label={i18n.text(messages.deleteTask)} icon={<Trash2 />} open={deleteOpen} disabled={pending}
       onOpenChange={open => { if (open || !pending) setDeleteOpen(open); }}>
@@ -487,7 +479,7 @@ export function TaskDetail({
     </ScrollArea>
   );
 
-  if (isIsland && resource) {
+  if (isIsland) {
     return <IslandPanel title={task.id} description={i18n.text(statusLabels[task.status])}
       source={<ResourceSource resource={resource} />} action={headerActions} layout="fill">
       {body}

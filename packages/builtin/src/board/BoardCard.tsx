@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import { AlertTriangle, Check, FolderKanban, Layers, ListFilter, PenLine, Plus, X } from "lucide-react";
-import { CardHeader, useI18n, useRendererCalls, useRendererObject } from "@asterism-app/sdk/renderer";
+import { CardHeader, useI18n, useRendererCalls, useRendererResource } from "@asterism-app/sdk/renderer";
 import {
   ActionMenuToggleItem, DialogSlot, commonMessages, DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup,
   DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger, EmptyState, IconButton, Input, Spinner, StatefulIconButton, cn,
@@ -90,7 +90,8 @@ function BoardMainPage({
   const [newTaskStatus, setNewTaskStatus] = useState<BoardStatus | null>(null);
   const [groupsOpen, setGroupsOpen] = useState(false);
 
-  const { run, pending } = useBoardMutation(message => { toast.error(message); });
+  const { ref, invoke } = useRendererResource();
+  const { run, pending } = useBoardMutation(invoke, { onError: message => { toast.error(message); } });
 
   useEffect(() => {
     if (!editingGoal) setGoalDraft(full.state.goal ?? "");
@@ -176,6 +177,7 @@ function BoardMainPage({
   const renderCard = (task: BoardTask, showGroup = true) => (
     <PipelineTaskCard
       key={task.id}
+      board={ref}
       task={task}
       derived={derivedById.get(task.id)!}
       waitingOn={derivedById.get(task.id)!.isDependencyBlocked ? waitingDependencies(task, taskMap) : []}
@@ -363,7 +365,7 @@ function BoardMainPage({
 }
 
 export function BoardCard({ data }: { data: BoardCardData }) {
-  const object = useRendererObject();
+  const object = useRendererResource();
   const calls = useRendererCalls();
   const i18n = useI18n();
 
@@ -422,6 +424,8 @@ export function BoardCard({ data }: { data: BoardCardData }) {
       <SlidePage key={retained.selectedTaskId ? `task:${retained.selectedTaskId}` : "board"} direction={direction.current}>
         {retained.selectedTaskId ? (
           <TaskDetail
+            resource={object.ref}
+            invoke={object.invoke}
             taskId={retained.selectedTaskId}
             state={full.state}
             recipients={full.recipients}

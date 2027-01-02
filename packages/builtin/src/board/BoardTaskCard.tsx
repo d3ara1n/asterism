@@ -4,7 +4,8 @@ import {
   ArrowDownRight, ArrowUpLeft, CheckCircle2, ChevronLeft, ChevronRight, Eye, Paperclip, Play, Plus, RotateCcw,
   TriangleAlert, UserRound,
 } from "lucide-react";
-import { useI18n, useRendererObject } from "@asterism-app/sdk/renderer";
+import type { ResourceRef } from "@asterism-app/sdk/contracts";
+import { useI18n, useRendererResource } from "@asterism-app/sdk/renderer";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger, IconButton, ScrollArea, TooltipHint, cn } from "@asterism-app/sdk/ui";
 import { boardMessages as messages } from "../messages/board";
 import shared from "../shared/shared.module.css";
@@ -41,6 +42,7 @@ const BOARD_TASK_DRAG_TYPE = "text/x-asterism-board-task";
 const layoutTransition = { duration: 0.2, ease: [0.2, 0.8, 0.2, 1] } as const;
 
 export function PipelineTaskCard({
+  board,
   task,
   derived,
   waitingOn,
@@ -50,6 +52,7 @@ export function PipelineTaskCard({
   onOpen,
   onTransition,
 }: {
+  board: ResourceRef;
   task: BoardTask;
   derived: BoardTaskDerived;
   waitingOn: string[];
@@ -60,7 +63,6 @@ export function PipelineTaskCard({
   onTransition(id: string, status: BoardStatus): void;
 }) {
   const i18n = useI18n();
-  const board = useRendererObject().ref;
   const reducedMotion = useReducedMotion();
 
   const isHovered = topology.hoveredId === task.id;
@@ -176,7 +178,7 @@ export function PipelineTaskCard({
 
 /** Drop handling shared by stage columns, collapsed rails, and swimlane cells; the hover state marks where a drop lands. */
 export function useTaskDrop(onDropTask: (taskId: string) => void) {
-  const board = useRendererObject().ref;
+  const board = useRendererResource().ref;
   const [over, setOver] = useState(false);
   return {
     over,

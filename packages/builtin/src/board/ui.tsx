@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Ban, Check, Eye } from "lucide-react";
 import type { z } from "zod";
 import type { UiText } from "@asterism-app/sdk/contracts";
-import { useI18n, useOptionalRendererObject, type CardStatusTone, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
+import { useI18n, type CardStatusTone, type RendererResourceOpenContext } from "@asterism-app/sdk/renderer";
 import {
   Alert, AlertDescription, Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
   Popover, PopoverContent, PopoverTrigger, Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
@@ -156,8 +156,7 @@ export function BoardError({ error, className }: { error: string | null; classNa
     : null;
 }
 
-export function useBoardMutation(onError?: (message: string) => void, options?: { invoke?: RendererResourceOpenContext["invoke"]; onSuccess?: () => void }) {
-  const object = useOptionalRendererObject();
+export function useBoardMutation(invoke: RendererResourceOpenContext["invoke"], options?: { onError?(message: string): void; onSuccess?(): void }) {
   const i18n = useI18n();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -166,13 +165,11 @@ export function useBoardMutation(onError?: (message: string) => void, options?: 
     setPending(true);
     setError(null);
     try {
-      const execute = options?.invoke ?? object?.invoke;
-      if (!execute) throw new Error("Board mutation requires a mounted object or open-context invoke.");
-      const receipt = await execute(MutateBoard, input);
+      const receipt = await invoke(MutateBoard, input);
       if (!receipt.ok) {
         const text = receipt.error.display ? i18n.text(receipt.error.display) : receipt.error.message;
         setError(text);
-        onError?.(text);
+        options?.onError?.(text);
         return false;
       }
       options?.onSuccess?.();
@@ -180,7 +177,7 @@ export function useBoardMutation(onError?: (message: string) => void, options?: 
     } catch (failure) {
       const text = failure instanceof Error ? failure.message : i18n.text(messages.failed);
       setError(text);
-      onError?.(text);
+      options?.onError?.(text);
       return false;
     } finally {
       setPending(false);
