@@ -1,6 +1,6 @@
 import type { Decoded, Json, RecordContract, RecordQuery, ResourceRef, ResourceSnapshot, SessionRecord, SessionSnapshot, SessionView, RecordInfo } from "@asterism-app/sdk/contracts";
 import type { SessionNode, SessionNodeInfo } from "../shared/session.ts";
-import { foldWorkbench, workbenchRecordIds, type FoldedObject } from "../session/fold.ts";
+import { foldWorkbench, workbenchRecordIds, type FoldedObject, type FoldedState } from "../session/fold.ts";
 import type { NodeView } from "../session/view.ts";
 import { contractQuery } from "../session/query.ts";
 import { deepFreeze } from "../shared/immutable.ts";
@@ -28,9 +28,10 @@ export function resourceSnapshot(ref: ResourceRef, resource: FoldedObject): Reso
   return deepFreeze({ ref: { ...ref }, title: resource.title, data: structuredClone(resource.data) });
 }
 export function sessionSnapshot(source: NodeView): SessionSnapshot {
-  const workbench = () => foldWorkbench(source.read({ scope: "timeline",
-    contracts: workbenchRecordIds,
-  }).map(({ node }) => node));
+  const fold = () => foldWorkbench(source.read({ scope: "timeline", contracts: workbenchRecordIds }).map(({ node }) => node));
+  // Only committed storage views offer reuse. A provisional read must not pin a rolled-back fold.
+  let state: FoldedState | undefined;
+  const workbench = () => source.cachedWorkbench ? (state ??= source.cachedWorkbench() ?? fold()) : fold();
   return {
     ...sessionView(source), position: Object.freeze({ nodeId: source.nodeId }),
     resources: snapshotResources(source.id, workbench),

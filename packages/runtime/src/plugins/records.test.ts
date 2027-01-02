@@ -201,8 +201,12 @@ describe("Contract decoding on shared timelines", () => {
     tree.appendToTimeline(sessionId, created(receiver.id, "Bridge", receiver.kind));
     tree.appendToTimeline(sessionId, created("agent", "Worker"));
     const linked = tree.appendToTimeline(sessionId, attached(receiver.id, "agent"));
+    tree.workbench(sessionId);
+    tree.appendToTimeline(sessionId, event(contract.id, { value: 1 }));
     const before = sessionSnapshot(tree.view(sessionId));
     tree.appendToTimeline(sessionId, event("resource_renamed", { id: "agent", title: "Renamed" }));
+    tree.appendToTimeline(sessionId, event(contract.id, { value: 2 }));
+    expect(tree.workbench(sessionId).objects.find(item => item.id === "agent")?.title).toBe("Renamed");
     const renamed = sessionSnapshot(tree.view(sessionId));
     tree.appendToTimeline(sessionId, event("resource_detached", { id: "agent", receiverId: receiver.id }));
     expect(sessionSnapshot(tree.view(sessionId)).resources.linkedTo(receiver)).toEqual([]);
@@ -216,7 +220,9 @@ describe("Contract decoding on shared timelines", () => {
 
     tree.select(sessionId, linked.id);
     tree.appendToTimeline(sessionId, event("example.plugin/message", { text: "Another branch" }));
+    expect(tree.workbench(sessionId).links).toEqual([{ receiverId: receiver.id, resourceId: "agent" }]);
     expect(sessionSnapshot(tree.view(sessionId)).resources.linkedTo(receiver).map(resource => resource.title)).toEqual(["Worker"]);
+    tree.releaseCache(sessionId);
     expect(before.resources.linkedTo(receiver).map(resource => resource.title)).toEqual(["Worker"]);
     expect(renamed.resources.linkedTo(receiver).map(resource => resource.title)).toEqual(["Renamed"]);
   });

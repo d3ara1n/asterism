@@ -96,7 +96,7 @@ export class SessionTree {
       AND json_extract(payload, '$.data.id') = ? LIMIT 1`).get(sessionId, ResourceCreated.id, id) !== undefined;
   }
 
-  /** Active workbench projection; replay fully on cursor changes and use the actual cursor again after rollback. */
+  /** Always compare with the stored cursor. A rollback or branch switch can leave a different path cached. */
   workbench(sessionId: string): FoldedState {
     const cursor = this.cursor(sessionId);
     const previous = this.workbenches.get(sessionId);
@@ -212,7 +212,7 @@ export class SessionTree {
       .map(r => sessionNodeSchema.parse(JSON.parse(r.payload)));
   }
 
-  /** Capture unresolved bodies only; completed nodes stay immutable and can be read lazily at fixed endpoints. */
+  /** Capture unresolved bodies and share an already folded workbench only at the same committed cursor. */
   view(sessionId: string): NodeView {
     const row = this.requireAvailable(sessionId);
     const upperSeq = this.head(sessionId);
@@ -222,6 +222,10 @@ export class SessionTree {
         return [node.id, node] as const;
       }));
     return { id: sessionId, title: row.title, nodeId: row.cursor,
+      cachedWorkbench: this.db.isTransaction ? undefined : () => {
+        const cached = this.workbenches.get(sessionId);
+        return cached?.cursor === row.cursor ? cached.state : undefined;
+      },
       timelineIds: () => this.pathNodes(sessionId, row.cursor).map(node => node.id),
       ...nodeReads(query => this.indexView(sessionId, row.cursor, upperSeq, query, pending),
         selected => this.readSelected(sessionId, selected, pending)) };
@@ -274,8 +278,13 @@ export class SessionTree {
 
   private readSelected(sessionId: string, selected: readonly SessionNodeInfo[], pending: ReadonlyMap<string, SessionNode>): SequencedNode[] {
     const nodes = this.readNodes(selected, pending);
+    this.learnCreations(sessionId, nodes);
+    return nodes.map((node, index) => ({ node, sequence: selected[index]!.sequence }));
+  }
+
+  /** A committed creation can be learned from a published batch or a historical read. */
+  private learnCreations(sessionId: string, nodes: readonly SessionNode[]) {
     const creations = nodes.filter(node => node.contract === ResourceCreated.id && node.pending !== true);
-    // Learn identities from committed records already read for reconstruction.
     // Captured reads after sleep or archival cannot restore resource availability.
     if (creations.length && !this.db.isTransaction && this.lifecycle(sessionId) === "active") {
       for (const node of creations) {
@@ -283,7 +292,6 @@ export class SessionTree {
         if (created.success) this.identities.set(created.data.id, { sessionId, id: created.data.id, kind: created.data.type });
       }
     }
-    return nodes.map((node, index) => ({ node, sequence: selected[index]!.sequence }));
   }
 
   private indexView(sessionId: string, nodeId: string | null, upperSeq: number, query: NodeQuery, pending: ReadonlyMap<string, SessionNode>): SessionNodeInfo[] {
@@ -343,6 +351,10 @@ export class SessionTree {
       this.db.exec("ROLLBACK TO append_session_node; RELEASE append_session_node");
       throw error;
     }
+    // A direct non-structural append preserves the frozen fold. Never bridge an unread
+    // resource change or a different parent, even within the same transaction.
+    const cached = this.workbenches.get(sessionId);
+    if (cached?.cursor === parentId && !workbenchRecordIds.includes(full.contract)) cached.cursor = full.id;
     return full;
   }
 
@@ -397,8 +409,10 @@ export class SessionTree {
   }
   /** Committed nodes with sequence numbers above seq; post-commit notifications use this to obtain batch records. */
   since(sessionId: string, seq: number): SessionNode[] {
-    return (this.db.prepare("SELECT payload FROM session_nodes WHERE session_id = ? AND seq > ? ORDER BY seq").all(sessionId, seq) as { payload: string }[])
+    const nodes = (this.db.prepare("SELECT payload FROM session_nodes WHERE session_id = ? AND seq > ? ORDER BY seq").all(sessionId, seq) as { payload: string }[])
       .map(row => sessionNodeSchema.parse(JSON.parse(row.payload)));
+    this.learnCreations(sessionId, nodes);
+    return nodes;
   }
   /** Overwrite session titles without appending nodes. */
   setTitle(sessionId: string, text: string): void {

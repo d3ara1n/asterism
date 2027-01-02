@@ -327,7 +327,7 @@ export class SessionService {
       this.committing = { sessionId, writer, objects, completed };
       try {
         const result = work(writer);
-        // Presence and links affect execution validation; rebuild after successful commits and before observer dispatch.
+        // Resolve presence and links at the final cursor before committing and dispatching observers.
         this.tree.workbench(sessionId);
         return result;
       }

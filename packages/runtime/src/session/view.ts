@@ -2,6 +2,7 @@ import type { RecordQuery } from "@asterism-app/sdk/contracts";
 import type { SessionNode, SessionNodeInfo } from "../shared/session.ts";
 import { sessionTimeline } from "../shared/session-timeline.ts";
 import { selectNodes } from "./query.ts";
+import type { FoldedState } from "./fold.ts";
 
 /** Query ranges and contract filters; omitted edge returns all matching nodes. */
 export type NodeQuery = RecordQuery;
@@ -11,6 +12,8 @@ export interface NodeView {
   readonly id: string;
   readonly title: string;
   readonly nodeId: string | null;
+  /** Look up an existing frozen fold at this committed position without retaining it for record-only readers. */
+  cachedWorkbench?(): FoldedState | undefined;
   read(query: NodeQuery): SequencedNode[];
   index(query: NodeQuery): readonly SessionNodeInfo[];
   readMissing(query: NodeQuery, known: ReadonlyMap<string, unknown>): {

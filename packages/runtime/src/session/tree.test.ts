@@ -142,6 +142,23 @@ describe("Session-level flat tree", () => {
     expect(tree.workbench(s)).toEqual(before);
     expect(before.links).toEqual([{ receiverId: "a", resourceId: "b" }]);
   });
+
+  it("does not carry a provisional removal through an ordinary append after a savepoint rollback", () => {
+    const { db, tree, s } = setup();
+    tree.appendToTimeline(s, created("a", "A"));
+    tree.appendToTimeline(s, created("b", "B"));
+    tree.appendToTimeline(s, attached("a", "b"));
+    const linked = tree.workbench(s);
+    db.exec("BEGIN; SAVEPOINT inner");
+    tree.appendToTimeline(s, removed("b"));
+    tree.appendToTimeline(s, record("after removal"));
+    expect(tree.workbench(s).links).toEqual([]);
+    db.exec("ROLLBACK TO inner; RELEASE inner");
+    tree.appendToTimeline(s, record("after rollback"));
+    expect(tree.workbench(s)).toEqual(linked);
+    db.exec("COMMIT");
+    expect(tree.savedResources(s).map(item => item.id)).toEqual(["a", "b"]);
+  });
 });
 
 describe("Resource identities learned from record reads", () => {
