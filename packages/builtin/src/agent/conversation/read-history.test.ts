@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SessionRecord, ToolOutcome } from "@asterism-app/sdk/contracts";
+import type { RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { ContextCheckpoint, ToolExecution } from "@asterism-app/builtin-api/contracts";
 import { historyFixture as fixture } from "../../shared/history-fixture";
 import { agentSource, call, event, message, node, text } from "@asterism-app/runtime/session/test-nodes";
@@ -13,6 +14,29 @@ const completion = { finishReason: "stop", rawFinishReason: null, providerRespon
   usage: { input: 100, output: 10, total: 110, cacheRead: 50, cacheWrite: null, reasoning: null } };
 
 describe("Agent history dependencies", () => {
+  it("does not materialize settled prefix metadata again on a repeated snapshot or a foreign append", () => {
+    const old = node("old", null, text("a", "first", 0, "Done"));
+    const pending = { ...node("pending", old.id, call("a", "work", 0, "tool", { outcome: null })), pending: true };
+    const latest = node("latest", pending.id, text("a", "later", 0, "More"));
+    const indexed = new Set<string>();
+    const tracked = (snapshot: RendererSessionSnapshot): RendererSessionSnapshot => ({
+      ...snapshot, records: { ...snapshot.records, index(query) {
+        const records = snapshot.records.index(query);
+        for (const record of records) indexed.add(record.id);
+        return records;
+      } },
+    });
+    const initial = tracked(fixture([old, pending, latest]).remote);
+    const appended = tracked(fixture([old, pending, latest, node("other", latest.id, message("b", "Hello"))]).remote);
+    for (const read of ["conversation", "steps", "measurements"] as const) {
+      const previous = observeHistory(null, initial, "a", read);
+      indexed.clear();
+      observeHistory(previous, initial, "a", read);
+      expect(observeHistory(previous, appended, "a", read)?.snapshot).toBe(initial);
+      expect(indexed.has(old.id)).toBe(false);
+    }
+  });
+
   it("reuses all three reads across another Agent's reply, but includes a later feedback anchor on that reply", async () => {
     const input = node("input", null, message("a", "Inspect"));
     const initial = fixture([input]).remote;
@@ -34,10 +58,12 @@ describe("Agent history dependencies", () => {
     const request = call("a", "work", 0, "tool", { outcome: null });
     const pending = { ...node("pending", input.id, request), pending: true };
     const later = node("later", pending.id, message("a", "More"));
+    const initial = fixture([input]).remote;
     const before = fixture([input, pending, later]).remote;
     const after = fixture([input, { ...node("pending", input.id, call("a", "work", 0, "tool")), pending: false }, later]).remote;
     for (const read of ["conversation", "steps", "measurements"] as const) {
-      const previous = observeHistory(null, before, "a", read);
+      const previous = observeHistory(observeHistory(null, initial, "a", read), before, "a", read);
+      expect(previous?.snapshot).toBe(before);
       expect(observeHistory(previous, after, "a", read)?.snapshot).toBe(after);
     }
   });
@@ -52,6 +78,17 @@ describe("Agent history dependencies", () => {
     expect(selected("steps")).toBe(before);
     expect(selected("conversation", "run")).toBe(after);
     expect(selected("measurements")).toBe(after);
+  });
+
+  it("ignores run checkpoints for measurements without letting one mask an earlier Agent checkpoint", () => {
+    const checkpoint = event(ContextCheckpoint.id, {}, { source: agentSource("a") });
+    const input = node("input", null, message("a", "Start"));
+    const previous = observeHistory(null, fixture([input]).remote, "a", "measurements");
+    const run = node("run", input.id, { ...checkpoint, group: "run" });
+    expect(observeHistory(previous, fixture([input, run]).remote, "a", "measurements")).toBe(previous);
+    const own = node("own", run.id, checkpoint);
+    const after = fixture([input, run, own, node("later", own.id, { ...checkpoint, group: "run" })]).remote;
+    expect(observeHistory(previous, after, "a", "measurements")?.snapshot).toBe(after);
   });
 
   it("drops a previous observation when rewinding or branching past its foreign tip", () => {

@@ -44,9 +44,9 @@ describe("Remote record observations", () => {
     const snapshot = f.snapshot(undefined, "b");
     expect(snapshot.records.index({ scope: "session" }).map(info => info.id)).toEqual(["a", "b", "fork"]);
     // IDs restrict membership, not ordering. Looking up a tip must not request its body.
-    expect(snapshot.records.lastInfo({ scope: "timeline", ids: ["fork", "b", "a"] })?.id).toBe("b");
-    expect(snapshot.records.lastInfo({ scope: "session", ids: ["fork", "b", "a"] })?.id).toBe("fork");
-    expect(snapshot.records.lastInfo({ scope: "timeline", ids: ["fork"] })).toBeNull();
+    expect(snapshot.records.index({ scope: "timeline", ids: ["fork", "b", "a"], edge: "last" })[0]?.id).toBe("b");
+    expect(snapshot.records.index({ scope: "session", ids: ["fork", "b", "a"], edge: "last" })[0]?.id).toBe("fork");
+    expect(snapshot.records.index({ scope: "timeline", ids: ["fork"], edge: "last" })[0]).toBeUndefined();
     expect(f.requests).toEqual([]);
     const [first, second] = await Promise.all([
       snapshot.records.all({ scope: "timeline", from: "b" }),
@@ -67,8 +67,8 @@ describe("Remote record observations", () => {
     const current = f.snapshot();
     expect((await current.records.all({ scope: "timeline" }))[0]).toMatchObject({ pending: false, data: { output: "Answer" } });
     expect((await old.records.all({ scope: "timeline" }))[0]).toMatchObject({ pending: true, data: { output: null } });
-    expect(old.records.lastInfo({ scope: "timeline" })?.pending).toBe(true);
-    expect(current.records.lastInfo({ scope: "timeline" })?.pending).toBe(false);
+    expect(old.records.index({ scope: "timeline", edge: "last" })[0]?.pending).toBe(true);
+    expect(current.records.index({ scope: "timeline", edge: "last" })[0]?.pending).toBe(false);
     expect(f.requests).toEqual([["operation"]]);
   });
 
@@ -82,15 +82,31 @@ describe("Remote record observations", () => {
     const rewind = store.snapshot({ ...initial, cursor: root.id });
     const fork = store.snapshot({ ...initial, ...store.apply(initial, [right]), cursor: right.id });
     const query = { scope: "timeline" as const, contracts: [root.contract, left.contract] };
-    expect(fork.records.lastInfo(query)?.id).toBe("right");
-    expect(rewind.records.lastInfo(query)?.id).toBe("root");
+    expect(fork.records.index({ ...query, edge: "last" })[0]?.id).toBe("right");
+    expect(rewind.records.index({ ...query, edge: "last" })[0]?.id).toBe("root");
+    expect(() => rewind.records.index({ ...query, before: "right" })).toThrow("outside the selected scope");
+    expect(() => rewind.records.index({ scope: "session", before: "right" })).toThrow("outside the selected scope");
     expect(rewind.records.index({ scope: "session", ids: ["right", "left"] }).map(r => r.id)).toEqual(["left"]);
     const reading = before.resources.all();
     expect(fork.records.index({ ...query, source: null }).map(r => r.id)).toEqual(["root", "right"]);
-    expect(before.records.lastInfo(query)?.id).toBe("left");
+    expect(before.records.index({ ...query, edge: "last" })[0]?.id).toBe("left");
     expect(() => fork.records.index({ ...query, from: "left", ids: [] })).toThrow("outside the selected scope");
     expect(await reading).toEqual([]);
     expect((await fork.resources.all()).map(r => r.title)).toEqual(["Reader", "Writer"]);
+  });
+
+  it("bounds a fork by path positions before filtering out the range anchors", () => {
+    const { snapshot } = fixture([
+      node("root", null, event("test/body", "Root")),
+      node("left", "root", event("test/body", "Other branch")),
+      node("right", "root", event("test/body", "This branch")),
+      node("tip", "right", event("test/body", "Tip")),
+    ]);
+    const { records } = snapshot();
+    const range = { from: "root", before: "tip", ids: ["left", "right"] };
+    expect(records.index({ scope: "timeline", ...range }).map(r => r.id)).toEqual(["right"]);
+    expect(records.index({ scope: "session", ...range }).map(r => r.id)).toEqual(["left", "right"]);
+    expect(records.index({ scope: "timeline", from: "right", before: "tip" }).map(r => r.id)).toEqual(["right"]);
   });
 
   it("uses each observation's operation state even when the indexed path was built before completion", async () => {
@@ -100,12 +116,12 @@ describe("Remote record observations", () => {
     const state = { sessionId: "s", title: "Session", cursor: op.id, nodes: [nodeInfo(op, 1)], pending: [op] };
     const first = store.snapshot(state);
     const query = { scope: "timeline" as const, source: "a", contracts: [op.contract] };
-    expect(first.records.lastInfo(query)?.pending).toBe(true);
+    expect(first.records.index({ ...query, edge: "last" })[0]?.pending).toBe(true);
     const next = store.snapshot({ ...state, ...store.apply(state, [], [done]) });
-    expect(next.records.lastInfo(query)).toMatchObject({ sequence: 1, pending: false });
+    expect(next.records.index({ ...query, edge: "last" })[0]).toMatchObject({ sequence: 1, pending: false });
     expect((await next.records.all(query))[0]?.data).toBe("Result");
     expect((await first.records.all(query))[0]?.data).toBe("Running");
-    expect(first.records.lastInfo(query)?.pending).toBe(true);
+    expect(first.records.index({ ...query, edge: "last" })[0]?.pending).toBe(true);
   });
 
   // A failed transfer is not an empty query and must not leave a permanently rejected cache entry.

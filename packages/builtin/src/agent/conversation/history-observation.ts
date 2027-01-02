@@ -2,11 +2,19 @@ import { useCallback } from "react";
 import type { RecordInfo } from "@asterism-app/sdk/contracts";
 import type { RendererSessionSnapshot } from "@asterism-app/sdk/renderer";
 import { AgentInputMessage, ContextCheckpoint, ContextPruning, executionRecordIds } from "@asterism-app/builtin-api/contracts";
-import { observeRecords, usePresentedObservation, type HistoryObservation } from "../../shared/history-observation.ts";
+import { retainsTimeline, usePresentedObservation } from "../../shared/history-observation.ts";
 import type { ConversationFeedback } from "../feedback.ts";
 import { conversationRecordIds } from "./history-window.ts";
 
 type HistoryRead = "conversation" | "steps" | "measurements";
+interface HistoryObservation {
+  snapshot: RendererSessionSnapshot;
+  source: string;
+  read: HistoryRead;
+  group: string | null;
+  pending: string[];
+}
+
 const observedContracts = {
   conversation: conversationRecordIds,
   steps: [AgentInputMessage.id, ...executionRecordIds],
@@ -23,27 +31,41 @@ export function timelinePath(snapshot: RendererSessionSnapshot): readonly Record
   return path;
 }
 
-/** A record fixes its ancestry. Only pending results can change inside that prefix.
- * Feedback can also require positions beyond the last record written by this Agent. */
+/** A retained tip fixes the whole prefix, including foreign feedback positions.
+ * Only previously pending results can change inside it. */
 export function observeHistory(previous: HistoryObservation | null, snapshot: RendererSessionSnapshot | null, source: string,
   read: HistoryRead, group: string | null = null, feedback: readonly ConversationFeedback[] = []): HistoryObservation | null {
   if (!snapshot) return null;
-  const records = snapshot.records.index({ scope: "timeline", source, contracts: observedContracts[read],
-    group: read === "measurements" ? undefined : group });
-  let last: RecordInfo | undefined;
+  const retained = previous && previous.source === source && previous.read === read && previous.group === group
+    && retainsTimeline(previous.snapshot, snapshot) ? previous : null;
+  if (retained?.snapshot === snapshot) return retained;
+
+  const { records } = snapshot;
   const pending: string[] = [];
-  for (const record of records) {
-    // Measurements use executions and pruning across groups, but only ungrouped checkpoints.
+  if (retained?.pending.length) {
+    for (const record of records.index({ scope: "timeline", ids: retained.pending })) {
+      if (record.pending) pending.push(record.id);
+    }
+  }
+
+  // The lower bound is inclusive. The old tip is already accounted for, including any completion.
+  const from = retained?.snapshot.position.nodeId ?? undefined;
+  const range = { scope: "timeline" as const, from };
+  let changed = !retained || pending.length !== retained.pending.length;
+  for (const record of records.index({ ...range, source, contracts: observedContracts[read],
+    group: read === "measurements" ? undefined : group })) {
+    if (record.id === from) continue;
+    // Measurements span runs, but a run's checkpoint never sets the Agent's boundary.
     if (read === "measurements" && record.contract.id === ContextCheckpoint.id && record.group !== undefined) continue;
-    last = record;
+    changed = true;
     if (record.pending) pending.push(record.id);
   }
-  if (read === "conversation" && feedback.length) {
+
+  if (!changed && read === "conversation" && feedback.length) {
     const ids = feedback.flatMap(entry => entry.afterNodeId === null ? [] : [entry.afterNodeId]);
-    const anchor = snapshot.records.lastInfo({ scope: "timeline", ids, ...(group === null ? {} : { source, group }) });
-    if (anchor && (!last || anchor.sequence > last.sequence)) last = anchor;
+    changed = records.index({ ...range, ids, ...(group === null ? {} : { source, group }) }).some(record => record.id !== from);
   }
-  return observeRecords(previous, snapshot, JSON.stringify([source, read, group, last?.id, pending]));
+  return changed ? { snapshot, source, read, group, pending } : retained;
 }
 
 /** The fixed read handle lives only with the mounted reader, not with retained window state. */

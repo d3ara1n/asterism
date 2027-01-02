@@ -1,7 +1,7 @@
 import type { RecordQuery } from "@asterism-app/sdk/contracts";
 import type { SessionNodeInfo } from "@asterism-app/runtime/shared/session";
 import { SessionError } from "@asterism-app/runtime/shared/session-timeline";
-import { selectNodes } from "@asterism-app/runtime/session/query";
+import { selectNodeRange } from "@asterism-app/runtime/session/query";
 
 type Nodes = readonly SessionNodeInfo[];
 const sourceOf = (node: SessionNodeInfo) => node.source?.resource?.id ?? null;
@@ -18,16 +18,16 @@ function pop<K>(buckets: Map<K, SessionNodeInfo[]>, key: K) {
   if (!bucket.length) buckets.delete(key);
 }
 
-/** A previous tip may still be on the indexed path. Only its prefix belongs to that observation. */
-function through(nodes: Nodes, sequence: number): Nodes {
-  if (!nodes.length || nodes[nodes.length - 1]!.sequence <= sequence) return nodes;
+/** Number of entries through the given append position, including a previous tip on the indexed path. */
+function upperBound(nodes: Nodes, sequence: number): number {
+  if (!nodes.length || nodes[nodes.length - 1]!.sequence <= sequence) return nodes.length;
   let low = 0, high = nodes.length;
   while (low < high) {
     const mid = (low + high) >>> 1;
     if (nodes[mid]!.sequence <= sequence) low = mid + 1;
     else high = mid;
   }
-  return nodes.slice(0, low);
+  return low;
 }
 
 /**
@@ -85,36 +85,42 @@ export class SessionRecordIndex {
   select(nodes: Nodes, cursor: string | null, query: RecordQuery): SessionNodeInfo[] {
     const timeline = query.scope === "timeline";
     const upper = timeline ? this.locate(nodes, cursor) : nodes.length;
-    const { ids, contracts, source } = query;
-    // Anchors belong to the unfiltered scope, even when the filters would produce no rows.
-    const unbounded = query.from === undefined && query.before === undefined;
-    if (unbounded && ids) {
+    const { ids, contracts, source, from, before } = query;
+    const scopedSequence = (id: string) => {
+      const sequence = this.sequences.get(id);
+      return sequence !== undefined && sequence <= upper && (!timeline || this.members.has(id)) ? sequence : undefined;
+    };
+    // Resolve anchors in the unfiltered scope. Even a bucket missing both anchors
+    // can then use the same (after, through] interval in session append order.
+    const after = from === undefined ? 0 : (scopedSequence(from) ?? 0) - 1;
+    const through = before === undefined ? upper : (scopedSequence(before) ?? 0) - 1;
+    if (after < 0 || after > through) throw new SessionError("invalid_argument", "The record range is outside the selected scope.");
+    // Bucket entries can predate completion. The captured array owns the observed pending flag.
+    const scan = (ordered: Nodes) => selectNodeRange(query,
+      after ? upperBound(ordered, after) : 0, upperBound(ordered, through), i => nodes[ordered[i]!.sequence - 1]!);
+    if (ids) {
       const candidates: SessionNodeInfo[] = [];
       for (const id of new Set(ids)) {
-        const sequence = this.sequences.get(id);
-        if (sequence !== undefined && sequence <= upper && (!timeline || this.members.has(id))) {
-          candidates.push(nodes[sequence - 1]!);
-        }
+        const sequence = scopedSequence(id);
+        if (sequence !== undefined) candidates.push(nodes[sequence - 1]!);
       }
-      return selectNodes(candidates.sort((a, b) => a.sequence - b.sequence), query);
+      return scan(candidates.sort((a, b) => a.sequence - b.sequence));
     }
-    if (!timeline) return selectNodes(nodes, query);
+    if (!timeline) return selectNodeRange(query, after, through, i => nodes[i]!);
     let candidates: Nodes = this.path;
-    if (unbounded && source !== undefined) candidates = this.sources.get(source) ?? [];
-    if (unbounded && contracts?.length === 1) {
+    if (source !== undefined) candidates = this.sources.get(source) ?? [];
+    if (contracts?.length === 1) {
       const bucket = this.contracts.get(contracts[0]!) ?? [];
       if (bucket.length < candidates.length) candidates = bucket;
-    } else if (unbounded && source === undefined && contracts && query.edge === "last" && (query.limit ?? 1) === 1) {
+    } else if (source === undefined && contracts && query.edge === "last" && (query.limit ?? 1) === 1) {
       // A multi-contract lookup needs just the newest match from each ordered bucket.
       let latest: SessionNodeInfo | undefined;
       for (const contract of contracts) {
-        const [match] = selectNodes(through(this.contracts.get(contract) ?? [], upper), query);
+        const [match] = scan(this.contracts.get(contract) ?? []);
         if (match && (!latest || match.sequence > latest.sequence)) latest = match;
       }
-      return latest ? [nodes[latest.sequence - 1]!] : [];
+      return latest ? [latest] : [];
     }
-    const selected = selectNodes(through(candidates, upper), query);
-    // Bucket entries can predate completion. The captured array owns the observed pending flag.
-    return selected.map(node => nodes[node.sequence - 1]!);
+    return scan(candidates);
   }
 }
