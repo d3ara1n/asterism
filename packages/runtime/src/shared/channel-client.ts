@@ -1,10 +1,10 @@
 import type { ChannelContract, ChannelEnd, ChannelValue, ResourceRef } from "@asterism-app/sdk/contracts";
 import type { RendererChannel } from "@asterism-app/sdk/renderer";
 import type { ChannelBridge, ChannelFrame } from "./connection.ts";
+import { ChannelInbox } from "./channel-inbox.ts";
 
 class ClientChannel implements RendererChannel {
-  private readonly listeners = new Set<(data: ChannelValue) => void>();
-  private buffered: ChannelValue[] | null = [];
+  private readonly inbox = new ChannelInbox();
   private ended: ChannelEnd | null = null;
   private resolveClosed!: (end: ChannelEnd) => void;
   readonly closed = new Promise<ChannelEnd>(resolve => { this.resolveClosed = resolve; });
@@ -14,22 +14,15 @@ class ClientChannel implements RendererChannel {
     this.post(data);
   }
   onMessage(listener: (data: ChannelValue) => void) {
-    this.listeners.add(listener);
-    const pending = this.buffered;
-    this.buffered = null;
-    for (const data of pending ?? []) listener(data);
-    return () => { this.listeners.delete(listener); };
+    return this.inbox.onMessage(listener);
   }
   receive(data: ChannelValue) {
-    if (this.ended) return;
-    if (this.buffered) { this.buffered.push(data); return; }
-    for (const listener of this.listeners) {
-      try { listener(data); } catch (error) { console.error("Channel listener failed.", error); }
-    }
+    this.inbox.receive(data);
   }
   end(end: ChannelEnd) {
     if (this.ended) return;
-    this.ended = end; this.buffered = null; this.listeners.clear();
+    this.ended = end;
+    this.inbox.close();
     this.resolveClosed(end);
   }
   close() {

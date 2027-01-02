@@ -43,7 +43,11 @@ import type { ChannelContract, ChannelEnd, ChannelValue } from "./channels.ts";
 import type { ReferenceTargetProvider } from "./renderer-references.ts";
 import type { RendererResourceOpener, RendererResourceLocationActions } from "./renderer-resource-open.ts";
 
-/** The frontend end of a channel: messages are delivered in order and buffered until a listener registers; closed resolves when either end terminates. */
+/**
+ * The frontend end of a channel. The first listener synchronously receives buffered messages in send order.
+ * Closing stops delivery, discards pending messages and resolves closed. Synchronous listener errors are
+ * reported and isolated. Listeners handle their own asynchronous failures; delivery does not await them.
+ */
 export interface RendererChannel<Up extends ChannelValue = ChannelValue, Down extends ChannelValue = ChannelValue> {
   send(data: Up): void;
   onMessage(listener: (data: Down) => void): () => void;

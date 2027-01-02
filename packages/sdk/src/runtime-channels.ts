@@ -2,7 +2,9 @@ import type { ChannelContract, ChannelEnd, ChannelValue } from "./channels.ts";
 import type { ObjectReader } from "./objects.ts";
 
 /**
- * The backend end of a channel. Messages are delivered in send order; messages arriving before listener registration are buffered and delivered in order when the first listener registers.
+ * The backend end of a channel. The first listener synchronously receives buffered messages in send order.
+ * Closing stops delivery and discards pending messages. Synchronous listener errors are reported and isolated,
+ * not treated as open failures. Listeners handle their own asynchronous failures; delivery does not await them.
  * signal aborts when either end closes, the object leaves the current set, the plugin shuts down, or the connection disconnects; reason is ChannelEnd.
  */
 export interface ObjectChannel<Up extends ChannelValue = ChannelValue, Down extends ChannelValue = ChannelValue> {

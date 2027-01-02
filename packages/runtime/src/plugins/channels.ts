@@ -1,5 +1,6 @@
 import { belongsTo, type ChannelEnd, type ChannelValue, type ResourceRef } from "@asterism-app/sdk/contracts";
 import { PluginApiError, type ChannelContribution, type ObjectChannel } from "@asterism-app/sdk/runtime";
+import { ChannelInbox } from "../shared/channel-inbox.ts";
 import type { SdkContext } from "./sdk-context.ts";
 import type { PluginHostServices } from "./loader.ts";
 
@@ -17,8 +18,7 @@ export interface OpenedChannel {
 
 class HostChannel implements ObjectChannel {
   private readonly controller = new AbortController();
-  private readonly listeners = new Set<(data: ChannelValue) => void>();
-  private buffered: ChannelValue[] | null = [];
+  private readonly inbox = new ChannelInbox();
   constructor(readonly object: ObjectChannel["object"], readonly ref: ResourceRef, private readonly owner: string,
     private readonly peer: ChannelPeer, private readonly released: (channel: HostChannel) => void) {}
   get signal() { return this.controller.signal; }
@@ -28,22 +28,14 @@ class HostChannel implements ObjectChannel {
     this.peer.deliver(data);
   }
   onMessage(listener: (data: ChannelValue) => void) {
-    this.listeners.add(listener);
-    const pending = this.buffered;
-    this.buffered = null;
-    for (const data of pending ?? []) listener(data);
-    return () => { this.listeners.delete(listener); };
+    return this.inbox.onMessage(listener);
   }
   receive(data: ChannelValue) {
-    if (this.signal.aborted) return;
-    if (this.buffered) { this.buffered.push(data); return; }
-    for (const listener of this.listeners) {
-      try { listener(data); } catch (error) { console.error("Channel listener failed.", error); }
-    }
+    this.inbox.receive(data);
   }
   close(end: ChannelEnd = { reason: "closed" }, notify = true) {
     if (this.signal.aborted) return;
-    this.buffered = null; this.listeners.clear();
+    this.inbox.close();
     this.controller.abort(end);
     this.released(this);
     if (notify) this.peer.ended(end);
