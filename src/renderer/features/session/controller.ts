@@ -121,10 +121,16 @@ export class SessionController {
   connect(): () => void {
     if (this.connections++ === 0) {
       const scope = this.scope = new AbortController();
-      // Another window can already be watching. Its broadcast deltas need a baseline from this subscription.
+      // A page joining a running session must receive a baseline before applying live deltas.
       let initialized = false;
       const unsubscribe = this.bridge.onChanged(event => {
         if (scope.signal.aborted || event.sessionId !== this.sessionId) return;
+        // Sleep or archival releases watches even if the page stays mounted across reactivation.
+        if (initialized && event.kind === "session.lifecycle" && event.reactivated) {
+          initialized = false;
+          void this.refresh();
+          return;
+        }
         if (event.kind === "session.snapshot") initialized = true;
         if (initialized) this.receive(event);
       });

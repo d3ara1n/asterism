@@ -194,12 +194,7 @@ export class SessionService {
         await this.deactivate(sessionId, "archive");
         this.refreshSleep();
       },
-      restoreSession: sessionId => {
-        this.tree.restore(sessionId);
-        this.restorePlugins(sessionId);
-        this.refreshSleep();
-        this.changed({ kind: "session.lifecycle", sessionId });
-      },
+      restoreSession: sessionId => this.restoreSession(sessionId),
       stateChanged: (sessionId, opts) => {
         if (opts?.refreshSleep) this.refreshSleep();
         this.changed({ kind: "session.lifecycle", sessionId });
@@ -643,9 +638,15 @@ export class SessionService {
     if (woke) {
       this.refreshArchive();
       this.restorePlugins(sessionId);
-      this.changed({ kind: "session.lifecycle", sessionId });
+      this.changed({ kind: "session.lifecycle", sessionId, reactivated: true });
     }
     this.refreshSleep();
+  }
+  private restoreSession(sessionId: string): void {
+    this.tree.restore(sessionId);
+    this.restorePlugins(sessionId);
+    this.refreshSleep();
+    this.changed({ kind: "session.lifecycle", sessionId, reactivated: true });
   }
   private isOpen(sessionId: string): boolean {
     const watch = this.watching.get(sessionId);
@@ -733,6 +734,9 @@ export class SessionService {
   releaseWatches(owner: SessionWatchOwner): void {
     for (const sessionId of this.watching.keys()) this.unwatch(sessionId, owner);
   }
+  isWatching(sessionId: string, owner: SessionWatchOwner): boolean {
+    return this.watching.get(sessionId)?.owners.has(owner) ?? false;
+  }
   private unwatch(sessionId: string, owner: SessionWatchOwner): void {
     const owners = this.watching.get(sessionId)?.owners;
     if (!owners) return;
@@ -811,10 +815,7 @@ export class SessionService {
         this.refreshSleep();
         return { kind: "accepted", sessionId: command.sessionId };
       case "restore":
-        this.tree.restore(command.sessionId);
-        this.restorePlugins(command.sessionId);
-        this.refreshSleep();
-        this.changed({ kind: "session.lifecycle", sessionId: command.sessionId });
+        this.restoreSession(command.sessionId);
         return { kind: "accepted", sessionId: command.sessionId };
       case "rename":
         try { this.assignTitle(command.sessionId, command.title, null); }

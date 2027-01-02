@@ -157,7 +157,8 @@ export class ApplicationController {
     // Public title events update titles immediately; session commits and lifecycle changes coalesce catalog rereads.
     const stopSessions = this.bridge.session.onChanged(event => {
       if (event.kind === "session.committed") { this.committed(event.sessionId); return; }
-      if ((event.kind !== "session.changed" && event.kind !== "session.lifecycle") || this.pending) return;
+      const kind = event.kind === "session.catalog" ? event.origin : event.kind;
+      if ((kind !== "session.changed" && kind !== "session.lifecycle") || this.pending) return;
       this.pending = setTimeout(() => { this.pending = null; void this.refresh({ quiet: true }); }, this.settleMs);
     });
     if (read) void this.refresh();

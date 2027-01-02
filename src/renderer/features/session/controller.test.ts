@@ -11,7 +11,7 @@ function data(): SessionData {
 }
 const accepted: SessionResult = { ok: true, reply: { kind: "accepted", sessionId: "s" } };
 async function flush() { for (let i = 0; i < 6; i++) await Promise.resolve(); }
-function fixture() {
+function fixture(mode: "open" | "watch" = "open") {
   let listener: (event: SessionChanged) => void = () => {};
   const requests: Array<{ command: SessionCommand; resolve(result: SessionResult): void }> = [];
   const release = vi.fn();
@@ -19,7 +19,7 @@ function fixture() {
     execute: command => new Promise(resolve => requests.push({ command, resolve })),
     onChanged: callback => { listener = callback; return () => {}; },
   };
-  const controller = new SessionController(bridge, "s", "open", release);
+  const controller = new SessionController(bridge, "s", mode, release);
   const notify = (event: SessionChanged) => listener(event);
   const open = (initial = data()) => {
     const disconnect = controller.connect();
@@ -105,6 +105,21 @@ describe("Current session data", () => {
     expect(f.controller.getSnapshot().data?.title).toBe("Renamed");
     expect(f.controller.getActivity().busyObjectIds).toEqual(["a"]);
     expect(f.requests).toHaveLength(1);
+    disconnect();
+  });
+
+  it("reestablishes a mounted passive watch after wake without opening the session or reapplying old deltas", () => {
+    const f = fixture("watch"), disconnect = f.open();
+    f.notify({ kind: "session.lifecycle", sessionId: "s" });
+    f.notify({ kind: "session.lifecycle", sessionId: "s", reactivated: true });
+    expect(f.requests.map(request => request.command.type)).toEqual(["watch", "watch"]);
+    f.notify({ kind: "session.progress", sessionId: "s", busyObjectIds: ["old"], timelineBusy: false, live: null });
+    expect(f.controller.getActivity().busyObjectIds).toEqual([]);
+    f.notify({ kind: "session.snapshot", sessionId: "s", data: { ...data(), title: "Restored" } });
+    f.requests[1]!.resolve(accepted);
+    f.notify({ kind: "session.progress", sessionId: "s", busyObjectIds: ["new"], timelineBusy: false, live: null });
+    expect(f.controller.getSnapshot().data?.title).toBe("Restored");
+    expect(f.controller.getActivity().busyObjectIds).toEqual(["new"]);
     disconnect();
   });
 

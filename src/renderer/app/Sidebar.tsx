@@ -79,7 +79,7 @@ export function Sidebar({ snapshot, status, busy, resourceActivities, resourceNo
     if (status !== "ready") { previewCache.clear(); return; }
     return runtime.session.onChanged(event => {
       if (event.kind === "session.committed" || event.kind === "session.changed"
-        || event.kind === "session.lifecycle" || event.kind === "session.snapshot") {
+        || event.kind === "session.lifecycle" || event.kind === "session.snapshot" || event.kind === "session.catalog") {
         previewCache.invalidate(event.sessionId);
       }
     });

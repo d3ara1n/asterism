@@ -4,6 +4,8 @@ import { definePlugin, implementCreation, implementResource, type PluginContext 
 import { McpApplication } from "../mcp/application.ts";
 import { ShellHost } from "../shell/host.ts";
 import { RendererConnection } from "./connection.ts";
+import { created } from "../session/test-nodes.ts";
+import type { SessionChanged } from "../shared/session.ts";
 import type { RendererFrame, RuntimeFrame } from "../shared/connection.ts";
 import type { PluginCandidate } from "../shared/plugin-startup.ts";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -336,10 +338,12 @@ it("waits for independent shared and transfer cleanup after a shared cleanup rej
 
 function renderer(service: ApplicationService) {
   let receive!: (frame: RendererFrame) => void;
+  const events: SessionChanged[] = [];
   const replies = new Map<number, (frame: RuntimeFrame) => void>();
   let id = 0;
   const connection = new RendererConnection(service, {
     post(frame) {
+      if (frame.kind === "session") events.push(frame.event);
       if (frame.kind === "response") {
         replies.get(frame.id)?.(frame);
         replies.delete(frame.id);
@@ -352,6 +356,7 @@ function renderer(service: ApplicationService) {
   });
   return {
     connection,
+    events,
     send(command: unknown) {
       receive({ kind: "request", service: "session", id: ++id, command });
     },
@@ -363,6 +368,45 @@ function renderer(service: ApplicationService) {
     },
   };
 }
+
+it("shares the live baseline across watchers but sends only the current resource catalog to other pages", async () => {
+  const root = mkdtempSync(join(tmpdir(), "session-delivery-"));
+  roots.push(root);
+  const connections: RendererConnection[] = [];
+  const publish = (event: SessionChanged) => RendererConnection.broadcastSession(connections, event);
+  const service = new ApplicationService(root, { onSessionChanged: publish });
+  services.push(service);
+  const sessionId = service.sessions.tree.create("Watched");
+  service.sessions.tree.appendToTimeline(sessionId, created("item", "Title", "test/item", { text: "Body" }));
+  const first = renderer(service), second = renderer(service), other = renderer(service);
+  connections.push(first.connection, second.connection, other.connection);
+  try {
+    await other.request({ type: "watch", sessionId: service.sessions.tree.create("Other") });
+    await first.request({ type: "open", sessionId });
+    first.events.length = second.events.length = other.events.length = 0;
+    await second.request({ type: "watch", sessionId });
+    const progress: SessionChanged = { kind: "session.progress", sessionId, busyObjectIds: ["item"], timelineBusy: false, live: null };
+    publish(progress);
+    for (const page of [first, second]) {
+      expect(page.events.map(event => event.kind)).toEqual(["session.snapshot", "session.progress"]);
+    }
+    expect(other.events).toEqual([{ kind: "session.catalog", sessionId, origin: "session.snapshot",
+      objects: [{ id: "item", title: "Title", kind: "test/item" }] }]);
+
+    await second.request({ type: "unwatch", sessionId });
+    second.events.length = 0;
+    publish({ ...progress, busyObjectIds: [] });
+    await first.request({ type: "viewport.set", sessionId, viewport: { x: 10, y: 20, zoom: 1 } });
+    await first.request({ type: "select", sessionId, nodeId: null });
+    expect(second.events).toEqual([
+      { kind: "session.catalog", sessionId, origin: "session.changed" },
+      { kind: "session.catalog", sessionId, origin: "session.changed", objects: [] },
+    ]);
+    expect(first.events.at(-1)).toMatchObject({ kind: "session.changed", workbench: { objects: [] } });
+  } finally {
+    for (const connection of connections) connection.close();
+  }
+});
 
 it.each(["unwatch", "close"] as const)(
   "preserves a replacement renderer hold across the old owner's %s",

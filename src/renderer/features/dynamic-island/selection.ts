@@ -28,6 +28,7 @@ function useIslandCatalog(members: readonly IslandItem[]) {
       const { sessionId } = event;
       if (!sessions.current.has(sessionId)) return;
       if (event.kind === "session.resources" || event.kind === "session.lifecycle") void read(sessionId);
+      if (event.kind === "session.catalog" && event.objects) apply(sessionId, event.objects);
       if (event.kind === "session.snapshot") apply(sessionId, event.data.workbench.objects);
       if (event.kind === "session.changed" && event.workbench) apply(sessionId, event.workbench.objects);
     });

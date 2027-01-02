@@ -121,12 +121,14 @@ export const sessionResultSchema = z.discriminatedUnion("ok", [
 export type SessionResult = z.infer<typeof sessionResultSchema>;
 /** Session changes pushed in backend order; runtime is trusted and receivers do not revalidate. */
 export type SessionChanged =
-  /** Invalidate the session catalog on creation and subsequent lifecycle changes, even without a watch. */
-  | { kind: "session.lifecycle"; sessionId: string }
+  /** Wake and restore begin a new observation lifetime after the previous watches were released. */
+  | { kind: "session.lifecycle"; sessionId: string; reactivated?: true }
   /** Unwatched sessions have no projected workbench; changes to the saved resource list still invalidate previews. */
   | { kind: "session.resources"; sessionId: string }
   /** Records were appended or completed in any session, watched or not; carries identity only. */
   | { kind: "session.committed"; sessionId: string }
+  /** Non-watching pages invalidate previews without receiving history. An absent roster means no roster update. */
+  | { kind: "session.catalog"; sessionId: string; origin: "session.snapshot" | "session.changed"; objects?: SessionPreviewObject[] }
   | { kind: "session.snapshot"; sessionId: string; data: SessionData }
   | { kind: "session.changed"; sessionId: string; nodes: SessionNode[]; cursor: string | null; title: string;
       completed?: SessionNode[]; objects: WorkbenchSnapshot["objects"]; workbench?: WorkbenchSnapshot; layout?: WorkbenchLayout }

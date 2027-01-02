@@ -180,6 +180,10 @@ Commands validate at their owning boundary. Trusted runtime push frames use stru
 
 A connection multiplexes commands, configuration, content transfer, events, calls, and object channels. Disconnection cancels its subscriptions and communication work, releases transfer state, and releases only that connection's session watches. Pending watch admission checks that its connection is still active. Other connections retain their watches, and backend business work continues independently of renderer observation.
 
+All connections watching a session receive its snapshots, history changes and progress patches in order. Opening the session establishes a shared progress baseline for every watcher, not just the requesting page. Sleep and archival release watches. On wake or restore, a still-mounted viewer reestablishes its original observation mode and waits for a fresh baseline.
+
+Other pages receive catalog notifications instead of snapshots and history changes, and no progress patches. When a workbench is present, the notification carries only current resource identities, kinds and titles. This keeps sidebar previews and Dynamic Island membership current without delivering unrelated records or projections. Commit, lifecycle and saved-resource notifications remain global.
+
 The Directory view revalidates live filesystem and Git state from filesystem events and explicit refresh, not periodic queries. Mounted Directory tree/Changes views, diff panels, and file editors share one ref-counted object channel per Directory resource through a watch hub; native subscriptions belong to that shared channel rather than to the resource or session. Explicit refresh keeps working subscriptions, restores missing ones, or opens a new object channel if the old one has ended. A failed watch does not turn into a polling job.
 
 Requests are sent once and are not automatically replayed. Requests have no transport deadline, and main does not probe runtime liveness. The runtime becomes unavailable only when its process exits or reports a fatal error.

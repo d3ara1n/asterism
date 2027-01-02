@@ -56,6 +56,14 @@ function channelControl(raw: unknown): ChannelControl | null {
   return { type: "open", id: control.id, contract: control.contract, object: { sessionId: object.sessionId, id: object.id, kind: object.kind } };
 }
 
+/** An empty roster clears the island directory; an omitted roster leaves it alone. */
+function catalogFrame(event: Extract<SessionChanged, { kind: "session.snapshot" | "session.changed" }>): RuntimeFrame {
+  const workbench = event.kind === "session.snapshot" ? event.data.workbench : event.workbench;
+  const objects = workbench?.objects.filter(object => !object.retiring).map(({ id, kind, title }) => ({ id, kind, title }));
+  return { kind: "session", event: { kind: "session.catalog", sessionId: event.sessionId, origin: event.kind,
+    ...(objects ? { objects } : {}) } };
+}
+
 /** Direct renderer connection: validate domain structures once at entry; trusted task processes construct push frames without revalidating each frame. */
 export class RendererConnection {
   private readonly events: EventPeer;
@@ -78,7 +86,20 @@ export class RendererConnection {
     if (this.closed) return;
     try { this.port.post(frame); } catch { this.close(); }
   }
-  session(event: SessionChanged) { this.send({ kind: "session", event }); }
+  /** All watchers share one live patch baseline, including when another page opens the session. */
+  static broadcastSession(connections: Iterable<RendererConnection>, event: SessionChanged) {
+    const full: RuntimeFrame = { kind: "session", event };
+    let catalog: RuntimeFrame | undefined;
+    for (const connection of connections) {
+      if (event.kind === "session.snapshot" || event.kind === "session.changed" || event.kind === "session.progress") {
+        if (!connection.service.sessions.isWatching(event.sessionId, connection.watchOwner)) {
+          if (event.kind !== "session.progress") connection.send(catalog ??= catalogFrame(event));
+          continue;
+        }
+      }
+      connection.send(full);
+    }
+  }
   private receive(raw: unknown) {
     if (this.closed || typeof raw !== "object" || raw === null) return;
     const frame = raw as Record<string, unknown>;

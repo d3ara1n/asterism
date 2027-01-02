@@ -62,7 +62,7 @@ try {
       onPluginProgress: detail => port.postMessage({ kind: "startup", stage: "plugins", detail }),
       onConfigurationChanged: () => broadcast({ kind: "configuration.changed" }),
       onSessionChanged: event => {
-        broadcast({ kind: "session", event });
+        RendererConnection.broadcastSession(connections.values(), event);
         if (event.kind === "session.lifecycle" && booted?.service.sessions.tree.lifecycle(event.sessionId) === null)
           port.postMessage({ kind: "resource.disappeared", sessionId: event.sessionId, ids: null });
       },
