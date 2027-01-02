@@ -1,0 +1,118 @@
+{
+  "sourceSha": "fda22ac60b1863b1c008657a50a2e54eb1b6c8e3",
+  "previousTag": "v3.1.0-prerelease.2",
+  "previousSha": "7b1321771c965e60fc53fef01113c81fce538b3c",
+  "content": {
+    "channel": "prerelease",
+    "sections": [
+      {
+        "kind": "upgrade",
+        "items": [
+          {
+            "highlight": true,
+            "title": { "en": "Check plugin compatibility", "zh-Hans": "检查插件兼容性" },
+            "description": {
+              "en": "Before upgrading, check that your plugins support Asterism 4, especially those with custom cards, Dynamic Island views or terminal screens.",
+              "zh-Hans": "升级前，请确认所用插件支持星图 4，尤其是提供自定义卡片、灵动岛视图或终端界面的插件。"
+            }
+          },
+          {
+            "title": { "en": "For plugin authors", "zh-Hans": "插件作者须知" },
+            "description": {
+              "en": "Check your plugin against SDK 15. Card and Dynamic Island resolvers no longer receive the object context. Terminal screens now receive inactive instead of an empty reset when there is no shell.",
+              "zh-Hans": "请用 SDK 15 检查插件兼容性。卡片和灵动岛的 resolve 方法不再接收对象上下文。没有运行中的 Shell 时，终端屏幕订阅现在会收到 inactive，而不是空的 reset。"
+            }
+          },
+          {
+            "title": { "en": "Native compaction on Responses connections", "zh-Hans": "Responses 连接的原生压缩" },
+            "description": {
+              "en": "Native compaction now requires the separate HTTP endpoint /responses/compact, even over WebSocket. If your plan or provider does not support it, set Context compaction to Summary. Saved connections keep their settings.",
+              "zh-Hans": "即使用 WebSocket 对话，原生压缩现在也需要单独的 HTTP 接口 /responses/compact。如果套餐或提供商不支持，请将「上下文压缩」改为「摘要」。已有连接保留原设置。"
+            }
+          },
+          {
+            "title": { "en": "Before switching providers", "zh-Hans": "切换提供商前请注意" },
+            "description": {
+              "en": "A native checkpoint can include original messages and tool results in plain text. Continuing on another connection that uses the same protocol can send that content to the new endpoint.",
+              "zh-Hans": "原生压缩生成的检查点可能以明文保留原始消息和工具结果。切换到使用相同协议的其他连接继续对话时，这些内容可能会发往新的服务端。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "features",
+        "items": [
+          {
+            "highlight": true,
+            "title": { "en": "Grok subscriptions", "zh-Hans": "Grok 订阅" },
+            "description": {
+              "en": "On desktop or in Web Access, choose xAI → The X Subscription to connect an eligible Grok account and check your remaining allowance.",
+              "zh-Hans": "在桌面端或 Web Access 中选择「xAI → X 订阅」，即可连接符合条件的 Grok 账号，查看剩余额度。"
+            }
+          },
+          {
+            "description": {
+              "en": "To sign in to Grok, open the verification page, enter or confirm the code, then save the connection. Reloading or disconnecting before you save discards the authorization.",
+              "zh-Hans": "登录 Grok 时，打开验证页面，输入或确认验证码，然后保存连接。保存前刷新页面或断开连接，会丢弃本次授权。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "improvements",
+        "items": [
+          {
+            "highlight": true,
+            "title": { "en": "Busy canvases and long conversations", "zh-Hans": "大画布与长对话" },
+            "description": {
+              "en": "Cards outside the viewport skip some visual updates. Streaming replies update in place without regrouping the entire conversation.",
+              "zh-Hans": "屏幕外的卡片减少了不必要的绘制。Agent 流式回复时，新的内容就地更新，不必反复整理整段对话。"
+            }
+          },
+          {
+            "title": { "en": "Context compaction", "zh-Hans": "上下文压缩" },
+            "description": {
+              "en": "Responses connections now replay the full history returned by native compaction. New ChatGPT and xAI connections default to Summary. OpenAI and Anthropic still default to Native.",
+              "zh-Hans": "Responses 连接现在会完整回放原生压缩接口返回的历史内容。新建 ChatGPT 和 xAI 连接默认使用「摘要」，OpenAI 和 Anthropic 仍默认使用「原生」。"
+            }
+          },
+          {
+            "description": {
+              "en": "Next-message predictions favor replies specific to the conversation over generic acknowledgments.",
+              "zh-Hans": "预测下一条消息时，优先建议与当前对话相关的回复，减少泛泛的确认语。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "fixes",
+        "items": [
+          {
+            "description": {
+              "en": "The thinking indicator now appears as soon as the model starts a thinking block, even before any text arrives.",
+              "zh-Hans": "模型开始思考时，对话里就会显示「思考中…」，不必等到第一段文字出现。"
+            }
+          },
+          {
+            "description": {
+              "en": "An unfinished control sequence from a previous shell no longer distorts the terminal display after a restart.",
+              "zh-Hans": "重启终端里的 Shell 后，上一次未完成的控制序列不再干扰新终端的显示。"
+            }
+          },
+          {
+            "description": {
+              "en": "Scrolling through a Todo list while it refreshes no longer skips entries.",
+              "zh-Hans": "在待办列表刷新时滚动，不再跳过部分条目。"
+            }
+          },
+          {
+            "description": {
+              "en": "Cancelling a diff view no longer reports a Git error.",
+              "zh-Hans": "取消查看差异时，不再误报 Git 错误。"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
