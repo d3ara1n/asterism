@@ -631,6 +631,19 @@ describe("Explicit native compaction", () => {
     }
   });
 
+  it("measures readable replay text without treating encrypted items or metadata as conversation", async () => {
+    const output = [
+      { type: "message", role: "user", content: [{ type: "input_text", text: "Hi😀" }] },
+      item,
+      { type: "function_call", call_id: "call_1", name: "read", arguments: "{}" },
+      { type: "function_call_output", call_id: "call_1", output: "OK" },
+      { type: "reasoning", summary: [{ type: "summary_text", text: "Why" }], encrypted_content: "opaque" },
+    ];
+    const { events } = await send(request("openai-responses"), { object: "response.compaction", output });
+    expect(events[0]).toMatchObject({ type: "compaction", checkpoint: { retainedCharacters: 14 } });
+    expect(events[1]).toMatchObject({ type: "finish", usage: null });
+  });
+
   it("replays signed Messages content verbatim and retains the beta on ordinary calls", async () => {
     const current = request("anthropic");
     const { events, headers, body } = await send(current, messages);

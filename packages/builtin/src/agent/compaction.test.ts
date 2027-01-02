@@ -241,7 +241,10 @@ describe("Automatic compaction threshold", () => {
     const checkpoint = { kind: "native", protocol: "anthropic", text: "Five!", payload: { signature: "x".repeat(1000) } } as const;
     expect(estimateNativeTokens(checkpoint, null)).toBe(2);
     expect(estimateNativeTokens(checkpoint, 0)).toBe(0);
-    expect(estimateNativeTokens({ kind: "native", protocol: "openai-responses", payload: "ciphertext" }, undefined)).toBe(0);
+    const opaque = { kind: "native", protocol: "openai-responses", payload: "ciphertext" } as const;
+    expect(estimateNativeTokens(opaque, undefined)).toBe(0);
+    expect(estimateNativeTokens({ ...opaque, retainedCharacters: 40_000 }, null)).toBe(10_000);
+    expect(estimateNativeTokens({ ...opaque, retainedCharacters: 40_000 }, 75)).toBe(75);
   });
 
   it.each([

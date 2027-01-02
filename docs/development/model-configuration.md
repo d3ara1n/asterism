@@ -12,7 +12,7 @@ Plugins supply presets. Payment products and regions can require separate entrie
 
 Inference and connection tests append the protocol route to the configured API prefix, preserving custom paths. Messages appends `/messages`; only the bare official `https://api.anthropic.com` base implies a `/v1` prefix. Messages uses `anthropic-version: 2023-06-01`, with `x-api-key` for key authentication and a bearer header for OAuth.
 
-For OpenAI Responses, the prompt placement pack sends reusable instructions as the first input message rather than turn-scoped top-level `instructions`. The OpenAI and ChatGPT presets select the `developer` role for this cacheable prefix; endpoints requiring a `system` message can select that role instead. Without the pack, placement stays in `instructions`.
+For Responses generation and connection probes, the prompt placement pack sends reusable instructions as a message after any replayed checkpoint and before the local conversation. The OpenAI and ChatGPT presets select the `developer` role; endpoints requiring a `system` message can select that role instead. Without the pack, and always for standalone compaction, placement stays in top-level `instructions`.
 
 Transport is a connection preference, not a compatibility pack or a model override. Builtin presets fix both protocol and transport. They prefer WebSocket only for documented Responses WebSocket endpoints that support connection-local continuation without persistent storage and preserve HTTP inference and model discovery at the same base URL. The OpenCode Console and Go presets also supply the required session header through the affinity pack. Other builtin presets use HTTP.
 

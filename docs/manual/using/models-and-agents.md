@@ -44,7 +44,9 @@ For Responses connections, **Native** requires access to the separate HTTP `/res
 
 The Agent continues from the newest checkpoint it can use. In Native mode, a recent text summary takes precedence over an older native checkpoint. The next compaction still uses Native. In Summary mode, the Agent skips native checkpoints. Context pruning decisions carry over when you switch models or methods.
 
-Native checkpoints can include encrypted or signed content. Asterism attempts to reuse them across models and connections using the same protocol. The receiving endpoint may reject a checkpoint even if it can create its own. If native compaction or replay fails, you can switch the model to **Summary** and continue. Asterism keeps the failed request visible and leaves the original history intact.
+Compaction does not redact the conversation. Alongside encrypted or signed content, a native checkpoint can contain original messages and tool results in plain text. Switching to another connection using the same protocol can send that content to the new endpoint.
+
+The receiving endpoint may reject a checkpoint even if it can create its own. If native compaction or replay fails, you can switch the model to **Summary** and continue. Asterism keeps the failed request visible and leaves the original history intact.
 
 When no suitable checkpoint exists, the next request can include much earlier messages and tool results. A long conversation may require several paid compaction requests to the selected service before work resumes. Each compaction segment can make up to three additional paid attempts after a retryable failure. Pruning makes one attempt. If the service request fails or the selection is invalid, the Agent keeps the tool exchanges and proceeds directly to compaction.
 

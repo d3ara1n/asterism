@@ -42,9 +42,14 @@ export function estimateSystemTokens(system: SystemPrompt, tools: readonly Model
   return Math.ceil(system.blocks.reduce((size, block) => size + block.text.length, tools.length ? JSON.stringify(tools).length : 0) / 4);
 }
 
+/** The protocol measures any retained history; only a separate summary is directly readable here. */
+export function nativeCheckpointCharacters(checkpoint: NativeCheckpoint): number {
+  return (checkpoint.retainedCharacters ?? 0) + (checkpoint.text ? [...checkpoint.text].length : 0);
+}
+
 /** Opaque payload size on the wire does not measure its contribution to model input. */
 export function estimateNativeTokens(checkpoint: NativeCheckpoint, output: number | null | undefined): number {
-  return output ?? Math.ceil((checkpoint.text?.length ?? 0) / 4);
+  return output ?? Math.ceil(nativeCheckpointCharacters(checkpoint) / 4);
 }
 
 /** Automatic triggering is separate from the compaction operation; an unknown window never triggers automatically. */

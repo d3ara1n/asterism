@@ -664,7 +664,7 @@
   "context.toolcall": "工具调用",
   "context.result": "工具结果",
   "context.notices": "上下文通知",
-  "context.summary": "压缩摘要",
+  "context.checkpoint": "上下文检查点",
   "context.systemInput": "系统输入",
   "context.systemTotal": "最近一次请求共 {count} chars",
   "context.systemPending": "未记录请求上下文资料。",

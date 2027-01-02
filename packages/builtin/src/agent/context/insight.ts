@@ -2,6 +2,7 @@ import { completionData, type ModelInputPart, type ModelItem, type SessionSnapsh
 import { contextMessages, agentContextRead, agentCheckpointRead, effectivePruning, changedByPruning, type CheckpointSelection, type AgentContext } from "../context-projection.ts";
 import { decodeExecution, executionRecordIds, AgentRequestContext, ContextPruning, type AgentRequestContextData, type TimelinePosition, type AgentTimelineSnapshot } from "@asterism-app/builtin-api/contracts";
 import { readRecords, type RecordRead } from "../../shared/record-reading.ts";
+import { nativeCheckpointCharacters } from "../context-budget.ts";
 
 /** Only measured categories have rows. A measured zero is distinct from an absent measurement. */
 export function systemComposition(blocks: NonNullable<AgentRequestContextData["system"]>) {
@@ -15,7 +16,7 @@ export function systemComposition(blocks: NonNullable<AgentRequestContextData["s
 }
 
 /** Fixed categories and display order for conversation composition. */
-export const conversationCategories = ["user", "agentMessage", "eventMessage", "assistant", "thinking", "toolcall", "result", "context", "summary"] as const;
+export const conversationCategories = ["user", "agentMessage", "eventMessage", "assistant", "thinking", "toolcall", "result", "context", "checkpoint"] as const;
 export type ConversationCategory = typeof conversationCategories[number];
 
 export interface ContextInsight {
@@ -111,11 +112,11 @@ function contextInsightFromRecords(context: AgentContext, measurement: ContextMe
     total: 0, files: 0,
   };
   const content = context.checkpoint?.data.content;
-  if (content?.kind === "native") conversation.characters.summary = characters(content.text ?? "");
+  if (content?.kind === "native") conversation.characters.checkpoint = nativeCheckpointCharacters(content);
   if (content?.kind === "summary") {
     // Summary measurements include the prompt envelope actually projected.
     const summary = contextMessages(context)[0]!;
-    if (summary.kind === "context") addParts(summary.parts, "summary", conversation);
+    if (summary.kind === "context") addParts(summary.parts, "checkpoint", conversation);
   }
   for (const group of context.groups) {
     const input = context.path[group.first]!;

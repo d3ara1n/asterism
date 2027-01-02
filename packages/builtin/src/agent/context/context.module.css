@@ -5,7 +5,7 @@
 .categoryToolcall { background-color: var(--chart-6); }
 .categoryResult { background-color: var(--chart-3); }
 .categoryContext { background-color: var(--chart-7); }
-.categorySummary { background-color: var(--chart-8); }
+.categoryCheckpoint { background-color: var(--chart-8); }
 .categoryAgentMessage { background-color: var(--chart-5); }
 .categoryEventMessage { background-color: var(--chart-9); }
 .usageReadout { display: flex; align-items: baseline; gap: 0.375rem; }

@@ -23,7 +23,7 @@ export const contextMessages = pluginNamespace("asterism.builtin").messages("en"
   toolcall: { id: "context.toolcall", defaultMessage: "Tool calls" },
   result: { id: "context.result", defaultMessage: "Tool results" },
   context: { id: "context.notices", defaultMessage: "Context notices" },
-  summary: { id: "context.summary", defaultMessage: "Compaction summary" },
+  checkpoint: { id: "context.checkpoint", defaultMessage: "Context checkpoint" },
   systemInput: { id: "context.systemInput", defaultMessage: "System input" },
   systemTotal: { id: "context.systemTotal", defaultMessage: "{count} chars in the latest request" },
   systemPending: { id: "context.systemPending", defaultMessage: "No request context was recorded." },

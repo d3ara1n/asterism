@@ -50,7 +50,7 @@ When the combined size of eligible attachments is too large, the Agent sends the
 
 If space is still tight or runs low again, the Agent compacts the conversation (**Context compaction**). Each selected checkpoint starts a new pruning cycle. When the full conversation is too large to review, the Agent skips pruning and compacts consecutive segments until the working context fits. Stopping preserves each completed checkpoint.
 
-Choose **Compact context** from the Agent command palette to replace the entire current conversation with a checkpoint, even for a single message. The command skips pruning and keeps no recent messages verbatim. It can take several requests. When it succeeds, the conversation opens at the new checkpoint. New input stays queued. The notice reports the command’s outcome, not whether the earlier task is complete.
+Choose **Compact context** from the Agent command palette to replace the entire current conversation with a checkpoint, even for a single message. The command skips pruning and leaves no recent messages outside the checkpoint. The service may keep original messages and tool results inside a native checkpoint. Compaction can take several requests. When it succeeds, the conversation opens at the new checkpoint. New input stays queued. The notice reports the command’s outcome, not whether the earlier task is complete.
 
 Compaction sends descriptions of attachments instead of the files themselves, including files returned by tools. This can help when accumulated images prevent a normal request from going through. The checkpoint can preserve observations already discussed but cannot analyze an unseen image. Send the relevant file again if the Agent needs its contents.
 

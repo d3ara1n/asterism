@@ -44,12 +44,20 @@ describe("Agent context insights", () => {
     const result = insight(path);
     expect(result.conversation.characters).toEqual({
       user: 3, agentMessage: 0, eventMessage: 0, assistant: 0, thinking: 5, toolcall: '{"p":1}'.length, result: 2, context: "linked".length,
-      summary: expect.any(Number),
+      checkpoint: expect.any(Number),
     });
-    expect(result.conversation.characters.summary).toBeGreaterThan(2);
+    expect(result.conversation.characters.checkpoint).toBeGreaterThan(2);
     // The summary follows the latest measurement, so the old input no longer represents window usage.
     expect(result.usage).toMatchObject({ input: 900, staleAfterMaintenance: true });
     expect(result.system).toMatchObject({ responseId: "old", diagnostics: { tools: ["resource_list"] } });
+  });
+
+  it("counts retained native history instead of the replaced prefix or the opaque payload", () => {
+    const path = pathOf(message("a", "Original conversation"), event(ContextCheckpoint.id, {
+      content: { kind: "native", protocol: "openai-responses", payload: { opaque: true }, retainedCharacters: 7 },
+      compactedThrough: "0", model: "p/m", tokensBefore: 1000, completion: completion(30),
+    }, { source: agentSource("a") }));
+    expect(insight(path).conversation).toMatchObject({ total: 7, characters: { user: 0, checkpoint: 7 } });
   });
 
   it("Invalidates reported window usage only after nonempty pruning reviews, leaving empty reviews valid", () => {

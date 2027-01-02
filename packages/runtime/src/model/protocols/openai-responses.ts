@@ -14,6 +14,28 @@ const windowItem = z.object({ type: z.string().min(1) }).catchall(jsonSchema).re
   item.type !== "compaction" || (typeof item.encrypted_content === "string" && !!item.encrypted_content.trim()));
 const checkpointPayload = z.object({ output: z.array(windowItem).min(1) });
 
+/** Measure readable replay content once, without copying it into the displayed summary or counting wire metadata. */
+function retainedCharacters(output: z.infer<typeof checkpointPayload>["output"]) {
+  const length = (text: unknown) => typeof text === "string" ? [...text].length : 0;
+  function content(value: unknown): number {
+    if (Array.isArray(value)) return value.reduce((sum, part) => sum + content(part), 0);
+    if (!value || typeof value !== "object") return length(value);
+    return "text" in value ? length(value.text) : 0;
+  }
+  let total = 0;
+  for (const item of output) {
+    switch (item.type) {
+      case "message": total += content(item.content); break;
+      case "reasoning": total += content(item.content) || content(item.summary); break;
+      case "function_call": total += length(item.name) + length(item.arguments); break;
+      case "custom_tool_call": total += length(item.name) + length(item.input); break;
+      case "function_call_output":
+      case "custom_tool_call_output": total += content(item.output); break;
+    }
+  }
+  return total;
+}
+
 function encodeCheckpoint(checkpoint: NativeCheckpoint) {
   const parsed = checkpointPayload.safeParse(checkpoint.payload);
   if (!parsed.success) throw compactionFailure("The Responses checkpoint is invalid.");
@@ -181,7 +203,9 @@ function decoder(request: ProtocolRequest, sink: StreamSink) {
       },
       checkpoint(finish: Finish): NativeCheckpoint {
         if (!window) throw invalidCompactionOutput("Responses did not return a usable compacted window.", finish);
-        return { kind: "native", protocol: "openai-responses", payload: window };
+        const characters = retainedCharacters(window.output);
+        return { kind: "native", protocol: "openai-responses", payload: window,
+          ...(characters && { retainedCharacters: characters }) };
       },
     };
   }

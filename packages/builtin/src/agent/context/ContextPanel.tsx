@@ -20,7 +20,7 @@ const COLUMNS = 20, ROWS = 5;
 /** Categories take chart colors in a fixed order. */
 const fill: Record<ConversationCategory, string> = {
   user: styles.categoryUser, assistant: styles.categoryAssistant, thinking: styles.categoryThinking, toolcall: styles.categoryToolcall,
-  result: styles.categoryResult, context: styles.categoryContext, summary: styles.categorySummary, agentMessage: styles.categoryAgentMessage,
+  result: styles.categoryResult, context: styles.categoryContext, checkpoint: styles.categoryCheckpoint, agentMessage: styles.categoryAgentMessage,
   eventMessage: styles.categoryEventMessage,
 };
 /** Window usage: used capacity comes from reported input, while the window and reserve come from the measured request's model configuration. */
