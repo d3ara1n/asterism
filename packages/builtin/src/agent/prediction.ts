@@ -4,10 +4,12 @@ import { Execution } from "@asterism-app/builtin-api/contracts";
 import type { InputPrediction } from "./data.ts";
 
 export const predictionPrompt = [
-  "Predict the next message the human user is likely to type in response to the latest reply.",
-  "Match the language, voice and phrasing of the human's own messages. Agent messages and resource events are separate speakers.",
+  "Continue the conversation with one plausible next message from the human user's perspective.",
+  "Draw on the user's goals, preferences and the current state of the conversation. Respond to the substance of the latest reply in a way the user might naturally find worth saying.",
+  "Prefer a meaningful, context-specific contribution over a generic acknowledgment, even when the acknowledgment is more predictable. The message can express a thought, question, concern, decision or conclusion.",
+  "Match the human user's language and voice. Their past messages reflect how they express themselves in context. Agent messages and resource events are separate speakers.",
   "Return only the user's message as one short line of plain text, at most 120 characters.",
-  "If the next message is unclear, return exactly NO_PREDICTION.",
+  "If no natural continuation comes to mind, return exactly NO_PREDICTION.",
 ].join("\n");
 
 export async function collectPrediction(events: AsyncIterable<ModelEvent>, measured: (usage: Usage | null, response: ModelResponse | null) => void) {
