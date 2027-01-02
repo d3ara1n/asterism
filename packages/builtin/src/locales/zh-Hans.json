@@ -1458,6 +1458,8 @@
   "board.topology.unblocks": "解锁",
   "board.badge.blockedBy": "等待 {ids}",
   "board.task.gone": "当前时间线路径上已不存在此任务。",
+  "board.unavailable": "看板不可用",
+  "board.history.unreadable": "无法读取当前时间线上的看板历史。",
   "board.failed": "看板操作失败。",
   "board.task.addDependency": "添加依赖",
   "board.task.removeDependency": "移除依赖：{task}",

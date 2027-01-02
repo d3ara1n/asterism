@@ -67,6 +67,7 @@ function boardHeaderStatus(i18n: ReturnType<typeof useI18n>, counts: BoardCardDa
 
 export function BoardHeader({ data }: { data: BoardCardData }) {
   const i18n = useI18n();
+  if (data.unavailable) return <CardHeader status={{ tone: "warning", label: i18n.text(messages.unavailable) }} />;
   return <CardHeader status={boardHeaderStatus(i18n, data.counts)} summary={boardSummaryText(i18n, data.counts)} />;
 }
 
@@ -365,6 +366,13 @@ function BoardMainPage({
 }
 
 export function BoardCard({ data }: { data: BoardCardData }) {
+  const i18n = useI18n();
+  // Availability is authoritative even while presentation is paused. Unmount the old read and its actions.
+  if (data.unavailable) return <EmptyState className={styles.emptyBoard} icon={<AlertTriangle />} label={i18n.text(messages.unreadableHistory)} />;
+  return <AvailableBoard data={data} />;
+}
+
+function AvailableBoard({ data }: { data: BoardCardData }) {
   const object = useRendererResource();
   const calls = useRendererCalls();
   const i18n = useI18n();
@@ -402,7 +410,7 @@ export function BoardCard({ data }: { data: BoardCardData }) {
       },
     );
     return () => controller.abort();
-  }, [calls, object.ref, observed?.latestRecordId, observed?.counts.total, observed?.groupCount, observed?.recipientStamp, observed?.unavailable, i18n]);
+  }, [calls, object.ref, observed?.latestRecordId, observed?.counts.total, observed?.groupCount, observed?.recipientStamp, i18n]);
 
   const selectTask = (id: string | null, composer: ComposerMode | null = null) => {
     direction.current = id === null ? -1 : 1;
