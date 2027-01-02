@@ -86,6 +86,8 @@ export interface RendererObjectContext {
   readonly retained: RendererRetained;
 }
 const ObjectContext = createContext<RendererObjectContext | null>(null);
+/** Host binding for a projection-only card slot. */
+export const RendererObjectProvider = ObjectContext.Provider;
 export function useOptionalRendererObject(): RendererObjectContext | null {
   return useContext(ObjectContext);
 }
@@ -243,6 +245,14 @@ export interface RendererPrepareContext {
   readonly signal: AbortSignal;
 }
 
+// Track the resolver itself: wrapping or overriding resolve can introduce a dependency on context.
+const projectionResolvers = new WeakSet<CardRenderer["resolve"]>();
+
+/** A standard card can be resolved without context and bound at each mounted slot instead. */
+export function isProjectionCardRenderer(renderer: CardRenderer): boolean {
+  return projectionResolvers.has(renderer.resolve);
+}
+
 /** Type erasure occurs only at the registration boundary; components receive data that has passed contract validation. */
 export function cardRenderer<T extends Json>(
   contract: DataContract<T>,
@@ -260,7 +270,7 @@ export function cardRenderer<T extends Json>(
     if (ids.has(panel.id)) throw new Error(`Duplicate card panel ID: ${panel.id}`);
     ids.add(panel.id);
   }
-  return { contract: reference(contract), resolve(raw, context) {
+  const renderer: CardRenderer = { contract: reference(contract), resolve(raw, context) {
     const parsed = contract.schema.safeParse(raw);
     if (!parsed.success) return null;
     const bind = (node: ReactNode) => context ? createElement(ObjectContext.Provider, { value: context }, node) : node;
@@ -270,4 +280,6 @@ export function cardRenderer<T extends Json>(
         ...panel, body: bind(createElement(PanelBody, { data: parsed.data })),
       })) };
   } };
+  projectionResolvers.add(renderer.resolve);
+  return renderer;
 }

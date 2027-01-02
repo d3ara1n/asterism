@@ -6,6 +6,8 @@ Views present state and accept input. Backend services own the work, results, an
 
 A resource card presents an object; an operation view explains one attempt to do something. An input preview may still be incomplete and is not evidence that execution began. Present final outcomes according to what actually happened, including partial effects or failure.
 
+Use `cardRenderer` for a card whose layout and slots follow its projection. Treat the validated `data` prop as immutable. Read the current object and session through `useRendererObject()` in the components that need them. A session update can reach those components without recreating an unchanged projection. A custom `CardRenderer.resolve` can use the supplied context to choose the view itself; layout also calls it without an object context.
+
 Use host presentation for containment and navigation. Keep the plugin's domain content within it instead of rebuilding the surrounding application. Localize the view's styling so one plugin does not redefine another's interface.
 
 Use a main view for a session-independent destination users return to directly, such as a report browser. Use a settings page to configure the plugin, a Home session entry to start a workspace, or a resource view for work tied to a particular object. A main view can open detail and editor islands with the host's island API. Switching to another main destination closes those islands rather than saving their arrangement; a close guard can keep the user on the current page to finish editing.
