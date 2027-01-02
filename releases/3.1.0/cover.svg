@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1440" height="640" viewBox="0 0 1440 640">
+  <title>Find your next plugin</title>
+  <defs>
+    <radialGradient id="sea" cx=".38" cy=".02" r=".92">
+      <stop stop-color="#4faba0"/><stop offset=".42" stop-color="#146266"/><stop offset=".8" stop-color="#0b3745"/><stop offset="1" stop-color="#071e32"/>
+    </radialGradient>
+    <linearGradient id="tile" x2=".35" y2="1">
+      <stop stop-color="#71c6b9"/><stop offset=".05" stop-color="#428f89"/><stop offset="1" stop-color="#12505c"/>
+    </linearGradient>
+    <linearGradient id="glaze" x2=".72" y2="1">
+      <stop stop-color="#fff6cd"/><stop offset=".22" stop-color="#ffdf88"/><stop offset=".6" stop-color="#ffb747"/><stop offset="1" stop-color="#f28331"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#db6426"/><stop offset=".14" stop-color="#ffb144"/><stop offset=".42" stop-color="#ac4318"/><stop offset=".76" stop-color="#f48020"/><stop offset="1" stop-color="#b54514"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".36" y2="1">
+      <stop stop-color="#fffce4"/><stop offset=".6" stop-color="#ffe59e"/><stop offset="1" stop-color="#ffba52"/>
+    </linearGradient>
+    <linearGradient id="ink" x2=".2" y2="1">
+      <stop stop-color="#143f48"/><stop offset="1" stop-color="#0f2631"/>
+    </linearGradient>
+    <radialGradient id="shade">
+      <stop stop-color="#021929" stop-opacity="0"/><stop offset=".55" stop-color="#021929" stop-opacity="0"/><stop offset="1" stop-color="#021929" stop-opacity=".56"/>
+    </radialGradient>
+    <pattern id="dots" width="36" height="36" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.55" fill="#a0f7dc" opacity=".46"/>
+    </pattern>
+    <filter id="shadow" x="-.6" y="-.6" width="2.2" height="2.2">
+      <feGaussianBlur stdDeviation="23"/>
+    </filter>
+    <filter id="lift" x="-.6" y="-.6" width="2.2" height="2.2">
+      <feGaussianBlur stdDeviation="7"/>
+    </filter>
+    <rect id="slab" x="-83" y="-83" width="166" height="166" rx="38"/>
+    <g id="button">
+      <use xlink:href="#slab" transform="translate(-5 20)" fill="#021e2a" filter="url(#lift)" opacity=".62"/>
+      <use xlink:href="#slab" y="11" fill="#092e3b"/>
+      <use xlink:href="#slab" y="7" fill="#0e404a"/>
+      <use xlink:href="#slab" fill="url(#tile)" stroke="#99e6ce" stroke-opacity=".45" stroke-width="2"/>
+      <rect x="-78" y="-78" width="156" height="156" rx="34" stroke="#d5ffec" stroke-opacity=".14" fill="none"/>
+    </g>
+    <path id="puzzle" d="M-170-127 Q-170-170-127-170 H-60
+      C-39-170-45-187-52-200 C-77-250 1-281 41-246 C60-229 60-209 50-193 Q36-170 60-170
+      H127 Q170-170 170-127 V-60 C170-37 186-44 201-52 C252-79 281 4 245 42 C228 59 210 60 192 50 Q170 37 170 60
+      V127 Q170 170 127 170 H60 Q36 170 50 145 C77 95-4 65-42 102 Q-67 126-50 148 Q-37 170-60 170
+      H-127 Q-170 170-170 127 V60 Q-170 37-144 50 C-94 77-65-5-102-42 Q-126-67-149-50 Q-170-37-170-60 Z"/>
+    <path id="star" d="M-.158-3.579Q0-4 .158-3.579L.625-2.334Q.91-1.576 1.709-1.709L3.02-1.926Q3.464-2 3.178-1.652L2.334-.626Q1.82 0 2.334.626L3.178 1.652Q3.464 2 3.02 1.926L1.709 1.709Q.91 1.576.625 2.334L.158 3.579Q0 4-.158 3.579L-.625 2.334Q-.91 1.576-1.709 1.709L-3.02 1.926Q-3.464 2-3.178 1.652L-2.334.626Q-1.82 0-2.334-.626L-3.178-1.652Q-3.464-2-3.02-1.926L-1.709-1.709Q-.91-1.576-.625-2.334Z"/>
+    <g id="asterism">
+      <use xlink:href="#star" transform="translate(0 -49) scale(8.9)"/>
+      <use xlink:href="#star" transform="translate(-47 33) scale(8.9)"/>
+      <use xlink:href="#star" transform="translate(47 33) scale(8.9)"/>
+    </g>
+    <g id="tip"><circle r="10" fill="#ffbf4a" opacity=".27"/><circle r="5" fill="#ffe5a4"/></g>
+  </defs>
+  <rect width="1440" height="640" fill="url(#sea)"/>
+  <g transform="translate(720 320) rotate(-13) skewX(5) scale(1 .92)">
+    <rect x="-1000" y="-680" width="2000" height="1360" fill="url(#dots)"/>
+    <g fill="none" stroke="#99ffe0" stroke-width="2" opacity=".54">
+      <path d="M-990 0H-305Q-272 0-272-33V-158Q-272-196-234-196H-148 M-520-650V202Q-520 238-484 238H-254Q-216 238-216 200V124H-160"/>
+      <path d="M100-600V-274Q100-239 138-239H339Q377-239 377-201V0H900 M170 174H238Q278 174 278 214V500 M-780 360H-56Q-22 360-22 326V229"/>
+      <path d="M-810-318H-372Q-335-318-335-281V-112 M900 304H494Q460 304 460 270V-504"/>
+    </g>
+    <g fill="none" stroke="#ffd391" stroke-width="3" stroke-linecap="round">
+      <path d="M-520 44H-306Q-238 44-238-24H-168 M165-118H292Q329-118 329-81V52Q329 90 367 90H628"/>
+      <path d="M-416 239H-270Q-216 239-216 190V124" stroke-dasharray="5 12"/>
+    </g>
+    <use xlink:href="#tip" x="-238" y="-24"/><use xlink:href="#tip" x="329" y="0"/>
+    <use xlink:href="#tip" x="-216" y="124"/><use xlink:href="#tip" x="278" y="242"/>
+    <g stroke="#b7f9de" fill="none" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+      <g transform="translate(-520 10)">
+        <use xlink:href="#button" stroke="none"/>
+        <path d="M-37-24L-10 0-37 24 M4 24H38"/>
+      </g>
+      <g transform="translate(-337 -214) scale(.83)">
+        <use xlink:href="#button" stroke="none"/>
+        <path d="M-29-28H29Q40-28 40-16V14Q40 26 28 26H-8L-29 40V26Q-40 26-40 14V-16Q-40-28-29-28Z"/>
+        <path d="M-18 0H-17M0 0H1M18 0H19"/>
+      </g>
+      <g transform="translate(-524 236) scale(.81)">
+        <use xlink:href="#button" stroke="none"/>
+        <path d="M-39 23V-25Q-39-33-31-33H-10L3-20H31Q39-20 39-12V23Q39 30 30 30H-31Q-39 30-39 23Z"/>
+      </g>
+      <g transform="translate(460 90)">
+        <use xlink:href="#button" stroke="none"/>
+        <rect x="-37" y="-35" width="74" height="70" rx="10"/>
+        <circle cx="-14" cy="-13" r="5"/>
+        <path d="M-30 32L7-5Q13-11 19-5L36 12"/>
+      </g>
+      <g transform="translate(464 -168) scale(.84)">
+        <use xlink:href="#button" stroke="none"/>
+        <path d="M-21-22L-45 0-21 22M21-22L45 0 21 22M8-35L-8 35"/>
+      </g>
+      <g transform="translate(638 303) scale(.85)">
+        <use xlink:href="#button" stroke="none"/>
+        <circle r="35"/><path d="M0-18V0L15 10"/>
+      </g>
+    </g>
+  </g>
+  <rect width="1440" height="640" fill="url(#shade)"/>
+  <g transform="translate(694 350) rotate(-13) skewX(5) scale(1.09 .99)">
+    <use xlink:href="#puzzle" transform="translate(-26 65)" fill="#001823" opacity=".82" filter="url(#shadow)"/>
+    <use xlink:href="#puzzle" transform="translate(-15 41)" fill="#001821" opacity=".62" filter="url(#lift)"/>
+    <g fill="url(#edge)" stroke="url(#edge)" stroke-width="6">
+      <use xlink:href="#puzzle" x="-9" y="29"/>
+      <use xlink:href="#puzzle" x="-7" y="23"/>
+      <use xlink:href="#puzzle" x="-5" y="17"/>
+      <use xlink:href="#puzzle" x="-3" y="11"/>
+      <use xlink:href="#puzzle" x="-1" y="5"/>
+    </g>
+    <use xlink:href="#puzzle" fill="url(#glaze)" stroke="url(#rim)" stroke-width="6"/>
+    <use xlink:href="#puzzle" transform="scale(.969)" fill="none" stroke="#fff2bf" stroke-opacity=".45" stroke-width="1.5"/>
+    <g transform="translate(20 -18)">
+      <use xlink:href="#asterism" y="4" fill="#ffe59d"/>
+      <use xlink:href="#asterism" y="-2" fill="#a95921"/>
+      <use xlink:href="#asterism" fill="url(#ink)"/>
+    </g>
+  </g>
+</svg>

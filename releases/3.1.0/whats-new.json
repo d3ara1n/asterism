@@ -1,0 +1,117 @@
+{
+  "sourceSha": "7b1321771c965e60fc53fef01113c81fce538b3c",
+  "previousTag": "v3.0.0",
+  "previousSha": "28f4feae8bf8addde575d554d146966aabb595ab",
+  "content": {
+    "channel": "stable",
+    "headline": {
+      "en": "Find your next plugin",
+      "zh-Hans": "逛逛插件市场"
+    },
+    "summary": {
+      "en": "Open Plugins in the sidebar to browse the Marketplace or repair a broken installation. Zoom out to find a card on a crowded canvas, and open screenshots right in Agent replies.",
+      "zh-Hans": "从侧边栏打开「插件」，浏览市场或修复安装出错的插件。缩小画布就能找到想要的卡片，点开 Agent 回复里的截图就能看大图。"
+    },
+    "sections": [
+      {
+        "kind": "upgrade",
+        "items": [
+          {
+            "title": { "en": "Check the plugin version", "zh-Hans": "确认插件版本" },
+            "description": {
+              "en": "Direct npm installs now take a package name only, not a version, range or tag. Stable builds install, update and reinstall from latest. Check the version before confirming: reinstalling may change it. Restart Asterism to load the plugin.",
+              "zh-Hans": "直接从 npm 安装时只能输入包名，不能再指定版本号、范围或标签。正式版安装、更新和重新安装均使用 latest 标签。重新安装可能改变版本，请在确认前核对，完成后重启星图以加载插件。"
+            }
+          },
+          {
+            "title": { "en": "Private package names", "zh-Hans": "私有包名" },
+            "description": {
+              "en": "Opening plugin details can send the package name to the public npm registry and download statistics service, even for private packages. Installation uses your configured registry.",
+              "zh-Hans": "打开插件详情时，即使是私有包，包名也可能发送到公共 npm 仓库和下载统计服务。安装时使用你配置的仓库。"
+            }
+          },
+          {
+            "title": { "en": "Update checks", "zh-Hans": "检查更新" },
+            "description": {
+              "en": "To avoid GitHub API rate limits, Asterism now checks for updates at raw.githubusercontent.com. If your network restricts access, allow this domain.",
+              "zh-Hans": "为避免触发 GitHub API 限流，星图改从 raw.githubusercontent.com 检查更新。如果网络限制了访问，请放行这个域名。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "features",
+        "items": [
+          {
+            "title": { "en": "Plugin Marketplace", "zh-Hans": "插件市场" },
+            "description": {
+              "en": "Search by name, author or keyword, filter for official plugins and read the README before installing. Manage installed plugins under Local. Even offline, you can see update hints based on cached versions.",
+              "zh-Hans": "按名称、作者或关键词搜索，筛选官方插件，读完 README 再安装。在「本地」管理已安装的插件。即使连不上市场，也能根据缓存的版本信息查看更新提示。"
+            }
+          },
+          {
+            "title": { "en": "Repair an installation", "zh-Hans": "修复插件安装" },
+            "description": {
+              "en": "If an npm plugin is missing files, open its Local details to reinstall it without losing its data. If it fails to load, see suggested fixes and copy the diagnostics there.",
+              "zh-Hans": "npm 插件缺少文件时，从「本地」打开详情即可重新安装，保留插件数据。加载失败时，也能在这里查看修复建议、复制诊断信息。"
+            }
+          },
+          {
+            "title": { "en": "Canvas overview", "zh-Hans": "画布概览" },
+            "description": {
+              "en": "Zoom out below 35% to see cards as icons and names. Hover to read a full name or double-click to zoom in and center the card.",
+              "zh-Hans": "把画布缩小到 35% 以下，按图标和名称找卡片。悬停查看全名，双击即可放大并居中。"
+            }
+          },
+          {
+            "title": { "en": "Images in replies", "zh-Hans": "回复中的图片" },
+            "description": {
+              "en": "Ask an Agent to show a screenshot or an uploaded image in its reply. Open it to zoom in or save a copy. Saved attachments keep the captured image; Directory images show the current file.",
+              "zh-Hans": "让 Agent 在回复里展示截图或你上传的图片，点开即可放大或另存。已保存的附件保留当时的画面，来自「目录」的图片则显示文件当前的内容。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "improvements",
+        "items": [
+          {
+            "description": {
+              "en": "While reading earlier messages, see whether the Agent is still working. In Settings → Conversation, choose a light on Latest output or above the message box.",
+              "zh-Hans": "翻看之前的消息时，也能看出 Agent 是否仍在工作。在「设置 → 对话」中选择让「最新内容」按钮亮起，或在输入框上方显示指示灯。"
+            }
+          },
+          {
+            "description": {
+              "en": "See elapsed time and timeouts without expanding scripts, commands or waits. Live timers use the host clock, so clock differences between devices no longer skew the readings.",
+              "zh-Hans": "不用展开脚本、命令或等待操作，就能看到耗时和超时设置。实时计时以主机为准，不再受设备间时钟偏差的影响。"
+            }
+          },
+          {
+            "description": {
+              "en": "Closing the installer before confirmation discards the preview. After confirmation, installation continues in the background. Reopen it from Plugins to approve builds or cancel.",
+              "zh-Hans": "确认前关闭安装窗口会丢弃预览。确认后关闭窗口，安装会在后台继续。回到「插件」页可重新打开窗口，批准构建或取消安装。"
+            }
+          }
+        ]
+      },
+      {
+        "kind": "fixes",
+        "items": [
+          {
+            "description": {
+              "en": "Browser waits now time out even if a page condition check is still running. The timeout ends the wait, not the work on the page.",
+              "zh-Hans": "即使页面条件检查尚未返回，浏览器也会按时结束等待。等待超时不会停止网页上的操作。"
+            }
+          },
+          {
+            "description": {
+              "en": "Plugin views and styles now load correctly on desktop and web when filenames contain special characters.",
+              "zh-Hans": "插件界面和样式文件的名称含有特殊字符时，桌面端和网页端现在都能正确加载。"
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
